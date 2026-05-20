@@ -1,6 +1,5 @@
 // Local dev API server — runs on :3001, proxied by Vite on :3000
 const http = require('http');
-const url = require('url');
 const path = require('path');
 const fs = require('fs');
 
@@ -15,13 +14,15 @@ if (fs.existsSync(envFile)) {
 }
 
 const routes = {
-  '/api/state':  require('./api/state'),
-  '/api/sheets': require('./api/sheets'),
-  '/api/claude': require('./api/claude'),
+  '/api/state':   require('./api/state'),
+  '/api/sheets':  require('./api/sheets'),
+  '/api/claude':  require('./api/claude'),
+  '/api/crud':    require('./api/crud'),
+  '/api/migrate': require('./api/migrate'),
 };
 
 const server = http.createServer((req, res) => {
-  const parsed = url.parse(req.url, true);
+  const parsed = new URL(req.url, 'http://localhost:3001');
   const handler = routes[parsed.pathname];
 
   if (!handler) {
@@ -34,7 +35,7 @@ const server = http.createServer((req, res) => {
   req.on('data', chunk => { body += chunk; });
   req.on('end', async () => {
     // Attach Express-style helpers Vercel handlers expect
-    req.query = parsed.query;
+    req.query = Object.fromEntries(parsed.searchParams);
     try { req.body = body ? JSON.parse(body) : {}; } catch { req.body = {}; }
 
     let statusCode = 200;
@@ -66,5 +67,5 @@ const server = http.createServer((req, res) => {
 
 server.listen(3001, () => {
   console.log('[server] API server ready at http://localhost:3001');
-  console.log('[server] Routes: /api/state, /api/sheets, /api/claude');
+  console.log('[server] Routes: /api/state, /api/sheets, /api/claude, /api/crud, /api/migrate');
 });

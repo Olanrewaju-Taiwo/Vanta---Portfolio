@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import * as XLSX from "xlsx";
 
-// ── Sync helpers ──────────────────────────────────────────────────────────────
-// Fields stored in _vanta_state tab (Vanta-specific)
+// ── Vanta state helpers ───────────────────────────────────────────────────────
 const VANTA_ONLY_FIELDS = ["rag","ragDriver","assessmentStatus","assessmentScore","burnRate","revenueMTD","source","daysInStage"];
 
 function buildVantaState(portfolio) {
@@ -12,6 +11,17 @@ function buildVantaState(portfolio) {
     VANTA_ONLY_FIELDS.forEach(f => { if (p[f] !== undefined) state[p.name][f] = p[f]; });
   });
   return state;
+}
+
+// ── Breakpoint hook ───────────────────────────────────────────────────────────
+function useBreakpoint() {
+  const [bp, setBp] = useState(() => window.innerWidth < 768 ? "mobile" : window.innerWidth < 1100 ? "tablet" : "desktop");
+  useEffect(() => {
+    const fn = () => setBp(window.innerWidth < 768 ? "mobile" : window.innerWidth < 1100 ? "tablet" : "desktop");
+    window.addEventListener("resize", fn);
+    return () => window.removeEventListener("resize", fn);
+  }, []);
+  return bp;
 }
 
 // ── CONFIG ────────────────────────────────────────────────────────────────────
@@ -123,15 +133,15 @@ function useTheme() {
 }
 
 // ── STYLE HELPERS ─────────────────────────────────────────────────────────────
-const card   = { background:"var(--card)", border:"1px solid var(--cardBorder)", borderRadius:12, padding:"20px 22px" };
-const cardSm = { ...card, borderRadius:9, padding:"14px 16px" };
-const lbl    = { fontSize:12, fontWeight:600, color:"var(--textMuted)", marginBottom:6, display:"block", letterSpacing:"0.4px", textTransform:"uppercase" };
-const IS     = { width:"100%", background:"var(--inputBg)", border:"1px solid var(--cardBorder)", borderRadius:8, padding:"9px 12px", fontSize:14, color:"var(--text)", fontFamily:"inherit", outline:"none", resize:"vertical" };
+const card   = { background:"var(--card)", border:"1px solid var(--cardBorder)", borderRadius:12, padding:"26px 28px" };
+const cardSm = { ...card, borderRadius:9, padding:"18px 20px" };
+const lbl    = { fontSize:13, fontWeight:700, color:"var(--textMuted)", marginBottom:8, display:"block", letterSpacing:"0.4px", textTransform:"uppercase" };
+const IS     = { width:"100%", background:"var(--inputBg)", border:"1px solid var(--cardBorder)", borderRadius:8, padding:"10px 14px", fontSize:15, color:"var(--text)", fontFamily:"inherit", outline:"none", resize:"vertical" };
 const btn = (primary,danger) => ({
   background: danger?"var(--redBg)":primary?"var(--accent)":"transparent",
   color: danger?"var(--red)":primary?"#fff":"var(--textMuted)",
   border: danger?"1px solid var(--red)":primary?"none":"1px solid var(--cardBorder)",
-  borderRadius:8, padding:"9px 18px", fontSize:14, fontWeight:600, cursor:"pointer", fontFamily:"inherit", transition:"opacity 0.15s",
+  borderRadius:8, padding:"10px 20px", fontSize:15, fontWeight:700, cursor:"pointer", fontFamily:"inherit", transition:"opacity 0.15s",
 });
 
 // ── UI PRIMITIVES ─────────────────────────────────────────────────────────────
@@ -259,7 +269,7 @@ function OriginationChart({ portfolio, compact = false }) {
 }
 
 // ── DASHBOARD ─────────────────────────────────────────────────────────────────
-function Dashboard({portfolio,dark,decisions,actions,onSelectIdea,onNav,onImport}) {
+function Dashboard({portfolio,dark,decisions,actions,onSelectIdea,onNav,onImport,isMobile}) {
   const [fStage,setFStage]   = useState("All");
   const [fLead,setFLead]     = useState("All");
   const [fRag,setFRag]       = useState("All");
@@ -323,7 +333,7 @@ function Dashboard({portfolio,dark,decisions,actions,onSelectIdea,onNav,onImport
     </div>
 
     {/* Stat cards */}
-    <div style={{display:"grid",gridTemplateColumns:"repeat(5,minmax(0,1fr))",gap:10,marginBottom:12}}>
+    <div style={{display:"grid",gridTemplateColumns:isMobile?"repeat(2,1fr)":"repeat(5,minmax(0,1fr))",gap:10,marginBottom:12}}>
       {[
         ["Total Initiatives",  portfolio.length, active.length+" active",       "var(--text)"],
         ["Active Initiatives", active.length,    (portfolio.length-active.length)+" sunsetted","var(--teal)"],
@@ -378,8 +388,24 @@ function Dashboard({portfolio,dark,decisions,actions,onSelectIdea,onNav,onImport
       <span style={{fontSize:12,color:"var(--textMuted)",marginLeft:"auto"}}>{filtered.length} initiatives</span>
     </div>
 
+    {/* Empty state */}
+    {filtered.length===0&&<div style={{textAlign:"center",padding:"60px 20px"}}>
+      <div style={{fontSize:36,marginBottom:14,opacity:0.3}}>◈</div>
+      <div style={{fontSize:18,fontWeight:700,marginBottom:8,color:"var(--text)"}}>
+        {portfolio.length===0?"No initiatives yet":"No initiatives match your filters"}
+      </div>
+      <div style={{fontSize:14,color:"var(--textMuted)",marginBottom:24}}>
+        {portfolio.length===0
+          ?"Start by submitting your first idea through Idea Intake."
+          :"Try adjusting your filters or search term."}
+      </div>
+      {portfolio.length===0
+        ?<button onClick={()=>onNav("intake")} style={{...btn(true),fontSize:14,padding:"10px 24px"}}>+ Add your first idea</button>
+        :<button onClick={()=>{setSearch("");setFStage("All");setFLead("All");setFRag("All");}} style={{...btn(false),fontSize:14,padding:"10px 24px"}}>Clear all filters</button>}
+    </div>}
+
     {/* Initiatives — one column per stage, all side by side */}
-    <div style={{display:"grid",gridTemplateColumns:"repeat("+byStage.length+",minmax(0,1fr))",gap:10,marginBottom:16,alignItems:"start"}}>
+    {filtered.length>0&&<div style={{display:"grid",gridTemplateColumns:"repeat("+byStage.length+",minmax(0,1fr))",gap:10,marginBottom:16,alignItems:"start"}}>
       {STAGES.map(stage=>{
         const meta  = STAGE_META[stage];
         const ideas = sortedFiltered.filter(p=>p.stage===stage);
@@ -401,39 +427,39 @@ function Dashboard({portfolio,dark,decisions,actions,onSelectIdea,onNav,onImport
               const tag    = tagline(idea);
               return <div key={idea.id}
                 onClick={()=>onSelectIdea(idea)}
-                style={{padding:"11px 12px",borderBottom:idx<ideas.length-1?"1px solid var(--cardBorder)":"none",
-                  cursor:"pointer",opacity:sunset?0.4:1,
+                style={{padding:"14px 16px",borderBottom:idx<ideas.length-1?"1px solid var(--cardBorder)":"none",
+                  cursor:"pointer",opacity:sunset?0.5:1,
                   borderLeft:"3px solid "+meta.color,background:"var(--card)"}}
                 onMouseEnter={e=>e.currentTarget.style.background="var(--inputBg)"}
                 onMouseLeave={e=>e.currentTarget.style.background="var(--card)"}>
                 {/* Name — inline tagline + RAG dot */}
-                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:6,marginBottom:6}}>
-                  <div style={{fontSize:12,lineHeight:1.3,flex:1,overflow:"hidden",whiteSpace:"nowrap",textOverflow:"ellipsis"}}>
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:6,marginBottom:8}}>
+                  <div style={{fontSize:14,lineHeight:1.4,flex:1,overflow:"hidden",whiteSpace:"nowrap",textOverflow:"ellipsis"}}>
                     <span style={{fontWeight:700,color:"var(--text)"}}>{idea.name}</span>
                     {tag&&<span style={{color:"var(--textMuted)",fontWeight:400}}> — {tag}</span>}
                   </div>
-                  <div style={{width:6,height:6,borderRadius:"50%",background:r.dot,flexShrink:0}}/>
+                  <div style={{width:8,height:8,borderRadius:"50%",background:r.dot,flexShrink:0}}/>
                 </div>
                 {/* Phase + lead tags */}
-                <div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:6}}>
-                  {idea.phase&&<span style={{fontSize:9,fontWeight:600,background:"var(--inputBg)",color:"var(--textMuted)",padding:"1px 7px",borderRadius:20}}>{idea.phase}</span>}
-                  {sunset&&<span style={{fontSize:9,fontWeight:700,background:"#F1EFE8",color:"#888780",padding:"1px 7px",borderRadius:20}}>Sunsetted</span>}
-                  {idea.lead&&<span style={{fontSize:9,color:"var(--textMuted)"}}>Lead: {idea.lead}</span>}
-                  {idea.capitalDeployed>0&&<span style={{fontSize:9,fontWeight:700,color:"var(--accent)",marginLeft:"auto"}}>{fmt(idea.capitalDeployed)}</span>}
+                <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:8}}>
+                  {idea.phase&&<span style={{fontSize:11,fontWeight:600,background:"var(--inputBg)",color:"var(--textMuted)",padding:"2px 9px",borderRadius:20}}>{idea.phase}</span>}
+                  {sunset&&<span style={{fontSize:11,fontWeight:700,background:"#F1EFE8",color:"#888780",padding:"2px 9px",borderRadius:20}}>Sunsetted</span>}
+                  {idea.lead&&<span style={{fontSize:11,color:"var(--textMuted)"}}>Lead: {idea.lead}</span>}
+                  {idea.capitalDeployed>0&&<span style={{fontSize:11,fontWeight:700,color:"var(--accent)",marginLeft:"auto"}}>{fmt(idea.capitalDeployed)}</span>}
                 </div>
                 {/* Update + Next update */}
-                {idea.milestones&&<div style={{fontSize:11,color:"var(--textMuted)",marginBottom:4,lineHeight:1.4}}>
-                  <span style={{fontWeight:600,color:"var(--text)"}}>Update: </span>{idea.milestones.slice(0,90)}{idea.milestones.length>90?"…":""}
+                {idea.milestones&&<div style={{fontSize:13,color:"var(--textMuted)",marginBottom:6,lineHeight:1.5}}>
+                  <span style={{fontWeight:700,color:"var(--text)"}}>Update: </span>{idea.milestones.slice(0,90)}{idea.milestones.length>90?"…":""}
                 </div>}
-                {idea.nextStep&&<div style={{fontSize:11,color:"var(--accent)",lineHeight:1.4}}>
-                  <span style={{fontWeight:600}}>Next update: </span>{idea.nextStep.slice(0,75)}{idea.nextStep.length>75?"…":""}
+                {idea.nextStep&&<div style={{fontSize:13,color:"var(--accent)",lineHeight:1.5}}>
+                  <span style={{fontWeight:700}}>Next: </span>{idea.nextStep.slice(0,75)}{idea.nextStep.length>75?"…":""}
                 </div>}
               </div>;
             })}
           </div>
         </div>;
       })}
-    </div>
+    </div>}
 
 
     {/* Financial summary — BELOW initiatives */}
@@ -580,7 +606,7 @@ function BankView({bank,isAdmin,onMoveToDashboard,onImport}) {
 
 
 // ── INITIATIVE PROFILE ────────────────────────────────────────────────────────
-function InitiativeProfile({idea,dark,isAdmin,onBack,onUpdate,onHide,onMoveToBank,auditLog}) {
+function InitiativeProfile({idea,dark,isAdmin,isMobile,onBack,onUpdate,onHide,onMoveToBank,onEdit,auditLog}) {
   const [promoting,setPromoting]=useState(false);
   const [demoting,setDemoting]=useState(false);
   const [confirmRemove,setConfirmRemove]=useState(false);
@@ -620,7 +646,8 @@ function InitiativeProfile({idea,dark,isAdmin,onBack,onUpdate,onHide,onMoveToBan
         <div style={{fontSize:14,color:"var(--textMuted)"}}>{idea.sector} · {idea.origination} · Est. {idea.inceptionYear}</div>
       </div>
       <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-        {isAdmin&&nextStage&&<button onClick={()=>setPromoting(true)} style={{...btn(true),fontSize:14}}>Promote to {STAGE_META[nextStage]?.short} →</button>}
+        {isAdmin&&<button onClick={onEdit} style={{...btn(true),fontSize:13}}>✎ Edit all fields</button>}
+        {isAdmin&&nextStage&&<button onClick={()=>setPromoting(true)} style={{...btn(false),fontSize:13}}>Promote to {STAGE_META[nextStage]?.short} →</button>}
           {isAdmin&&prevStage&&<button onClick={()=>setDemoting(true)} style={{...btn(false),fontSize:13}}>← Demote to {STAGE_META[prevStage]?.short}</button>}
           {isAdmin&&onMoveToBank&&<button onClick={()=>onMoveToBank(idea)} style={{...btn(false),fontSize:13,color:"var(--purple)",border:"1px solid var(--purple)40"}}>Move to Bank</button>}
           {isAdmin&&<button onClick={()=>setConfirmRemove(true)} style={{...btn(false,true),fontSize:13}}>Remove</button>}
@@ -656,11 +683,11 @@ function InitiativeProfile({idea,dark,isAdmin,onBack,onUpdate,onHide,onMoveToBan
     {sendStatus.ok&&<div style={{fontSize:13,color:"var(--teal)",background:"var(--tealBg)",padding:"10px 14px",borderRadius:8,marginBottom:14}}>{sendStatus.ok}</div>}
     {sendStatus.err&&<div style={{fontSize:13,color:"var(--red)",background:"var(--redBg)",padding:"10px 14px",borderRadius:8,marginBottom:14}}>{sendStatus.err}</div>}
 
-    <div style={{display:"grid",gridTemplateColumns:"2fr 1fr",gap:16}}>
+    <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":"minmax(0,2fr) minmax(0,1fr)",gap:16}}>
       <div style={{display:"flex",flexDirection:"column",gap:14}}>
         <div style={card}>
           <div style={{fontWeight:700,marginBottom:16,fontSize:16}}>Core Details</div>
-          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
+          <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":"1fr 1fr",gap:14}}>
             {[["lead","Lead"],["origination","Origination"],["inceptionYear","Inception Year"],["sector","Sector"],["targetCustomer","Target Customer"],["expectedRevenue","Expected Revenue"]].map(([f,l])=>(
               <div key={f}><span style={lbl}>{l}</span><EditableCell value={idea[f]||""} onChange={upd(f)} isAdmin={isAdmin}/></div>
             ))}
@@ -668,7 +695,7 @@ function InitiativeProfile({idea,dark,isAdmin,onBack,onUpdate,onHide,onMoveToBan
         </div>
         <div style={card}>
           <div style={{fontWeight:700,marginBottom:12,fontSize:16}}>Description</div>
-          <div style={{fontSize:14,color:"var(--textMuted)",lineHeight:1.7}}>{idea.description||"—"}</div>
+          <div style={{fontSize:15,color:"var(--textMuted)",lineHeight:1.8}}>{idea.description||"—"}</div>
         </div>
         <div style={card}>
           <div style={{fontWeight:700,marginBottom:14,fontSize:16}}>Progress & Next Steps</div>
@@ -867,8 +894,8 @@ function FinancialSummary({portfolio,isAdmin,onUpdate}) {
       <StatCard label="Revenue MTD" value={totalRev>0?fmt(totalRev*1000):"—"} color="var(--teal)"/>
       <StatCard label="Active Initiatives" value={portfolio.filter(p=>p.phase?.toLowerCase()!=="sunsetted").length}/>
     </div>
-    <div style={{...card,padding:0,overflow:"hidden"}}>
-      <table style={{width:"100%",borderCollapse:"collapse",fontSize:14}}>
+    <div style={{...card,padding:0,overflowX:"auto"}}>
+      <table style={{width:"100%",borderCollapse:"collapse",fontSize:14,minWidth:600}}>
         <thead><tr style={{borderBottom:"1px solid var(--cardBorder)"}}>
           {["Initiative","Stage","Capital Deployed","Monthly Burn","Runway","Revenue MTD","RAG"].map(h=><th key={h} style={{padding:"12px 16px",textAlign:"left",fontSize:11,fontWeight:700,color:"var(--textMuted)",letterSpacing:"0.4px",textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>)}
         </tr></thead>
@@ -993,8 +1020,8 @@ function Decisions({decisions,actions,isAdmin,onUpdateDecision,onUpdateAction}) 
     <div style={{fontSize:26,fontWeight:700,marginBottom:4,fontFamily:"'DM Serif Display',serif"}}>Decisions & Actions</div>
     <div style={{fontSize:14,color:"var(--textMuted)",marginBottom:22}}>Leadership decisions required and portfolio action items</div>
     <div style={{fontWeight:700,marginBottom:14,fontSize:16}}>Decisions Required from Leadership / IC</div>
-    <div style={{...card,padding:0,marginBottom:24,overflow:"hidden"}}>
-      <table style={{width:"100%",borderCollapse:"collapse",fontSize:14}}>
+    <div style={{...card,padding:0,marginBottom:24,overflowX:"auto"}}>
+      <table style={{width:"100%",borderCollapse:"collapse",fontSize:14,minWidth:600}}>
         <thead><tr style={{borderBottom:"1px solid var(--cardBorder)"}}>
           {["Venture","Decision","Deadline","Owner","Status",""].map(h=><th key={h} style={{padding:"12px 16px",textAlign:"left",fontSize:11,fontWeight:700,color:"var(--textMuted)",letterSpacing:"0.4px",textTransform:"uppercase"}}>{h}</th>)}
         </tr></thead>
@@ -1010,8 +1037,8 @@ function Decisions({decisions,actions,isAdmin,onUpdateDecision,onUpdateAction}) 
       </table>
     </div>
     <div style={{fontWeight:700,marginBottom:14,fontSize:16}}>Action Items & Follow-ups</div>
-    <div style={{...card,padding:0,overflow:"hidden"}}>
-      <table style={{width:"100%",borderCollapse:"collapse",fontSize:14}}>
+    <div style={{...card,padding:0,overflowX:"auto"}}>
+      <table style={{width:"100%",borderCollapse:"collapse",fontSize:14,minWidth:600}}>
         <thead><tr style={{borderBottom:"1px solid var(--cardBorder)"}}>
           {["Action Item","Venture","Owner","Due","Priority","Status",""].map(h=><th key={h} style={{padding:"12px 16px",textAlign:"left",fontSize:11,fontWeight:700,color:"var(--textMuted)",letterSpacing:"0.4px",textTransform:"uppercase"}}>{h}</th>)}
         </tr></thead>
@@ -1172,7 +1199,7 @@ function InvestorDB({investors,setInvestors,isAdmin}) {
   });
   const warmthColor={Hot:"var(--red)",Warm:"var(--gold)",Cold:"var(--accent)"};
   const warmthBg={Hot:"var(--redBg)",Warm:"var(--goldBg)",Cold:"var(--accentBg)"};
-  const save=()=>{ const updated=[...investors,{...newContact,id:"i_"+Date.now()}]; setInvestors(updated); setAddingNew(false); setNewContact({name:"",type:"Strategic Partner",contactPerson:"",email:"",phone:"",relationship:"Prospect",stage:"Prospect",warmth:"Cold",notes:"",ventures:[],totalCommitted:0}); };
+  const save=()=>{ setInvestors(prev=>[...prev,{...newContact,id:"i_"+Date.now()}]); setAddingNew(false); setNewContact({name:"",type:"Strategic Partner",contactPerson:"",email:"",phone:"",relationship:"Prospect",stage:"Prospect",warmth:"Cold",notes:"",ventures:[],totalCommitted:0}); };
 
   if (selected) return <div>
     <button onClick={()=>setSelected(null)} style={{...btn(false),marginBottom:20,fontSize:13}}>← Back to Investor Database</button>
@@ -1194,7 +1221,7 @@ function InvestorDB({investors,setInvestors,isAdmin}) {
         ))}
       </div>
       {selected.ventures?.length>0&&<div style={{marginBottom:14}}><span style={lbl}>Associated ventures</span><div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:4}}>{selected.ventures.map(v=><span key={v} style={{fontSize:13,background:"var(--accentBg)",color:"var(--accent)",padding:"2px 10px",borderRadius:20}}>{v}</span>)}</div></div>}
-      <div><span style={lbl}>Notes</span><div style={{fontSize:14,color:"var(--textMuted)",lineHeight:1.7}}>{selected.notes||"—"}</div></div>
+      <div><span style={lbl}>Notes</span><div style={{fontSize:15,color:"var(--textMuted)",lineHeight:1.8}}>{selected.notes||"—"}</div></div>
     </div>
   </div>;
 
@@ -1220,8 +1247,8 @@ function InvestorDB({investors,setInvestors,isAdmin}) {
       <div style={{marginBottom:12}}><label style={lbl}>Notes</label><textarea style={{...IS,minHeight:60}} value={newContact.notes||""} onChange={e=>setNewContact(p=>({...p,notes:e.target.value}))}/></div>
       <div style={{display:"flex",gap:8}}><button onClick={save} style={{...btn(true),fontSize:13}}>Save contact</button><button onClick={()=>setAddingNew(false)} style={{...btn(false),fontSize:13,opacity:0.6}}>Cancel</button></div>
     </div>}
-    <div style={{...card,padding:0,overflow:"hidden"}}>
-      <table style={{width:"100%",borderCollapse:"collapse",fontSize:14}}>
+    <div style={{...card,padding:0,overflowX:"auto"}}>
+      <table style={{width:"100%",borderCollapse:"collapse",fontSize:14,minWidth:600}}>
         <thead><tr style={{borderBottom:"1px solid var(--cardBorder)"}}>
           {["Organisation","Contact Person","Type","Ventures","Warmth","Last Contact",""].map(h=><th key={h} style={{padding:"12px 16px",textAlign:"left",fontSize:11,fontWeight:700,color:"var(--textMuted)",whiteSpace:"nowrap",letterSpacing:"0.4px",textTransform:"uppercase"}}>{h}</th>)}
         </tr></thead>
@@ -1248,8 +1275,8 @@ function EngagementTracker({engagements,setEngagements,isAdmin}) {
   const filtered=engagements.filter(e=>(!search||e.contact.toLowerCase().includes(search.toLowerCase())||(e.venture||"").toLowerCase().includes(search.toLowerCase()))&&(fStatus==="All"||e.status===fStatus));
   const statusColor={Completed:"var(--teal)",Pending:"var(--gold)","In Progress":"var(--accent)"};
   const statusBg={Completed:"var(--tealBg)",Pending:"var(--goldBg)","In Progress":"var(--accentBg)"};
-  const save=()=>{ const updated=[...engagements,{...newEng,id:"e_"+Date.now()}]; setEngagements(updated); setAddingNew(false); };
-  const markDone=(id)=>{ const updated=engagements.map(e=>e.id===id?{...e,status:"Completed"}:e); setEngagements(updated); };
+  const save=()=>{ setEngagements(prev=>[...prev,{...newEng,id:"e_"+Date.now()}]); setAddingNew(false); };
+  const markDone=(id)=>setEngagements(prev=>prev.map(e=>e.id===id?{...e,status:"Completed"}:e));
 
   return <div>
     <div style={{fontSize:26,fontWeight:700,marginBottom:4,fontFamily:"'DM Serif Display',serif"}}>Engagement Tracker</div>
@@ -1324,7 +1351,7 @@ function FundraisingPipeline({fundraising,setFundraising,isAdmin}) {
   const stageOrder=["Pipeline","In Progress","IC Review","Negotiation","Closed","On Hold"];
   const stageColor={"Pipeline":"var(--textMuted)","In Progress":"var(--accent)","IC Review":"var(--gold)","Negotiation":"var(--teal)","Closed":"var(--green)","On Hold":"var(--red)"};
   const stageBg={"Pipeline":"var(--inputBg)","In Progress":"var(--accentBg)","IC Review":"var(--goldBg)","Negotiation":"var(--tealBg)","Closed":"var(--greenBg)","On Hold":"var(--redBg)"};
-  const save=()=>{ const updated=[...fundraising,{...newDeal,id:"f_"+Date.now()}]; setFundraising(updated); setAddingNew(false); };
+  const save=()=>{ setFundraising(prev=>[...prev,{...newDeal,id:"f_"+Date.now()}]); setAddingNew(false); };
 
   return <div>
     <div style={{fontSize:26,fontWeight:700,marginBottom:4,fontFamily:"'DM Serif Display',serif"}}>Fundraising Pipeline</div>
@@ -1354,8 +1381,8 @@ function FundraisingPipeline({fundraising,setFundraising,isAdmin}) {
       <div style={{marginBottom:12}}><label style={lbl}>Notes</label><textarea style={{...IS,minHeight:50}} value={newDeal.notes||""} onChange={e=>setNewDeal(p=>({...p,notes:e.target.value}))}/></div>
       <div style={{display:"flex",gap:8}}><button onClick={save} style={{...btn(true),fontSize:13}}>Save</button><button onClick={()=>setAddingNew(false)} style={{...btn(false),fontSize:13,opacity:0.6}}>Cancel</button></div>
     </div>}
-    <div style={{...card,padding:0,overflow:"hidden"}}>
-      <table style={{width:"100%",borderCollapse:"collapse",fontSize:14}}>
+    <div style={{...card,padding:0,overflowX:"auto"}}>
+      <table style={{width:"100%",borderCollapse:"collapse",fontSize:14,minWidth:700}}>
         <thead><tr style={{borderBottom:"1px solid var(--cardBorder)"}}>
           {["Venture","Round","Target","Raised","Stage","Lead","Probability","Close",""].map(h=><th key={h} style={{padding:"12px 16px",textAlign:"left",fontSize:11,fontWeight:700,color:"var(--textMuted)",whiteSpace:"nowrap",letterSpacing:"0.4px",textTransform:"uppercase"}}>{h}</th>)}
         </tr></thead>
@@ -1415,6 +1442,7 @@ function MPRView({portfolio,decisions,actions,isAdmin,onExitMPR}) {
   const [presentStyle,setPresentStyle] = useState("table");
   const [showBuilder,setShowBuilder]   = useState(false);
   const [selectedIdea,setSelectedIdea] = useState(null);
+  const [fPhase,setFPhase]             = useState("All");
   const [config,setConfig] = useState(()=>{
     try { return JSON.parse(localStorage.getItem("vanta_sv_config")||"{}"); } catch { return {}; }
   });
@@ -1422,7 +1450,7 @@ function MPRView({portfolio,decisions,actions,isAdmin,onExitMPR}) {
     showFinancials:true, showSummary:true, showDistribution:true,
     showSunsetted:false,
     stageTabs:Object.fromEntries(STAGES.map(s=>[s,true])),
-    stats:{ total:true, ideas:true, pretotypes:true, ventures:true, capitalDeployed:true },
+    stats:{ total:true, ideas:true, pretotypes:true, mvp:true, ventures:true, capitalDeployed:true },
     fields:{ phase:true, lead:true, capitalDeployed:true, milestones:true, nextStep:true, rag:true }
   };
   const cfg = {...defaultConfig,...config, stageTabs:{...defaultConfig.stageTabs,...(config.stageTabs||{})}, stats:{...defaultConfig.stats,...(config.stats||{})}, fields:{...defaultConfig.fields,...(config.fields||{})}};
@@ -1431,13 +1459,16 @@ function MPRView({portfolio,decisions,actions,isAdmin,onExitMPR}) {
   const isSunset = p => p.phase?.toLowerCase()==="sunsetted";
 
   // Derive displayed portfolio based on config
-  const displayPortfolio = cfg.showSunsetted ? portfolio : portfolio.filter(p=>!isSunset(p));
+  const allPhases = ["All",...new Set(portfolio.map(p=>p.phase).filter(Boolean))];
+  const displayPortfolio = (cfg.showSunsetted ? portfolio : portfolio.filter(p=>!isSunset(p)))
+    .filter(p => fPhase==="All" || p.phase===fPhase);
   const total    = displayPortfolio.length;
   const visibleStages = STAGES.filter(s=>cfg.stageTabs[s]);
   const visiblePortfolio = displayPortfolio.filter(p=>visibleStages.includes(p.stage));
   const visibleTotal = visiblePortfolio.length;
   const ideaCount = displayPortfolio.filter(p=>p.stage==="Idea").length;
   const pretotypeCount = displayPortfolio.filter(p=>p.stage==="Pretotype").length;
+  const mvpCount = displayPortfolio.filter(p=>p.stage==="MVP").length;
   const ventureCount = displayPortfolio.filter(p=>p.stage==="Venture/Platform (Built)"||p.stage==="Venture/Platform (Invested)").length;
   const totalDep = displayPortfolio.reduce((s,p)=>s+(p.capitalDeployed||0),0);
 
@@ -1446,9 +1477,9 @@ function MPRView({portfolio,decisions,actions,isAdmin,onExitMPR}) {
     card:"rgba(255,255,255,0.05)", cardBorder:"rgba(255,255,255,0.08)",
     tableBorder:"rgba(255,255,255,0.06)", input:"rgba(255,255,255,0.08)", inputText:"#e2e8f0", btn:"rgba(255,255,255,0.1)",
   } : {
-    bg:"#f5f5f0", hdr:"rgba(255,255,255,0.9)", text:"#1a1a18", textSub:"#6b7280", textDim:"#d1d5db",
+    bg:"#f0f0ed", hdr:"rgba(255,255,255,0.95)", text:"#1a1a18", textSub:"#6b6b6b", textDim:"#d0d0cc",
     card:"#ffffff", cardBorder:"rgba(0,0,0,0.08)",
-    tableBorder:"rgba(0,0,0,0.07)", input:"#f8f8f5", inputText:"#1a1a18", btn:"rgba(0,0,0,0.06)",
+    tableBorder:"rgba(0,0,0,0.07)", input:"#f5f5f2", inputText:"#1a1a18", btn:"rgba(0,0,0,0.06)",
   };
 
   const stageSubLabel = s => {
@@ -1474,10 +1505,15 @@ function MPRView({portfolio,decisions,actions,isAdmin,onExitMPR}) {
   })).filter(c=>c.ideas.length>0);
 
   const phaseTag = (stage,phase) => {
-    if (stage?.includes("Built"))    return {label:"Built",    bg:"#E6F1FB",color:"#185FA5"};
-    if (stage?.includes("Invested")) return {label:"Invested", bg:"#EEEDFE",color:"#534AB7"};
-    const map={"Live":{bg:"#E1F5EE",color:"#0F6E56"},"IC":{bg:"#FAEEDA",color:"#854F0B"},"In-development":{bg:"#E6F1FB",color:"#185FA5"},"Sunsetted":{bg:"#F1EFE8",color:"#888780"}};
-    return map[phase]||{bg:"#F1EFE8",color:"#5F5E5A",label:phase||"—"};
+    if (stage?.includes("Built"))    return {label:"Built",       bg:"#E6F1FB",color:"#185FA5"};
+    if (stage?.includes("Invested")) return {label:"Invested",    bg:"#EEEDFE",color:"#534AB7"};
+    const map={
+      "Live":           {label:"Live",            bg:"#E1F5EE",color:"#0F6E56"},
+      "IC":             {label:"IC",              bg:"#FAEEDA",color:"#854F0B"},
+      "In-development": {label:"In-development",  bg:"#E6F1FB",color:"#185FA5"},
+      "Sunsetted":      {label:"Sunsetted",       bg:"#F1EFE8",color:"#888780"},
+    };
+    return map[phase]||{label:phase||"—",bg:"#F1EFE8",color:"#5F5E5A"};
   };
 
   const tagline = p => {
@@ -1492,7 +1528,7 @@ function MPRView({portfolio,decisions,actions,isAdmin,onExitMPR}) {
     return raw || "Untitled initiative";
   };
 
-  return <div style={{position:"fixed",inset:0,background:MC.bg,zIndex:200,display:"flex",flexDirection:"column",fontFamily:"'DM Sans',sans-serif",overflow:"hidden"}}>
+  return <div style={{position:"fixed",inset:0,background:MC.bg,zIndex:200,display:"flex",flexDirection:"column",fontFamily:"'Lato',sans-serif",overflow:"hidden"}}>
     {/* Header */}
     <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"8px 16px",borderBottom:"1px solid "+MC.cardBorder,flexShrink:0,background:MC.hdr,backdropFilter:"blur(8px)"}}>
       <div>
@@ -1505,8 +1541,13 @@ function MPRView({portfolio,decisions,actions,isAdmin,onExitMPR}) {
             <button key={id} onClick={()=>setPresentStyle(id)} style={{background:presentStyle===id?(mprDark?"rgba(255,255,255,0.15)":"#fff"):"transparent",color:presentStyle===id?MC.text:MC.textSub,border:"none",borderRadius:4,padding:"3px 10px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>{lbl}</button>
           ))}
         </div>
+        <select value={fPhase} onChange={e=>setFPhase(e.target.value)}
+          style={{background:MC.input,color:MC.text,border:"1px solid "+MC.cardBorder,borderRadius:6,padding:"3px 8px",fontSize:11,cursor:"pointer",fontFamily:"inherit",outline:"none"}}>
+          {allPhases.map(p=><option key={p} value={p}>{p==="All"?"All phases":p}</option>)}
+        </select>
         <button onClick={()=>setMprDark(d=>!d)} style={{background:MC.btn,color:MC.text,border:"none",borderRadius:6,padding:"4px 10px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>{mprDark?"☀ Light":"◐ Dark"}</button>
         <button onClick={()=>setShowBuilder(b=>!b)} style={{background:MC.btn,color:MC.text,border:"none",borderRadius:6,padding:"4px 10px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>{showBuilder?"Close":"Customise"}</button>
+        <button onClick={()=>window.print()} style={{background:MC.btn,color:MC.text,border:"none",borderRadius:6,padding:"4px 10px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>⎙ Print PDF</button>
         <button onClick={onExitMPR} style={{background:"transparent",color:MC.textSub,border:"1px solid "+MC.cardBorder,borderRadius:6,padding:"4px 10px",fontSize:11,cursor:"pointer",fontFamily:"inherit"}}>Exit</button>
       </div>
     </div>
@@ -1523,7 +1564,7 @@ function MPRView({portfolio,decisions,actions,isAdmin,onExitMPR}) {
         ))}
         <div style={{borderTop:"1px solid "+MC.cardBorder,marginTop:10,paddingTop:10}}>
           <div style={{fontSize:10,fontWeight:700,color:MC.textSub,marginBottom:8,textTransform:"uppercase"}}>Summary metrics</div>
-          {[["total","Total initiatives"],["ideas","Ideas"],["pretotypes","Pretotypes"],["ventures","Ventures"],["capitalDeployed","Capital deployed"]].map(([k,lbl])=>(
+          {[["total","Total initiatives"],["ideas","Ideas"],["pretotypes","Pretotypes"],["mvp","MVPs"],["ventures","Ventures"],["capitalDeployed","Capital deployed"]].map(([k,lbl])=>(
             <label key={k} style={{display:"flex",alignItems:"center",gap:6,marginBottom:7,cursor:"pointer"}}>
               <input type="checkbox" checked={!!cfg.stats[k]} onChange={()=>saveConfig({...cfg,stats:{...cfg.stats,[k]:!cfg.stats[k]}})} style={{cursor:"pointer"}}/>
               <span style={{color:MC.textSub}}>{lbl}</span>
@@ -1558,6 +1599,7 @@ function MPRView({portfolio,decisions,actions,isAdmin,onExitMPR}) {
             cfg.stats.total&&["Total initiatives",total,"var(--text)"],
             cfg.stats.ideas&&["Ideas",ideaCount,"var(--purple)"],
             cfg.stats.pretotypes&&["Pretotypes",pretotypeCount,"var(--gold)"],
+            cfg.stats.mvp&&["MVPs",mvpCount,"#1D9E75"],
             cfg.stats.ventures&&["Ventures",ventureCount,"var(--teal)"],
             cfg.stats.capitalDeployed&&["Capital deployed",fmt(totalDep),"var(--accent)"],
           ].filter(Boolean).map(([l,v,c])=>(
@@ -1579,7 +1621,7 @@ function MPRView({portfolio,decisions,actions,isAdmin,onExitMPR}) {
         </div>}
 
         {/* TABLE VIEW — each stage is a column, auto-split if too many */}
-        {presentStyle==="table"&&<div style={{display:"grid",gridTemplateColumns:"repeat("+Math.min(SV_COLS.length,5)+",1fr)",gap:8}}>
+        {presentStyle==="table"&&<div style={{display:"grid",gridTemplateColumns:"repeat("+Math.min(SV_COLS.length,5)+",minmax(160px,1fr))",gap:8,overflowX:"auto"}}>
           {SV_COLS.map(col=>{
             const sunset_ideas = col.ideas.filter(p=>isSunset(p));
             // Auto-split: if > 6 ideas, use 2-col grid within the column
@@ -1601,24 +1643,24 @@ function MPRView({portfolio,decisions,actions,isAdmin,onExitMPR}) {
                     const isExp = selectedIdea?.id===idea.id;
                     return <div key={idea.id} onClick={()=>setSelectedIdea(isExp?null:idea)}
                       style={{borderBottom:idx<col.ideas.length-1?"1px solid "+MC.tableBorder:"none",
-                        padding:"8px 9px",cursor:"pointer",borderLeft:"3px solid "+col.color,
+                        padding:"12px 12px",cursor:"pointer",borderLeft:"3px solid "+col.color,
                         opacity:sun?0.4:1,background:isExp?(mprDark?"rgba(255,255,255,0.07)":col.color+"12"):"transparent"}}>
-                      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:3,marginBottom:3}}>
-                        <div style={{fontSize:11,lineHeight:1.4,flex:1}}>
+                      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:4,marginBottom:6}}>
+                        <div style={{fontSize:13,lineHeight:1.5,flex:1}}>
                           <span style={{fontWeight:700,color:MC.text}}>{cardTitle(idea)}</span>
                         </div>
-                        {cfg.fields.rag&&<div style={{width:6,height:6,borderRadius:"50%",background:r.dot,flexShrink:0,marginTop:3}}/>}
+                        {cfg.fields.rag&&<div style={{width:8,height:8,borderRadius:"50%",background:r.dot,flexShrink:0,marginTop:3}}/>}
                       </div>
-                      <div style={{display:"flex",gap:4,flexWrap:"wrap",marginBottom:3}}>
-                        {cfg.fields.phase&&<span style={{fontSize:8,fontWeight:700,background:pt.bg,color:pt.color,padding:"1px 5px",borderRadius:20}}>{pt.label}</span>}
-                        {cfg.fields.lead&&idea.lead&&<span style={{fontSize:8,color:MC.textSub}}>{idea.lead}</span>}
+                      <div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:6}}>
+                        {cfg.fields.phase&&<span style={{fontSize:10,fontWeight:700,background:pt.bg,color:pt.color,padding:"2px 7px",borderRadius:20}}>{pt.label}</span>}
+                        {cfg.fields.lead&&idea.lead&&<span style={{fontSize:10,color:MC.textSub}}>{idea.lead}</span>}
                       </div>
-                      {cfg.fields.capitalDeployed&&idea.capitalDeployed>0&&<div style={{fontSize:9,fontWeight:700,color:"#185FA5",marginBottom:2}}>{fmt(idea.capitalDeployed)}</div>}
-                      {cfg.fields.milestones&&idea.milestones&&<div style={{fontSize:9,color:MC.textSub,lineHeight:1.3,marginBottom:2}}><span style={{fontWeight:600,color:mprDark?MC.textSub:"#555"}}>Update: </span>{idea.milestones}</div>}
-                      {cfg.fields.nextStep&&idea.nextStep&&<div style={{fontSize:9,color:mprDark?"rgba(56,189,248,0.85)":col.color,lineHeight:1.3}}><span style={{fontWeight:600}}>Next Milestone: </span>{idea.nextStep}</div>}
-                      {isExp&&<div style={{marginTop:6,paddingTop:6,borderTop:"1px solid "+MC.tableBorder}}>
-                        {(idea.description||idea.valueProposition)&&<div style={{fontSize:9,color:MC.textSub,lineHeight:1.4,marginBottom:3}}><span style={{fontWeight:600,color:mprDark?MC.textSub:"#555"}}>Summary: </span>{idea.description}{idea.description&&idea.valueProposition?" ":""}{idea.valueProposition}</div>}
-                        {idea.capitalNeeded>0&&<div style={{fontSize:9,color:"var(--gold)"}}>Capital Needed: {fmt(idea.capitalNeeded)}</div>}
+                      {cfg.fields.capitalDeployed&&idea.capitalDeployed>0&&<div style={{fontSize:11,fontWeight:700,color:"#E85D04",marginBottom:5}}>{fmt(idea.capitalDeployed)}</div>}
+                      {cfg.fields.milestones&&idea.milestones&&<div style={{fontSize:11,color:MC.textSub,lineHeight:1.5,marginBottom:5}}><span style={{fontWeight:700,color:mprDark?MC.textSub:"#444"}}>Update: </span>{idea.milestones}</div>}
+                      {cfg.fields.nextStep&&idea.nextStep&&<div style={{fontSize:11,color:mprDark?"rgba(251,146,60,0.9)":col.color,lineHeight:1.5}}><span style={{fontWeight:700}}>Next: </span>{idea.nextStep}</div>}
+                      {isExp&&<div style={{marginTop:8,paddingTop:8,borderTop:"1px solid "+MC.tableBorder}}>
+                        {(idea.description||idea.valueProposition)&&<div style={{fontSize:11,color:MC.textSub,lineHeight:1.6,marginBottom:6}}><span style={{fontWeight:700,color:mprDark?MC.textSub:"#444"}}>Summary: </span>{idea.description}{idea.description&&idea.valueProposition?" ":""}{idea.valueProposition}</div>}
+                        {idea.capitalNeeded>0&&<div style={{fontSize:11,color:"var(--gold)",fontWeight:600}}>Capital Needed: {fmt(idea.capitalNeeded)}</div>}
                       </div>}
                     </div>;
                   })}
@@ -1629,7 +1671,7 @@ function MPRView({portfolio,decisions,actions,isAdmin,onExitMPR}) {
         </div>}
 
         {/* CARDS VIEW */}
-        {presentStyle==="cards"&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(170px,1fr))",gap:8}}>
+        {presentStyle==="cards"&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(200px,1fr))",gap:10}}>
           {visiblePortfolio.map(idea=>{
             const m   = STAGE_META[idea.stage]||STAGE_META["Idea"];
             const r   = RAG_META[idea.rag]||RAG_META["Amber"];
@@ -1637,25 +1679,25 @@ function MPRView({portfolio,decisions,actions,isAdmin,onExitMPR}) {
             const isExp = selectedIdea?.id===idea.id;
             const pt  = phaseTag(idea.stage,idea.phase);
             return <div key={idea.id} onClick={()=>setSelectedIdea(isExp?null:idea)}
-              style={{background:MC.card,borderRadius:9,padding:"10px 12px",border:"1px solid "+(isExp?m.color+"80":MC.cardBorder),
+              style={{background:MC.card,borderRadius:9,padding:"14px 14px",border:"1px solid "+(isExp?m.color+"80":MC.cardBorder),
                 cursor:"pointer",opacity:sun?0.4:1,borderLeft:"3px solid "+m.color}}>
-              <div style={{display:"flex",justifyContent:"space-between",gap:4,marginBottom:4}}>
-                <div style={{fontSize:11,lineHeight:1.4,flex:1}}>
+              <div style={{display:"flex",justifyContent:"space-between",gap:4,marginBottom:7}}>
+                <div style={{fontSize:13,lineHeight:1.5,flex:1}}>
                   <span style={{fontWeight:700,color:MC.text}}>{cardTitle(idea)}</span>
                 </div>
-                {cfg.fields.rag&&<div style={{width:6,height:6,borderRadius:"50%",background:r.dot,flexShrink:0,marginTop:3}}/>}
+                {cfg.fields.rag&&<div style={{width:8,height:8,borderRadius:"50%",background:r.dot,flexShrink:0,marginTop:3}}/>}
               </div>
-              <div style={{display:"flex",gap:4,flexWrap:"wrap",marginBottom:4}}>
-                <span style={{background:mprDark?m.darkBg:m.lightBg,color:mprDark?m.darkText:m.lightText,fontSize:8,fontWeight:700,padding:"1px 6px",borderRadius:20}}>{m.short}</span>
-                {cfg.fields.phase&&<span style={{fontSize:8,fontWeight:700,background:pt.bg,color:pt.color,padding:"1px 5px",borderRadius:20}}>{pt.label}</span>}
+              <div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:7}}>
+                <span style={{background:mprDark?m.darkBg:m.lightBg,color:mprDark?m.darkText:m.lightText,fontSize:10,fontWeight:700,padding:"2px 7px",borderRadius:20}}>{m.short}</span>
+                {cfg.fields.phase&&<span style={{fontSize:10,fontWeight:700,background:pt.bg,color:pt.color,padding:"2px 6px",borderRadius:20}}>{pt.label}</span>}
               </div>
-              {cfg.fields.lead&&idea.lead&&<div style={{fontSize:9,color:MC.textSub,marginBottom:3}}>{idea.lead}</div>}
-              {cfg.fields.capitalDeployed&&idea.capitalDeployed>0&&<div style={{fontSize:9,fontWeight:700,color:"#185FA5",marginBottom:3}}>{fmt(idea.capitalDeployed)}</div>}
-              {cfg.fields.milestones&&idea.milestones&&<div style={{fontSize:9,color:MC.textSub,lineHeight:1.3,marginBottom:2}}><span style={{fontWeight:600}}>Update: </span>{idea.milestones}</div>}
-              {cfg.fields.nextStep&&idea.nextStep&&<div style={{fontSize:9,color:mprDark?"rgba(56,189,248,0.8)":m.color,lineHeight:1.3}}><span style={{fontWeight:600}}>Next Milestone: </span>{idea.nextStep}</div>}
-              {isExp&&<div style={{marginTop:6,paddingTop:6,borderTop:"1px solid "+MC.tableBorder}}>
-                {(idea.description||idea.valueProposition)&&<div style={{fontSize:9,color:MC.textSub,lineHeight:1.4,marginBottom:3}}><span style={{fontWeight:600,color:mprDark?MC.textSub:"#555"}}>Summary: </span>{idea.description}{idea.description&&idea.valueProposition?" ":""}{idea.valueProposition}</div>}
-                {idea.capitalNeeded>0&&<div style={{fontSize:9,color:"var(--gold)"}}>Capital Needed: {fmt(idea.capitalNeeded)}</div>}
+              {cfg.fields.lead&&idea.lead&&<div style={{fontSize:11,color:MC.textSub,marginBottom:5}}>{idea.lead}</div>}
+              {cfg.fields.capitalDeployed&&idea.capitalDeployed>0&&<div style={{fontSize:11,fontWeight:700,color:"#E85D04",marginBottom:5}}>{fmt(idea.capitalDeployed)}</div>}
+              {cfg.fields.milestones&&idea.milestones&&<div style={{fontSize:11,color:MC.textSub,lineHeight:1.5,marginBottom:5}}><span style={{fontWeight:700}}>Update: </span>{idea.milestones}</div>}
+              {cfg.fields.nextStep&&idea.nextStep&&<div style={{fontSize:11,color:mprDark?"rgba(251,146,60,0.9)":m.color,lineHeight:1.5}}><span style={{fontWeight:700}}>Next: </span>{idea.nextStep}</div>}
+              {isExp&&<div style={{marginTop:8,paddingTop:8,borderTop:"1px solid "+MC.tableBorder}}>
+                {(idea.description||idea.valueProposition)&&<div style={{fontSize:11,color:MC.textSub,lineHeight:1.6,marginBottom:6}}><span style={{fontWeight:700,color:mprDark?MC.textSub:"#444"}}>Summary: </span>{idea.description}{idea.description&&idea.valueProposition?" ":""}{idea.valueProposition}</div>}
+                {idea.capitalNeeded>0&&<div style={{fontSize:11,color:"var(--gold)",fontWeight:600}}>Capital Needed: {fmt(idea.capitalNeeded)}</div>}
               </div>}
             </div>;
           })}
@@ -1691,7 +1733,171 @@ function DuplicateModal({ duplicates, onClose }) {
   );
 }
 
+// ── EDIT MODAL ────────────────────────────────────────────────────────────────
+function EditModal({ idea, dark, isMobile, onSave, onClose }) {
+  const [draft, setDraft] = useState({ ...idea });
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState("");
+
+  const F = (field, label, type = "text", options) => (
+    <div key={field}>
+      <label style={lbl}>{label}</label>
+      {options
+        ? <select value={draft[field] ?? ""} onChange={e => setDraft(d => ({ ...d, [field]: e.target.value }))} style={{ ...IS, resize: "none", cursor: "pointer" }}>
+            {options.map(o => <option key={o} value={o}>{o}</option>)}
+          </select>
+        : type === "textarea"
+          ? <textarea value={draft[field] ?? ""} onChange={e => setDraft(d => ({ ...d, [field]: e.target.value }))} style={{ ...IS, minHeight: 70 }} />
+          : <input type={type} value={draft[field] ?? ""} onChange={e => setDraft(d => ({ ...d, [field]: type === "number" ? (parseFloat(e.target.value) || null) : e.target.value }))} style={{ ...IS, resize: "none" }} />
+      }
+    </div>
+  );
+
+  const save = async () => {
+    setSaving(true); setErr("");
+    try {
+      const changes = {};
+      for (const k of Object.keys(draft)) {
+        if (draft[k] !== idea[k]) changes[k] = draft[k];
+      }
+      if (Object.keys(changes).length > 0) await onSave(idea.id, changes);
+      onClose();
+    } catch(e) { setErr(e.message); }
+    setSaving(false);
+  };
+
+  const panelW = isMobile ? "100vw" : 600;
+  return (
+    <div style={{ position:"fixed", inset:0, zIndex:400, display:"flex", justifyContent:"flex-end", background:"rgba(0,0,0,0.45)" }} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div style={{ width:panelW, maxWidth:"100vw", height:"100vh", overflowY:"auto", background:"var(--card)", borderLeft:"1px solid var(--cardBorder)", display:"flex", flexDirection:"column" }}>
+        {/* Header */}
+        <div style={{ padding:"18px 22px", borderBottom:"1px solid var(--cardBorder)", display:"flex", justifyContent:"space-between", alignItems:"center", position:"sticky", top:0, background:"var(--card)", zIndex:1 }}>
+          <div>
+            <div style={{ fontSize:13, fontWeight:700, color:"var(--textMuted)", textTransform:"uppercase", letterSpacing:"0.5px" }}>Edit Initiative</div>
+            <div style={{ fontSize:17, fontWeight:700, marginTop:2 }}>{idea.name}</div>
+          </div>
+          <button onClick={onClose} style={{ ...btn(false), padding:"6px 12px", fontSize:13 }}>✕ Close</button>
+        </div>
+
+        {/* Body */}
+        <div style={{ padding:"20px 22px", flex:1, display:"flex", flexDirection:"column", gap:20 }}>
+          {err && <div style={{ color:"var(--red)", background:"var(--redBg)", padding:"10px 14px", borderRadius:8, fontSize:13 }}>{err}</div>}
+
+          {/* Core Identity */}
+          <div>
+            <div style={{ fontWeight:700, fontSize:14, marginBottom:12, color:"var(--textMuted)", textTransform:"uppercase", letterSpacing:"0.4px" }}>Core Identity</div>
+            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
+              {F("name","Short name")}
+              {F("origination","Origination channel")}
+              {F("inceptionYear","Inception year","number")}
+              {F("sector","Sector / Theme")}
+              {F("lead","Lead")}
+              {F("source","Source",undefined,["internal","external"])}
+            </div>
+          </div>
+
+          {/* Stage & Status */}
+          <div>
+            <div style={{ fontWeight:700, fontSize:14, marginBottom:12, color:"var(--textMuted)", textTransform:"uppercase", letterSpacing:"0.4px" }}>Stage & Status</div>
+            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
+              {F("stage","Stage",undefined,STAGES)}
+              {F("phase","Phase",undefined,["IC","In-development","Live","Sunsetted","Reserved","Awaiting Review"])}
+              {F("rag","RAG Status",undefined,["Green","Amber","Red"])}
+              {F("ragDriver","RAG Driver",undefined,["Product","Tech","GTM","People","Legal/Regulatory","Other"])}
+              {F("rating","Rating (1–5)","number")}
+              {F("assessmentStatus","Assessment Status",undefined,["not_assessed","awaiting","assessed"])}
+            </div>
+            <div style={{ marginTop:12 }}>{F("assessmentScore","Assessment Score (0–100)","number")}</div>
+          </div>
+
+          {/* Financials */}
+          <div>
+            <div style={{ fontWeight:700, fontSize:14, marginBottom:12, color:"var(--textMuted)", textTransform:"uppercase", letterSpacing:"0.4px" }}>Financials</div>
+            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
+              {F("capitalNeeded","Capital Needed (₦)","number")}
+              {F("capitalDeployed","Capital Deployed (₦)","number")}
+              {F("capitalSource","Capital Source")}
+              {F("burnRate","Monthly Burn (₦)","number")}
+              {F("revenueMtd","Revenue MTD (₦000)","number")}
+            </div>
+          </div>
+
+          {/* Problem & Solution */}
+          <div>
+            <div style={{ fontWeight:700, fontSize:14, marginBottom:12, color:"var(--textMuted)", textTransform:"uppercase", letterSpacing:"0.4px" }}>Problem & Solution</div>
+            <div style={{ display:"grid", gap:12 }}>
+              {F("description","Problem Statement","textarea")}
+              {F("valueProposition","Value Proposition","textarea")}
+              {F("targetCustomer","Target Customer","textarea")}
+              {F("expectedRevenue","Expected Path to Value","textarea")}
+            </div>
+          </div>
+
+          {/* Value Metrics */}
+          <div>
+            <div style={{ fontWeight:700, fontSize:14, marginBottom:12, color:"var(--textMuted)", textTransform:"uppercase", letterSpacing:"0.4px" }}>Value Metrics</div>
+            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
+              {F("valueMetric1","Metric 1 Label")}
+              {F("valueMetricResult1","Metric 1 Result")}
+              {F("valueMetric2","Metric 2 Label")}
+              {F("valueMetricResult2","Metric 2 Result")}
+              {F("valueMetric3","Metric 3 Label")}
+              {F("valueMetricResult3","Metric 3 Result")}
+              {F("mostImportantMetric","Most Important Metric")}
+              {F("valueRealizationType","Value Realization Type")}
+              {F("valueRealizationTimeline","Value Realization Timeline")}
+            </div>
+          </div>
+
+          {/* Progress */}
+          <div>
+            <div style={{ fontWeight:700, fontSize:14, marginBottom:12, color:"var(--textMuted)", textTransform:"uppercase", letterSpacing:"0.4px" }}>Progress</div>
+            <div style={{ display:"grid", gap:12 }}>
+              {F("milestones","Milestones Achieved","textarea")}
+              {F("nextStep","Next Milestones","textarea")}
+              {F("keyMetrics","Key Metrics (stage-appropriate)","textarea")}
+            </div>
+          </div>
+
+          {/* Risks & Flags */}
+          <div>
+            <div style={{ fontWeight:700, fontSize:14, marginBottom:12, color:"var(--textMuted)", textTransform:"uppercase", letterSpacing:"0.4px" }}>Risks & Flags</div>
+            <div style={{ display:"grid", gap:12 }}>
+              {F("strategicPartnerDependency","Strategic Partner Dependency","textarea")}
+              {F("regulatoryFlag","Regulatory / Compliance Flag","textarea")}
+            </div>
+          </div>
+
+          {/* Links */}
+          <div>
+            <div style={{ fontWeight:700, fontSize:14, marginBottom:12, color:"var(--textMuted)", textTransform:"uppercase", letterSpacing:"0.4px" }}>Links</div>
+            {F("phaseGateLink","Phase Gate Evidence Link")}
+          </div>
+
+          <div style={{ display:"flex", gap:10, paddingTop:8 }}>
+            <button onClick={save} disabled={saving} style={{ ...btn(true), flex:1, fontSize:14 }}>{saving ? "Saving…" : "Save changes"}</button>
+            <button onClick={onClose} style={{ ...btn(false), fontSize:14 }}>Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── MAIN APP ──────────────────────────────────────────────────────────────────
+const LOADING_MSGS = [
+  "Assembling your venture intelligence…",
+  "Interrogating the spreadsheet oracle…",
+  "Decoding signals from the portfolio universe…",
+  "Triangulating Trium data nodes…",
+  "Syncing with the mothership…",
+  "Calibrating the venture matrix…",
+  "Waking up dormant data neurons…",
+  "Establishing uplink to the deal database…",
+  "Consulting the data gods. Please hold.",
+  "Running portfolio diagnostics…",
+];
+
 const NAV=[
   {id:"dashboard",  label:"Dashboard",          icon:"◈"},
   {id:"mpr",        label:"Single View",        icon:"▦"},
@@ -1713,6 +1919,9 @@ const NAV=[
 
 export default function App() {
   const {dark,toggle} = useTheme();
+  const bp = useBreakpoint();
+  const isMobile = bp === "mobile";
+  const isTablet = bp === "tablet";
   const [view,setView]         = useState("dashboard");
   const [portfolio,setPortfolio]= useState([]);
   const [bank,setBank]          = useState([]);
@@ -1724,53 +1933,55 @@ export default function App() {
   const [fundraising,setFundraising]=useState([]);
   const [auditLog,setAuditLog]  = useState(()=>LS.get("vanta3_audit")||[]);
   const [selectedIdea,setSelectedIdea]=useState(null);
+  const [editingItem,setEditingItem] = useState(null);
   const [isAdmin,setIsAdmin]    = useState(false);
   const [showPin,setShowPin]    = useState(false);
   const [pin,setPin]            = useState("");
   const [pinErr,setPinErr]      = useState("");
   const [mprOpen,setMprOpen]    = useState(false);
-  const [sidebarOpen,setSidebarOpen] = useState(true);
+  const [sidebarOpen,setSidebarOpen] = useState(!isMobile);
 
   // Sync state
-  const [syncStatus,setSyncStatus] = useState("loading"); // loading | synced | saving | error
+  const [syncStatus,setSyncStatus] = useState("loading");
   const [syncError,setSyncError]   = useState("");
+  const [loadingMsgIdx,setLoadingMsgIdx] = useState(0);
   const [duplicates,setDuplicates] = useState([]);
   const [showDuplicates,setShowDuplicates] = useState(false);
-  const saveTimerRef = useRef(null);
-  const vantaStateRef = useRef({});
-  const pollTimerRef = useRef(null);
-  const decisionsRef = useRef([]);
-  const actionsRef = useRef([]);
-  const investorsRef = useRef([]);
-  const engagementsRef = useRef([]);
-  const fundraisingRef = useRef([]);
-  // Set to true after initial load completes — prevents saves during hydration
-  const hasLoaded = useRef(false);
+  const saveTimerRef    = useRef(null);
+  const vantaStateRef   = useRef({});
+  const pollTimerRef    = useRef(null);
+  const decisionsRef    = useRef([]);
+  const actionsRef      = useRef([]);
+  const investorsRef    = useRef([]);
+  const engagementsRef  = useRef([]);
+  const fundraisingRef  = useRef([]);
+  const hasLoaded       = useRef(false);
 
   // ── Load from Google Sheets on mount ───────────────────────────────────────
-  useEffect(() => {
-    loadFromSheets();
-  }, []);
+  useEffect(() => { loadFromSheets(); }, []);
 
-  // ── Poll every 30 seconds for changes ──────────────────────────────────────
+  // ── Poll every 30 seconds ──────────────────────────────────────────────────
   useEffect(() => {
     pollTimerRef.current = setInterval(async () => {
-      // Silent background refresh — don't show loading screen, just update data
       try {
         const res = await fetch("/api/state");
         const data = await res.json();
-        if (!res.ok) return; // fail silently
+        if (!res.ok) return;
         if (data.portfolio?.length > 0) setPortfolio(data.portfolio);
-        if (data.services?.length > 0)  setServices(data.services);
-        if (data.bank?.length > 0)      setBank(data.bank);
+        if (data.services?.length  > 0) setServices(data.services);
+        if (data.bank?.length      > 0) setBank(data.bank);
         setSyncStatus("synced");
-      } catch { /* fail silently — don't disrupt the user */ }
-    }, 30000); // every 30 seconds
-
-    return () => {
-      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-    };
+      } catch { /* fail silently */ }
+    }, 30000);
+    return () => { if (pollTimerRef.current) clearInterval(pollTimerRef.current); };
   }, []);
+
+  // ── Rotate loading messages while loading ──────────────────────────────────
+  useEffect(() => {
+    if (syncStatus !== "loading") return;
+    const t = setInterval(() => setLoadingMsgIdx(i => (i + 1) % LOADING_MSGS.length), 1800);
+    return () => clearInterval(t);
+  }, [syncStatus]);
 
   const loadFromSheets = async () => {
     hasLoaded.current = false;
@@ -1779,53 +1990,40 @@ export default function App() {
       const res = await fetch("/api/state");
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Load failed");
-
       console.log("📊 Sheet debug:", data.debug);
       setPortfolio(data.portfolio?.length > 0 ? data.portfolio : []);
-      setServices(data.services?.length  > 0 ? data.services  : []);
-      setBank(data.bank?.length          > 0 ? data.bank      : []);
+      setServices(data.services?.length   > 0 ? data.services  : []);
+      setBank(data.bank?.length           > 0 ? data.bank      : []);
       setDecisions(data.decisions   || []);
       setActions(data.actions       || []);
       setInvestors(data.investors   || []);
       setEngagements(data.engagements || []);
       setFundraising(data.fundraising || []);
-
-      if (data.duplicates?.length > 0) {
-        setDuplicates(data.duplicates);
-        setShowDuplicates(true);
-      }
-
+      if (data.duplicates?.length > 0) { setDuplicates(data.duplicates); setShowDuplicates(true); }
       vantaStateRef.current = buildVantaState(data.portfolio || []);
       setSyncStatus("synced");
     } catch (err) {
       console.error("Load error:", err.message);
       setSyncError(err.message);
       setSyncStatus("error");
-      // No fallback — show empty state and let user retry
     } finally {
-      // Allow saves only after this render cycle settles
       setTimeout(() => { hasLoaded.current = true; }, 0);
     }
   };
 
-  // ── Debounced save to _vanta_state tab ─────────────────────────────────────
-  // Sheet tabs are read-only from Vanta's perspective. All mutations go to _vanta_state.
-  // Includes per-venture state AND decisions/actions/investors/engagements/fundraising.
+  // ── Debounced save to _vanta_state ─────────────────────────────────────────
   const scheduleAllSave = useCallback((updatedPortfolio) => {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     setSyncStatus("saving");
-    // If an updated portfolio is passed, rebuild the per-venture portion of vantaStateRef
     if (updatedPortfolio) {
       const vs = { ...vantaStateRef.current };
       updatedPortfolio.forEach(p => {
         vs[p.name] = {
-          rag: p.rag, ragDriver: p.ragDriver,
-          assessmentStatus: p.assessmentStatus, assessmentScore: p.assessmentScore,
-          burnRate: p.burnRate, revenueMTD: p.revenueMTD,
-          source: p.source, daysInStage: p.daysInStage,
-          stage: p.stage, lead: p.lead, phase: p.phase,
-          milestones: p.milestones, nextStep: p.nextStep,
-          rating: p.rating, capitalDeployed: p.capitalDeployed,
+          rag:p.rag, ragDriver:p.ragDriver, assessmentStatus:p.assessmentStatus,
+          assessmentScore:p.assessmentScore, burnRate:p.burnRate, revenueMTD:p.revenueMTD,
+          source:p.source, daysInStage:p.daysInStage, stage:p.stage, lead:p.lead,
+          phase:p.phase, milestones:p.milestones, nextStep:p.nextStep,
+          rating:p.rating, capitalDeployed:p.capitalDeployed,
         };
       });
       vantaStateRef.current = vs;
@@ -1842,31 +2040,30 @@ export default function App() {
         };
         vantaStateRef.current = vs;
         const res = await fetch("/api/state", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "saveVantaState", vantaState: vs }),
+          method:"POST", headers:{"Content-Type":"application/json"},
+          body: JSON.stringify({ action:"saveVantaState", vantaState: vs }),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Save failed");
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || "Save failed");
         setSyncStatus("synced");
-      } catch (err) {
+      } catch(err) {
         console.error("Save error:", err.message);
-        setSyncStatus("error");
-        setSyncError(err.message);
+        setSyncStatus("error"); setSyncError(err.message);
       }
     }, 1200);
   }, []);
 
-  // Keep refs in sync with latest state so scheduleAllSave always reads fresh values
+  // Keep refs in sync
   useEffect(()=>{ decisionsRef.current   = decisions;   },[decisions]);
   useEffect(()=>{ actionsRef.current     = actions;     },[actions]);
   useEffect(()=>{ investorsRef.current   = investors;   },[investors]);
   useEffect(()=>{ engagementsRef.current = engagements; },[engagements]);
   useEffect(()=>{ fundraisingRef.current = fundraising; },[fundraising]);
 
-  // Persist audit log locally (operational log, not source-of-truth data)
+  // Persist audit log locally
   useEffect(()=>{ LS.set("vanta3_audit",auditLog.slice(-200)); },[auditLog]);
 
-  // Trigger a sheet save whenever CRM/pipeline data changes (but not on initial load)
+  // Save CRM data when it changes (after initial load)
   useEffect(()=>{
     if (!hasLoaded.current) return;
     scheduleAllSave();
@@ -1876,12 +2073,12 @@ export default function App() {
 
   const handleUpdateIdea=useCallback((id,changes,field,oldVal,newVal)=>{
     setPortfolio(prev=>{
-      const updated = prev.map(p=>p.id===id?{...p,...changes}:p);
+      const updated=prev.map(p=>p.id===id?{...p,...changes}:p);
       scheduleAllSave(updated);
       return updated;
     });
     setSelectedIdea(prev=>prev&&prev.id===id?{...prev,...changes}:prev);
-    if (field){ const entry={...newAudit(field,oldVal,newVal,id)}; setAuditLog(prev=>[...prev,entry]); }
+    if (field){ setAuditLog(prev=>[...prev,newAudit(field,oldVal,newVal,id)]); }
   },[scheduleAllSave]);
 
   const handleAddIdea=useCallback((idea)=>{
@@ -1892,7 +2089,7 @@ export default function App() {
       scheduleAllSave(updated);
       return updated;
     });
-    setView("repository"); setSelectedIdea(null);
+    setView("dashboard"); setSelectedIdea(null);
   },[scheduleAllSave]);
 
   const handleRevive=useCallback((b)=>{handleAddIdea({id:"rev_"+b.id,name:b.name,fullName:b.name,origination:"Trium",inceptionYear:new Date().getFullYear(),lead:"—",stage:"Idea",phase:"Awaiting Review",rating:null,capitalDeployed:0,sector:b.sector,description:b.description,milestones:"Revived from Idea Bank",nextStep:"Assess and validate",source:"internal",rag:"Amber",burnRate:null,runway:null,revenueMTD:null,assessmentStatus:"not_assessed",assessmentScore:null});},[handleAddIdea]);
@@ -1903,31 +2100,28 @@ export default function App() {
     try {
       await fetch("/api/state",{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({action:"hideItem",item})});
-    } catch(e){console.error("Hide error:",e.message);}
+    } catch(e){ console.error("Hide error:",e.message); }
   },[]);
 
   const handleMoveToDashboard=useCallback(async(item)=>{
-    // Add to portfolio, remove from bank
     const newItem={...item,id:"moved_"+Date.now(),source:"internal",rag:"Amber",assessmentStatus:"not_assessed",assessmentScore:null};
     setPortfolio(prev=>[newItem,...prev]);
     setBank(prev=>prev.filter(p=>p.id!==item.id));
+    setView("dashboard"); setSelectedIdea(null);
     try {
       await fetch("/api/state",{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({action:"moveItem",fromTab:"bank",toTab:"portfolio",item})});
-    } catch(e){console.error("Move error:",e.message);}
-    setView("dashboard"); setSelectedIdea(null);
+    } catch(e){ console.error("Move error:",e.message); }
   },[]);
 
   const handleMoveToBank=useCallback(async(item)=>{
-    // Add to bank, remove from portfolio
     setBank(prev=>[item,...prev]);
     setPortfolio(prev=>prev.filter(p=>p.id!==item.id));
-    setSelectedIdea(null);
+    setSelectedIdea(null); setView("bank_view");
     try {
       await fetch("/api/state",{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({action:"moveItem",fromTab:"portfolio",toTab:"bank",item})});
-    } catch(e){console.error("Move to bank error:",e.message);}
-    setView("bank_view");
+    } catch(e){ console.error("Move to bank error:",e.message); }
   },[]);
 
   const overdue=actions.filter(a=>isOverdue(a.dueDate)&&a.status!=="Closed").length;
@@ -1936,22 +2130,30 @@ export default function App() {
   const awaitingCount=portfolio.filter(p=>p.assessmentStatus==="awaiting").length;
 
   if (syncStatus==="loading") return (
-    <div style={{display:"flex",alignItems:"center",justifyContent:"center",height:"100vh",flexDirection:"column",gap:16,background:"var(--bg)"}}>
-      <div style={{fontFamily:"'DM Serif Display',serif",fontSize:28,fontWeight:400}}>Vanta</div>
-      <div style={{fontSize:13,color:"var(--textMuted)"}}>Loading portfolio from Google Sheets…</div>
-      <div style={{width:200,height:3,background:"var(--cardBorder)",borderRadius:2,overflow:"hidden"}}>
-        <div style={{height:"100%",width:"60%",background:"var(--accent)",borderRadius:2,animation:"none"}}/>
+    <div style={{display:"flex",alignItems:"center",justifyContent:"center",height:"100vh",flexDirection:"column",gap:14,background:"var(--bg)"}}>
+      <div style={{fontFamily:"'DM Serif Display',serif",fontSize:32,fontWeight:400,letterSpacing:"-0.5px"}}>Vanta</div>
+      <div style={{fontSize:14,color:"var(--text)",fontWeight:600,textAlign:"center",maxWidth:320,lineHeight:1.5,minHeight:44,transition:"opacity 0.3s"}}>
+        {LOADING_MSGS[loadingMsgIdx]}
       </div>
-      <div style={{fontSize:11,color:"var(--textDim)"}}>Connecting to Vanta Portfolio Data</div>
+      <div style={{width:220,height:3,background:"var(--cardBorder)",borderRadius:2,overflow:"hidden"}}>
+        <div style={{height:"100%",width:"60%",background:"var(--accent)",borderRadius:2}}/>
+      </div>
+      <div style={{fontSize:11,color:"var(--textDim)",letterSpacing:"0.5px"}}>TRIUM · VENTURE INTELLIGENCE PLATFORM</div>
     </div>
   );
 
   if (mprOpen) return <MPRView portfolio={portfolio} decisions={decisions} actions={actions} isAdmin={isAdmin} onExitMPR={()=>setMprOpen(false)}/>;
 
+  const handleEditSave = async (id, changes) => {
+    await handleUpdateIdea(id, changes, null, null, null);
+    setEditingItem(prev => prev ? { ...prev, ...changes } : null);
+    setSelectedIdea(prev => prev && prev.id === id ? { ...prev, ...changes } : prev);
+  };
+
   const syncIndicator = () => {
     const now = new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});
     if (syncStatus==="saving") return <div style={{fontSize:11,color:"var(--gold)",display:"flex",alignItems:"center",gap:4,padding:"4px 0"}}>● Saving…</div>;
-    if (syncStatus==="synced") return <div style={{fontSize:11,color:"var(--teal)",display:"flex",alignItems:"center",gap:4,padding:"4px 0"}}>✓ Live · syncs every 30s</div>;
+    if (syncStatus==="synced") return <div style={{fontSize:11,color:"var(--teal)",display:"flex",alignItems:"center",gap:4,padding:"4px 0"}}>✓ Live · syncs every 60s</div>;
     if (syncStatus==="error")  return <div style={{fontSize:11,color:"var(--red)",display:"flex",alignItems:"center",gap:4,padding:"4px 0"}} title={syncError}>✕ Sync error</div>;
     return null;
   };
@@ -1973,16 +2175,18 @@ export default function App() {
   };
 
   const renderView=()=>{
-    if (selectedIdea) return <InitiativeProfile idea={selectedIdea} dark={dark} isAdmin={isAdmin} onBack={()=>setSelectedIdea(null)} onUpdate={handleUpdateIdea} onHide={handleHideItem} onMoveToBank={handleMoveToBank} auditLog={auditLog}/>;
+    if (selectedIdea) return <InitiativeProfile idea={selectedIdea} dark={dark} isAdmin={isAdmin} isMobile={isMobile} onBack={()=>setSelectedIdea(null)} onUpdate={handleUpdateIdea} onHide={handleHideItem} onMoveToBank={handleMoveToBank} onEdit={()=>setEditingItem(selectedIdea)} auditLog={auditLog}/>;
     switch(view){
-      case "dashboard":   return <Dashboard portfolio={portfolio} dark={dark} decisions={decisions} actions={actions} onSelectIdea={setSelectedIdea} onNav={v=>{setView(v);setSelectedIdea(null);}} onImport={d=>{if(d.portfolio)setPortfolio(d.portfolio);}}/>;
+      case "dashboard":   return <Dashboard portfolio={portfolio} dark={dark} decisions={decisions} actions={actions} onSelectIdea={setSelectedIdea} onNav={v=>{setView(v);setSelectedIdea(null);}} onImport={d=>{if(d.portfolio)setPortfolio(d.portfolio);}} isMobile={isMobile}/>;
       case "bank_view":   return <BankView bank={bank} isAdmin={isAdmin} onMoveToDashboard={handleMoveToDashboard} onImport={d=>{if(d.bank)setBank(d.bank);}}/>;
       case "intake":      return <Intake onAdd={handleAddIdea}/>;
       case "financials":  return <FinancialSummary portfolio={portfolio} isAdmin={isAdmin} onUpdate={handleUpdateIdea}/>;
       case "risk":        return <RiskRadar portfolio={portfolio} decisions={decisions} actions={actions}/>;
       case "report":      return <MonthlyReport portfolio={portfolio} decisions={decisions} actions={actions}/>;
       case "ask":         return <AiAsk portfolio={portfolio} decisions={decisions} actions={actions}/>;
-      case "decisions":   return <Decisions decisions={decisions} actions={actions} isAdmin={isAdmin} onUpdateDecision={(id,s)=>setDecisions(prev=>prev.map(d=>d.id===id?{...d,status:s}:d))} onUpdateAction={(id,s)=>setActions(prev=>prev.map(a=>a.id===id?{...a,status:s}:a))}/>;
+      case "decisions":   return <Decisions decisions={decisions} actions={actions} isAdmin={isAdmin}
+          onUpdateDecision={(id,s)=>setDecisions(prev=>prev.map(d=>d.id===id?{...d,status:s}:d))}
+          onUpdateAction={(id,s)=>setActions(prev=>prev.map(a=>a.id===id?{...a,status:s}:a))}/>;
       case "services":    return <ServicesView services={services} dark={dark} isAdmin={isAdmin} onImport={d=>{if(d.services)setServices(d.services);}}/>;
       case "investors":   return <InvestorDB investors={investors} setInvestors={setInvestors} isAdmin={isAdmin}/>;
       case "engagements": return <EngagementTracker engagements={engagements} setEngagements={setEngagements} isAdmin={isAdmin}/>;
@@ -1992,25 +2196,42 @@ export default function App() {
     }
   };
 
-  return <div style={{display:"flex",minHeight:"100vh"}}>
+  const sidebarW = 228;
+  const mainPad = isMobile ? "16px 14px" : "28px 32px";
+  const mainML  = isMobile ? 0 : (sidebarOpen ? sidebarW : 0);
+  const mainMaxW = isMobile ? "100vw" : sidebarOpen ? `calc(100vw - ${sidebarW}px)` : "100vw";
+
+  return <div style={{display:"flex",minHeight:"100vh",flexDirection:"column"}}>
+    {syncStatus==="error"&&<div style={{background:"var(--redBg)",borderBottom:"1px solid var(--red)",padding:"10px 18px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,fontSize:13,color:"var(--red)",zIndex:200,flexShrink:0}}>
+      <span><strong>Connection error:</strong> {syncError||"Could not reach Google Sheets."} — Data may be stale.</span>
+      <button onClick={loadFromSheets} style={{background:"var(--red)",color:"#fff",border:"none",borderRadius:6,padding:"4px 12px",fontSize:12,fontWeight:700,cursor:"pointer"}}>Retry</button>
+    </div>}
+    <div style={{display:"flex",flex:1}}>
     {showDuplicates&&<DuplicateModal duplicates={duplicates} onClose={()=>setShowDuplicates(false)}/>}
-    {/* Sidebar toggle button — always visible */}
+    {editingItem&&<EditModal idea={editingItem} dark={dark} isMobile={isMobile} onSave={handleEditSave} onClose={()=>setEditingItem(null)}/>}
+
+    {/* Overlay for mobile sidebar */}
+    {isMobile&&sidebarOpen&&<div onClick={()=>setSidebarOpen(false)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.45)",zIndex:49}}/>}
+
+    {/* Sidebar toggle button */}
     <button onClick={()=>setSidebarOpen(o=>!o)}
-      style={{position:"fixed",top:14,left:sidebarOpen?194:10,zIndex:100,background:"var(--card)",border:"1px solid var(--cardBorder)",borderRadius:6,width:28,height:28,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",fontSize:14,color:"var(--textMuted)",transition:"left 0.2s"}}>
+      style={{position:"fixed",top:14,left:sidebarOpen?(isMobile?sidebarW-28:194):10,zIndex:100,background:"var(--card)",border:"1px solid var(--cardBorder)",borderRadius:6,width:28,height:28,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",fontSize:14,color:"var(--textMuted)",transition:"left 0.2s"}}>
       {sidebarOpen?"‹":"›"}
     </button>
-    <aside style={{width:sidebarOpen?228:0,minWidth:0,background:"var(--sidebar)",borderRight:sidebarOpen?"1px solid var(--cardBorder)":"none",display:"flex",flexDirection:"column",height:"100vh",position:"fixed",top:0,left:0,zIndex:50,overflow:"hidden",transition:"width 0.2s"}}>
-      <div style={{padding:"20px 18px 18px",minWidth:228}}>
+
+    <aside style={{width:sidebarOpen?sidebarW:0,minWidth:0,background:"var(--sidebar)",borderRight:sidebarOpen?"1px solid var(--cardBorder)":"none",display:"flex",flexDirection:"column",height:"100vh",position:"fixed",top:0,left:0,zIndex:50,overflow:"hidden",transition:"width 0.2s"}}>
+      <div style={{padding:"20px 18px 18px",minWidth:sidebarW}}>
         <div style={{fontFamily:"'DM Serif Display',serif",fontSize:24,fontWeight:400,letterSpacing:"-0.5px"}}>Vanta</div>
-        <div style={{fontSize:11,color:"var(--textMuted)",letterSpacing:"1.5px",textTransform:"uppercase",marginTop:2}}>by Trium · v3</div>
+        <div style={{fontSize:11,color:"var(--textMuted)",letterSpacing:"1.5px",textTransform:"uppercase",marginTop:2}}>by Trium</div>
       </div>
-      <nav style={{flex:1,overflowY:"auto",minWidth:228}}>{NAV.map(n=>navItem(n.id,n.icon,n.label))}</nav>
+      <nav style={{flex:1,overflowY:"auto",minWidth:sidebarW}}>{NAV.map(n=>navItem(n.id,n.icon,n.label))}</nav>
       <div style={{padding:"12px 14px",borderTop:"1px solid var(--cardBorder)"}}>
         {syncIndicator()}
-        <button onClick={loadFromSheets} style={{...btn(false),width:"100%",marginBottom:6,fontSize:12,padding:"6px",display:"flex",alignItems:"center",justifyContent:"center",gap:5}}>↻ Refresh from Sheets</button>
+        <button onClick={loadFromSheets} style={{...btn(false),width:"100%",marginBottom:6,fontSize:12,padding:"6px",display:"flex",alignItems:"center",justifyContent:"center",gap:5}}>↻ Refresh data</button>
         <button onClick={toggle} style={{...btn(false),width:"100%",marginBottom:8,fontSize:13,padding:"8px",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>{dark?"☀ Light mode":"◐ Dark mode"}</button>
         {!isAdmin?<>
-          <button onClick={()=>{setShowPin(p=>!p);setPinErr("");setPin("");}} style={{...btn(false),width:"100%",fontSize:13,padding:"8px"}}>Admin access</button>
+          <button onClick={()=>{setShowPin(p=>!p);setPinErr("");setPin("");}} style={{...btn(false),width:"100%",fontSize:13,padding:"8px"}}>🔐 Admin access</button>
+          <div style={{fontSize:10,color:"var(--textDim)",textAlign:"center",marginTop:3}}>For Trium team members</div>
           {showPin&&<div style={{marginTop:8}}>
             <input type="password" style={{...IS,fontSize:13,resize:"none",marginBottom:6}} value={pin} onChange={e=>setPin(e.target.value)} onKeyDown={e=>e.key==="Enter"&&verifyPin()} placeholder="Admin PIN" autoFocus/>
             <button onClick={verifyPin} style={{...btn(true),width:"100%",fontSize:13}}>Sign in</button>
@@ -2025,6 +2246,6 @@ export default function App() {
         </div>
       </div>
     </aside>
-    <main style={{marginLeft:sidebarOpen?228:0,flex:1,padding:"28px 32px",minHeight:"100vh",maxWidth:"calc(100vw - 228px)"}}>{renderView()}</main>
-  </div>;
+    <main style={{marginLeft:mainML,flex:1,padding:mainPad,minHeight:"100vh",maxWidth:mainMaxW,transition:"margin-left 0.2s",overflowX:"hidden"}}>{renderView()}</main>
+  </div></div>;
 }
