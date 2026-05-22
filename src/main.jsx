@@ -1,4 +1,46 @@
-import React from "react";
 import ReactDOM from "react-dom/client";
+import { ConvexReactClient } from "convex/react";
+import { ConvexAuthProvider } from "@convex-dev/auth/react";
+import { useConvexAuth } from "convex/react";
 import App from "./App";
-ReactDOM.createRoot(document.getElementById("root")).render(<React.StrictMode><App/></React.StrictMode>);
+import Landing from "./Landing";
+
+const CONVEX_URL = import.meta.env.VITE_CONVEX_URL;
+
+if (!CONVEX_URL) {
+  // Convex not configured yet — render a setup prompt
+  ReactDOM.createRoot(document.getElementById("root")).render(
+    <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:"#F1F5F9",fontFamily:"'Lato',sans-serif",padding:24}}>
+      <div style={{maxWidth:480,textAlign:"center"}}>
+        <div style={{fontSize:22,fontWeight:900,letterSpacing:2,color:"#0F172A",marginBottom:8}}>VANTA</div>
+        <div style={{fontSize:15,color:"#64748B",marginBottom:20,lineHeight:1.6}}>
+          Convex is not configured yet.<br/>
+          Add <code style={{background:"#E2E8F0",padding:"2px 6px",borderRadius:4,fontSize:13}}>VITE_CONVEX_URL</code> to your <code style={{background:"#E2E8F0",padding:"2px 6px",borderRadius:4,fontSize:13}}>.env.local</code> file and restart the dev server.
+        </div>
+        <div style={{fontSize:13,color:"#94A3B8"}}>See setup instructions in the project README.</div>
+      </div>
+    </div>
+  );
+} else {
+  const convex = new ConvexReactClient(CONVEX_URL);
+
+  function AuthGate() {
+    const { isLoading, isAuthenticated } = useConvexAuth();
+    if (isLoading) return (
+      <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:"#F1F5F9",fontFamily:"'Lato',sans-serif"}}>
+        <div style={{textAlign:"center"}}>
+          <div style={{fontSize:22,fontWeight:900,letterSpacing:2,color:"#0F172A",marginBottom:8}}>VANTA</div>
+          <div style={{fontSize:13,color:"#64748B"}}>Loading…</div>
+        </div>
+      </div>
+    );
+    if (!isAuthenticated) return <Landing />;
+    return <App />;
+  }
+
+  ReactDOM.createRoot(document.getElementById("root")).render(
+    <ConvexAuthProvider client={convex}>
+      <AuthGate />
+    </ConvexAuthProvider>
+  );
+}

@@ -79,7 +79,15 @@ function parseTab(values, colMap, ids) {
   for (let r=hi+1;r<values.length;r++) {
     const row = values[r]||[];
     const name = String(row[nameCol]||"").trim();
-    if (!name||name.startsWith("=")||name==="#"||name==="—"||name==="Total"||name.length>150) continue;
+    if (!name||name.startsWith("=")||name==="#"||name==="—"||name.length>150) continue;
+    // Skip structural sheet artefacts: totals, numeric cells, section headers, label rows
+    const nl = name.toLowerCase();
+    if (/^\d+$/.test(name)) continue; // purely numeric ("0", "1", etc.)
+    if (name.length < 3) continue;
+    const JUNK = ["total","sub total","subtotal","month closing","month-closing","grand total",
+                  "idea reserved","idea passed","idea declined","idea awaiting review","idea bank",
+                  "reserved","pipeline","bank","active"];
+    if (JUNK.includes(nl)) continue;
     const obj = { id:`sheet_r${r}`, sheetRow:r+1 };
     headers.forEach((h,i)=>{
       const field=colMap[h];

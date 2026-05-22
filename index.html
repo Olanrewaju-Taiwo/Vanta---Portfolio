@@ -10,31 +10,61 @@
   <style>
     *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
     :root{
-      --bg:#f0f0ed;--sidebar:#ffffff;--card:#ffffff;--cardBorder:rgba(0,0,0,0.09);
-      --text:#1a1a18;--textMuted:#6b6b6b;--textDim:#a3a3a3;
-      --accent:#E85D04;--accentBg:#FFF0E6;
-      --teal:#0F6E56;--tealBg:#E1F5EE;
-      --gold:#854F0B;--goldBg:#FAEEDA;
-      --red:#A32D2D;--redBg:#FCEBEB;
-      --purple:#534AB7;--purpleBg:#EEEDFE;
-      --green:#3B6D11;--greenBg:#EAF3DE;
-      --inputBg:#f5f5f2;--scrollbar:#d0d0cc;
+      /* Surfaces */
+      --bg:#F1F5F9;
+      --sidebar:#0F172A;
+      --card:#FFFFFF;
+      --cardBorder:#E2E8F0;
+      --cardShadow:0 0 0 1px rgba(0,0,0,0.03),0 1px 4px rgba(0,0,0,0.04),0 8px 24px rgba(0,0,0,0.04);
+      /* Text */
+      --text:#0F172A;--textMuted:#64748B;--textDim:#94A3B8;
+      /* Accent — professional blue */
+      --accent:#2563EB;--accentBg:#EFF6FF;
+      /* Semantic */
+      --teal:#0D9488;--tealBg:#F0FDFA;
+      --gold:#B45309;--goldBg:#FFFBEB;
+      --red:#DC2626;--redBg:#FEF2F2;
+      --purple:#7C3AED;--purpleBg:#F5F3FF;
+      --green:#16A34A;--greenBg:#F0FDF4;
+      /* Inputs */
+      --inputBg:#F8FAFC;--scrollbar:#CBD5E1;
+      /* Sidebar-specific (always dark) */
+      --sidebarFg:#F1F5F9;
+      --sidebarMuted:#64748B;
+      --sidebarDivider:rgba(255,255,255,0.07);
+      --sidebarActive:rgba(59,130,246,0.12);
+      --sidebarActiveBorder:#3B82F6;
+      --sidebarActiveText:#93C5FD;
     }
     [data-theme="dark"]{
-      --bg:#0f0f0f;--sidebar:#1a1a1a;--card:#222222;--cardBorder:rgba(255,255,255,0.08);
-      --text:#f0f0f0;--textMuted:#9a9a9a;--textDim:#505050;
-      --accent:#FB923C;--accentBg:#431407;
-      --teal:#2dd4bf;--tealBg:#0d2926;
-      --gold:#fbbf24;--goldBg:#1c1509;
-      --red:#f87171;--redBg:#1c0a0a;
-      --purple:#a78bfa;--purpleBg:#1e0a3c;
-      --green:#34d399;--greenBg:#052e16;
-      --inputBg:#1a1a1a;--scrollbar:#333333;
+      --bg:#060B14;
+      --sidebar:#030712;
+      --card:#0F172A;
+      --cardBorder:rgba(255,255,255,0.07);
+      --cardShadow:0 0 0 1px rgba(255,255,255,0.05),0 4px 20px rgba(0,0,0,0.5);
+      --text:#F1F5F9;--textMuted:#94A3B8;--textDim:#475569;
+      --accent:#3B82F6;--accentBg:#1E3A5F;
+      --teal:#2DD4BF;--tealBg:#042f2e;
+      --gold:#FCD34D;--goldBg:#1c1509;
+      --red:#F87171;--redBg:#1c0a0a;
+      --purple:#A78BFA;--purpleBg:#1e0a3c;
+      --green:#34D399;--greenBg:#052e16;
+      --inputBg:#0F172A;--scrollbar:#1E293B;
+      --sidebarFg:#E2E8F0;
+      --sidebarMuted:#475569;
+      --sidebarDivider:rgba(255,255,255,0.06);
+      --sidebarActive:rgba(59,130,246,0.18);
+      --sidebarActiveBorder:#3B82F6;
+      --sidebarActiveText:#93C5FD;
     }
     html,body,#root{height:100%;font-family:'Lato',sans-serif;background:var(--bg);color:var(--text);font-size:16px;line-height:1.6}
     input,select,textarea,button{font-family:'Lato',sans-serif;font-size:15px}
-    ::-webkit-scrollbar{width:5px;height:5px}
-    ::-webkit-scrollbar-thumb{background:var(--scrollbar);border-radius:3px}
+    button:not(:disabled):active{transform:scale(0.975)}
+    button{transition:opacity 0.13s,transform 0.1s}
+    input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)!important;box-shadow:0 0 0 3px rgba(37,99,235,0.12)}
+    ::-webkit-scrollbar{width:4px;height:4px}
+    ::-webkit-scrollbar-track{background:transparent}
+    ::-webkit-scrollbar-thumb{background:var(--scrollbar);border-radius:4px}
     a{color:inherit;text-decoration:none}
   </style>
 </head>

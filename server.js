@@ -17,8 +17,7 @@ const routes = {
   '/api/state':   require('./api/state'),
   '/api/sheets':  require('./api/sheets'),
   '/api/claude':  require('./api/claude'),
-  '/api/crud':    require('./api/crud'),
-  '/api/migrate': require('./api/migrate'),
+  '/api/assess':  require('./api/assess'),
 };
 
 const server = http.createServer((req, res) => {
@@ -67,5 +66,5 @@ const server = http.createServer((req, res) => {
 
 server.listen(3001, () => {
   console.log('[server] API server ready at http://localhost:3001');
-  console.log('[server] Routes: /api/state, /api/sheets, /api/claude, /api/crud, /api/migrate');
+  console.log('[server] Routes: /api/state, /api/sheets, /api/claude, /api/assess');
 });
