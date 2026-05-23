@@ -158,14 +158,19 @@ export async function callClaude(prompt, maxTokens = 1200) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: "claude-sonnet-4-20250514",
+      model: "claude-haiku-4-5-20251001",
       max_tokens: maxTokens,
       messages: [{ role: "user", content: prompt }],
     }),
   });
-  const data = await res.json();
-  if (data.error) throw new Error(data.error.message || "API error");
-  // Flatten content blocks (text only) into a single string
+  let data;
+  try {
+    data = await res.json();
+  } catch {
+    if (res.status === 504 || res.status === 502) throw new Error("Request timed out — the AI is taking too long. Try again.");
+    throw new Error(`AI service error (HTTP ${res.status}). Check that ANTHROPIC_KEY is set in Vercel.`);
+  }
+  if (data.error) throw new Error(data.error.message || data.error || "API error");
   return data.content?.map((b) => b.text || "").join("") || "";
 }
 

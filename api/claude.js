@@ -3,11 +3,11 @@ const { rateLimit }   = require("./_rateLimit");
 const { validate, str, num, oneOf, arr, isStr, isObj } = require("./_validate");
 
 const ALLOWED_MODELS = new Set([
-  "claude-sonnet-4-20250514",
-  "claude-sonnet-4-5",
   "claude-haiku-4-5-20251001",
+  "claude-sonnet-4-5",
+  "claude-opus-4-7",
 ]);
-const DEFAULT_MODEL  = "claude-sonnet-4-20250514";
+const DEFAULT_MODEL  = "claude-haiku-4-5-20251001";
 const MAX_TOKENS_CAP = 4096;
 
 // ── Input schema ─────────────────────────────────────────────────────────────
