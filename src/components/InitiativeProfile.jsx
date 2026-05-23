@@ -56,12 +56,14 @@ export default function InitiativeProfile({
   const nextStage  = idx >= 0 && idx < STAGES.length - 1 ? STAGES[idx + 1] : null;
   const prevStage  = idx > 0 ? STAGES[idx - 1] : null;
 
+  // Convex items use _id; sheet-sourced items use id — always prefer _id
+  const ideaId = idea._id ?? idea.id;
+
   // Most recent 5 audit entries for this specific initiative (reversed = newest first)
-  const ideaAudit  = auditLog.filter((e) => e.ideaId === idea.id).slice(-5).reverse();
+  const ideaAudit  = auditLog.filter((e) => e.ideaId === ideaId).slice(-5).reverse();
 
   // ── Field-update helper ────────────────────────────────────────────────────
-  // Returns a curried callback that calls onUpdate for the given field name
-  const upd = (field) => (val) => onUpdate(idea.id, { [field]: val }, field, idea[field], val);
+  const upd = (field) => (val) => onUpdate(ideaId, { [field]: val }, field, idea[field], val);
 
   // ── Send to TriumAssess ────────────────────────────────────────────────────
   // Posts the idea to /api/sheets and marks assessment status as "awaiting"
@@ -77,7 +79,7 @@ export default function InitiativeProfile({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed");
       onUpdate(
-        idea.id,
+        ideaId,
         { assessmentStatus: "awaiting" },
         "assessmentStatus",
         idea.assessmentStatus,

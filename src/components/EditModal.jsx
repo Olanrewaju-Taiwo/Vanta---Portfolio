@@ -90,7 +90,7 @@ export default function EditModal({ idea, dark, isMobile, onSave, onClose }) {
         if (draft[k] !== idea[k]) changes[k] = draft[k];
       }
       // Only call onSave if at least one field changed
-      if (Object.keys(changes).length > 0) await onSave(idea.id, changes);
+      if (Object.keys(changes).length > 0) await onSave(idea._id ?? idea.id, changes);
       onClose();
     } catch (e) {
       setErr(e.message);

@@ -261,6 +261,8 @@ export default function App() {
     try {
       const res  = await authFetch("/api/state");
       const data = await res.json();
+      if (res.status === 401) throw new Error("Session expired — please sign out and sign back in.");
+      if (res.status === 503) throw new Error("Server misconfiguration — CONVEX_SITE_URL not set in Vercel.");
       if (!res.ok) throw new Error(data.error || "Load failed");
       setServices(data.services?.length  > 0 ? data.services  : []);
       setDecisions(data.decisions   || []);
@@ -288,6 +290,8 @@ export default function App() {
     try {
       const res  = await authFetch("/api/state");
       const data = await res.json();
+      if (res.status === 401) throw new Error("Session expired — please sign out and sign back in.");
+      if (res.status === 503) throw new Error("Server misconfiguration — CONVEX_SITE_URL not set in Vercel.");
       if (!res.ok) throw new Error(data.error || "Fetch failed");
 
       const activeItems = (data.portfolio || []).map((p) => ({ ...p, portfolioTab: "active" }));
@@ -418,8 +422,8 @@ export default function App() {
    * @param {*}      newVal  - New value for audit.
    */
   const handleUpdateIdea = useCallback(async (id, changes, field, oldVal, newVal) => {
-    // Optimistically update the selected idea in local state
-    setSelectedIdea((prev) => (prev && prev.id === id ? { ...prev, ...changes } : prev));
+    // Convex items use _id; match on either to cover both origins
+    setSelectedIdea((prev) => (prev && (prev._id === id || prev.id === id) ? { ...prev, ...changes } : prev));
     if (field) setAuditLog((prev) => [...prev, newAudit(field, oldVal, newVal, id)]);
     try {
       await updPortfolioMut({ id, fields: changes });
@@ -549,7 +553,7 @@ export default function App() {
   const handleEditSave = async (id, changes) => {
     await handleUpdateIdea(id, changes, null, null, null);
     setEditingItem((prev) => (prev ? { ...prev, ...changes } : null));
-    setSelectedIdea((prev) => (prev && prev.id === id ? { ...prev, ...changes } : prev));
+    setSelectedIdea((prev) => (prev && (prev._id === id || prev.id === id) ? { ...prev, ...changes } : prev));
   };
 
 

@@ -127,7 +127,7 @@ async function writeVantaState(token, state) {
   await sheetPut(token, `${VANTA_STATE_TAB}!A1`, [[JSON.stringify(state)]]);
 }
 
-const { verifyAuth } = require("./_verifyAuth");
+const { verifyAuth, CONFIG_ERROR } = require("./_verifyAuth");
 const { rateLimit }  = require("./_rateLimit");
 const { validate, str, oneOf, isObj, isStr } = require("./_validate");
 
@@ -156,6 +156,7 @@ module.exports = async function handler(req, res) {
   if (req.method==="OPTIONS") return res.status(204).end();
 
   const user = await verifyAuth(req);
+  if (user === CONFIG_ERROR) return res.status(503).json({error:"Server misconfiguration. Contact the administrator."});
   if (!user) return res.status(401).json({error:"Unauthenticated."});
 
   // Rate limits: reads are generous (client polls every 30s); writes are tighter

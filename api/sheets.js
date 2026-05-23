@@ -24,7 +24,7 @@ async function appendToSheet(token, sheetId, tabName, rows) {
   return d;
 }
 
-const { verifyAuth } = require("./_verifyAuth");
+const { verifyAuth, CONFIG_ERROR } = require("./_verifyAuth");
 const { rateLimit }  = require("./_rateLimit");
 const { validate, str, num, oneOf, isObj } = require("./_validate");
 
@@ -65,6 +65,7 @@ module.exports = async function handler(req,res) {
   if (req.method!=="POST") return res.status(405).json({error:"Method not allowed"});
 
   const user = await verifyAuth(req);
+  if (user === CONFIG_ERROR) return res.status(503).json({error:"Server misconfiguration. Contact the administrator."});
   if (!user) return res.status(401).json({error:"Unauthenticated."});
 
   // Rate limit: 10 idea pushes per minute per IP+user

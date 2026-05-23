@@ -395,7 +395,7 @@ Reply ONLY with valid JSON (no markdown):
     // Update portfolio item status
     if (idea._source === "portfolio" && onUpdateIdea) {
       onUpdateIdea(
-        idea.id,
+        idea._id ?? idea.id,
         { assessmentStatus: "assessed", assessmentScore: humanTotal },
         "assessmentStatus", idea.assessmentStatus, "assessed"
       );
@@ -689,7 +689,7 @@ Reply ONLY with valid JSON (no markdown):
                         onClick={async () => {
                           const sc = overrideScore === "" ? null : Number(overrideScore);
                           if (onUpdateIdea) await onUpdateIdea(
-                            idea.id,
+                            idea._id ?? idea.id,
                             { assessmentStatus: "assessed", assessmentScore: sc },
                             "assessmentStatus", idea.assessmentStatus, "assessed"
                           );
