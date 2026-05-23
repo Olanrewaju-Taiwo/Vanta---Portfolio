@@ -210,7 +210,8 @@ export default function App() {
   const investorsRef    = useRef([]);
   const engagementsRef  = useRef([]);
   const fundraisingRef  = useRef([]);
-  const hasLoaded       = useRef(false); // prevents saving before first load completes
+  const hasLoaded          = useRef(false); // prevents saving before first load completes
+  const hasTriggeredLoad   = useRef(false); // ensures initial load fires exactly once
 
   // ── Convex loading state ───────────────────────────────────────────────────
   useEffect(() => {
@@ -218,11 +219,18 @@ export default function App() {
     else setSyncStatus("synced");
   }, [cvxPortfolio]);
 
-  // ── Initial load + polling ─────────────────────────────────────────────────
-  useEffect(() => { loadFromSheets(); }, []);
-
-  // Poll /api/state every 30 s to keep services in sync (lightweight)
+  // ── Initial load — wait for auth token before fetching Sheets data ─────────
+  // authToken is null until Convex auth initialises; firing before it's ready
+  // would send an unauthenticated request and receive a 401.
   useEffect(() => {
+    if (!authToken || hasTriggeredLoad.current) return;
+    hasTriggeredLoad.current = true;
+    loadFromSheets();
+  }, [authToken]);
+
+  // Poll /api/state every 30 s — only start after auth is ready
+  useEffect(() => {
+    if (!authToken) return;
     pollTimerRef.current = setInterval(async () => {
       try {
         const res  = await authFetch("/api/state");
@@ -233,7 +241,7 @@ export default function App() {
       } catch { /* fail silently */ }
     }, 30000);
     return () => { if (pollTimerRef.current) clearInterval(pollTimerRef.current); };
-  }, []);
+  }, [authToken]);
 
   // Rotate loading messages while waiting for first load
   useEffect(() => {
