@@ -189,6 +189,16 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   // ── Queue state ────────────────────────────────────────────────────────────
   // Uploaded / manually-added ideas live in Convex (shared across all assessors)
 
+  // Session assessor name — persisted so the filter survives page refresh
+  const [sessionAssessorName, setSessionAssessorName] = useState(
+    () => localStorage.getItem("vanta_assessor_name") || ""
+  );
+  const saveSessionName = (name) => {
+    setSessionAssessorName(name);
+    if (name) localStorage.setItem("vanta_assessor_name", name);
+    else localStorage.removeItem("vanta_assessor_name");
+  };
+
   // ── Assessment session state ───────────────────────────────────────────────
   const [assessing,       setAssessing]       = useState(null);
   const [aiLoading,       setAiLoading]       = useState(false);
@@ -233,8 +243,20 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
     ...uploadQueue.map((q) => ({ ...q, _source: "queue" })),
   ];
 
+  // Ideas this assessor has already submitted (by name match)
+  const myAssessedIdeas = sessionAssessorName
+    ? new Set(
+        assessments
+          .filter((a) => a.assessorName.toLowerCase() === sessionAssessorName.toLowerCase())
+          .map((a) => a.ideaName)
+      )
+    : new Set();
+
+  // Queue filtered to show only ideas the current assessor hasn't yet scored
+  const myQueue = allQueue.filter((q) => !myAssessedIdeas.has(q.name));
+
   // Aggregate stats for the Queue tab header
-  const qCount   = allQueue.length;
+  const qCount   = sessionAssessorName ? myQueue.length : allQueue.length;
   const logCount = assessments.length;
   const avgScore = logCount > 0
     ? Math.round(assessments.reduce((s, a) => s + a.humanTotal, 0) / logCount)
@@ -248,7 +270,7 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   const startAssess = (idea) => {
     setAssessing({
       idea, manualMode: false,
-      assessorName: "", assessorRole: "",
+      assessorName: sessionAssessorName, assessorRole: "",
       aiResult: null, aiTotal: 0, tldr: null,
       humanScores: Object.fromEntries(
         ASSESS_CRITERIA.map((c) => [c.key, { score: (c.weight * 0.5) | 0, action: null, reason: "", rationale: "" }])
@@ -263,7 +285,7 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   const startManualAssess = (idea) => {
     setAssessing({
       idea, manualMode: true,
-      assessorName: "", assessorRole: "",
+      assessorName: sessionAssessorName, assessorRole: "",
       aiResult: null, aiTotal: 0, tldr: null,
       humanScores: Object.fromEntries(
         ASSESS_CRITERIA.map((c) => [c.key, { score: 0, action: "manual", reason: "", rationale: "" }])
@@ -417,8 +439,10 @@ Reply ONLY with valid JSON (no markdown):
     setSubmitting(true);
     await saveAssessmentMut(entry);
     // Idea stays in the queue — other assessors still need to score it.
+    // It disappears from THIS assessor's queue automatically (myAssessedIdeas filter).
     // Admin uses "Mark Assessed" (portfolio items) or "Remove" (uploaded items)
     // to close it out once all assessors are done.
+    if (assessorName) saveSessionName(assessorName);
 
     setSubmitOk(
       `✓ Assessment saved · ${humanTotal}/100 · Grade ${getGrade(humanTotal).grade} — ${getGrade(humanTotal).label}`
@@ -551,6 +575,31 @@ Reply ONLY with valid JSON (no markdown):
   // ── QUEUE SUB-VIEW ─────────────────────────────────────────────────────────
   const renderQueue = () => (
     <div>
+      {/* Assessor session — who is currently assessing */}
+      <div style={{ ...card, marginBottom: 16, padding: "14px 20px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: "var(--textMuted)", whiteSpace: "nowrap" }}>Assessing as:</div>
+        <input
+          list="assessor-name-list"
+          value={sessionAssessorName}
+          onChange={(e) => saveSessionName(e.target.value)}
+          placeholder="Enter your name to track your personal queue…"
+          style={{ ...IS, flex: 1, minWidth: 200 }}
+        />
+        <datalist id="assessor-name-list">
+          {allAssessorNames.map((n) => <option key={n} value={n} />)}
+        </datalist>
+        {sessionAssessorName && (
+          <div style={{ fontSize: 12, color: "var(--teal)", whiteSpace: "nowrap" }}>
+            {myAssessedIdeas.size > 0
+              ? `${myAssessedIdeas.size} assessed · ${myQueue.length} remaining`
+              : `${myQueue.length} to assess`}
+          </div>
+        )}
+        {sessionAssessorName && (
+          <button onClick={() => saveSessionName("")} style={{ background: "none", border: "none", color: "var(--textMuted)", cursor: "pointer", fontSize: 18, lineHeight: 1, padding: "0 4px" }} title="Clear">✕</button>
+        )}
+      </div>
+
       {/* Summary stat cards */}
       <div
         style={{
@@ -560,9 +609,9 @@ Reply ONLY with valid JSON (no markdown):
         }}
       >
         {[
-          ["In Queue",  qCount,                            "Pending assessment"],
-          ["Completed", logCount,                          "Assessment records"],
-          ["Avg Score", avgScore != null ? avgScore + "/100" : "—", "Human-adjusted"],
+          ["My Queue",   qCount,                            sessionAssessorName ? "Ideas left for you" : "Set your name above"],
+          ["Completed",  logCount,                          "Assessment records"],
+          ["Avg Score",  avgScore != null ? avgScore + "/100" : "—", "Human-adjusted"],
         ].map(([label, value, sub]) => (
           <div key={label}
             style={{
@@ -625,19 +674,27 @@ Reply ONLY with valid JSON (no markdown):
       )}
 
       {/* Empty state */}
-      {allQueue.length === 0 ? (
+      {myQueue.length === 0 ? (
         <div style={{ ...card, textAlign: "center", padding: "44px 24px", color: "var(--textMuted)" }}>
           <div style={{ fontSize: 32, marginBottom: 10 }}>◈</div>
-          <div style={{ fontWeight: 600, marginBottom: 6 }}>Assessment queue is empty</div>
+          <div style={{ fontWeight: 600, marginBottom: 6 }}>
+            {sessionAssessorName && myAssessedIdeas.size > 0
+              ? `All done, ${sessionAssessorName.split(" ")[0]}! You've assessed all ${myAssessedIdeas.size} idea${myAssessedIdeas.size > 1 ? "s" : ""}.`
+              : "Assessment queue is empty"}
+          </div>
           <div style={{ fontSize: 13, lineHeight: 1.6 }}>
-            Ideas in the portfolio with "Not assessed" or "Awaiting" status appear here automatically.<br />
-            You can also bulk upload via Excel or add ideas manually above.
+            {!sessionAssessorName
+              ? <>Ideas in the portfolio with "Not assessed" or "Awaiting" status appear here automatically.<br />Enter your name above to track your personal queue.</>
+              : allQueue.length > myQueue.length
+                ? `${allQueue.length - myQueue.length} idea${allQueue.length - myQueue.length > 1 ? "s" : ""} in the full queue — all assessed by you.`
+                : <>Ideas in the portfolio with "Not assessed" or "Awaiting" status appear here automatically.<br />You can also bulk upload via Excel or add ideas manually above.</>
+            }
           </div>
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {allQueue.map((idea) => (
-            <div key={idea.id}
+          {myQueue.map((idea) => (
+            <div key={idea._id ?? idea.id}
               style={{ ...card, padding: "16px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}
             >
               <div style={{ flex: 1, minWidth: 0 }}>
