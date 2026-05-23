@@ -128,6 +128,18 @@ async function writeVantaState(token, state) {
 }
 
 const { verifyAuth } = require("./_verifyAuth");
+const { rateLimit }  = require("./_rateLimit");
+const { validate, str, oneOf, isObj, isStr } = require("./_validate");
+
+// ── POST body schema ─────────────────────────────────────────────────────────
+const POST_SCHEMA = {
+  action: {
+    required: true,
+    check: oneOf("saveVantaState", "hideItem", "moveItem", "addToBank"),
+    trim: true,
+  },
+  // vantaState and item are loosely typed — validated further in the handler
+};
 
 // ── CORS helper ───────────────────────────────────────────────────────────────
 function cors(req, res) {
@@ -145,6 +157,15 @@ module.exports = async function handler(req, res) {
 
   const user = await verifyAuth(req);
   if (!user) return res.status(401).json({error:"Unauthenticated."});
+
+  // Rate limits: reads are generous (client polls every 30s); writes are tighter
+  const readLimit  = { limit: 60, windowMs: 60_000 };
+  const writeLimit = { limit: 20, windowMs: 60_000 };
+  const limited = rateLimit(req, user, req.method === "GET" ? readLimit : writeLimit);
+  if (limited) {
+    res.setHeader("Retry-After", limited.retryAfter);
+    return res.status(429).json({ error: limited.message });
+  }
 
   if (!process.env.VANTA_SHEET_ID) return res.status(500).json({error:"VANTA_SHEET_ID not configured."});
 
@@ -223,7 +244,11 @@ module.exports = async function handler(req, res) {
 
   // ── POST: write actions ───────────────────────────────────────────────────
   if (req.method==="POST") {
-    const { action, vantaState: vs, item, fromTab, toTab } = req.body||{};
+    // Validate action field before doing anything
+    const { ok: bodyOk, errors: bodyErrors } = validate(POST_SCHEMA, req.body);
+    if (!bodyOk) return res.status(400).json({ error: bodyErrors[0] });
+
+    const { action, vantaState: vs, item } = req.body||{};
     try {
       const token = await getFreshToken();
       const current = await readVantaState(token);
@@ -234,7 +259,9 @@ module.exports = async function handler(req, res) {
       }
 
       if (action==="hideItem") {
-        const updated = { ...current, __hidden:{ ...(current.__hidden||{}), [item.name]:true } };
+        if (!isStr(item?.name) || item.name.length > 200) return res.status(400).json({error:'"item.name" must be a string ≤ 200 chars'});
+        const safeName = item.name.trim();
+        const updated = { ...current, __hidden:{ ...(current.__hidden||{}), [safeName]:true } };
         await writeVantaState(token, updated);
         return res.status(200).json({status:"ok"});
       }

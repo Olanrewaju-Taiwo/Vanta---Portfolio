@@ -25,6 +25,36 @@ async function appendToSheet(token, sheetId, tabName, rows) {
 }
 
 const { verifyAuth } = require("./_verifyAuth");
+const { rateLimit }  = require("./_rateLimit");
+const { validate, str, num, oneOf, isObj } = require("./_validate");
+
+const S = str; // shorthand
+
+const IDEA_SCHEMA = {
+  name:             { required: true,  check: S(200, 1), trim: true },
+  submitter:        { required: false, check: S(200),    trim: true },
+  lead:             { required: false, check: S(200),    trim: true },
+  sector:           { required: false, check: S(100),    trim: true },
+  description:      { required: false, check: S(3000),   trim: true },
+  problem:          { required: false, check: S(3000),   trim: true },
+  solution:         { required: false, check: S(3000),   trim: true },
+  similarSolutions: { required: false, check: S(1000),   trim: true },
+  targetCustomer:   { required: false, check: S(500),    trim: true },
+  goToMarket:       { required: false, check: S(1000),   trim: true },
+  monetization:     { required: false, check: S(500),    trim: true },
+  expectedRevenue:  { required: false, check: S(500),    trim: true },
+  origination:      { required: false, check: S(100),    trim: true },
+  milestones:       { required: false, check: S(500),    trim: true },
+  nextStep:         { required: false, check: S(500),    trim: true },
+  stage:            { required: false, check: S(50),     trim: true },
+  phase:            { required: false, check: S(50),     trim: true },
+  valueProposition: { required: false, check: S(1000),   trim: true },
+};
+
+const BODY_SCHEMA = {
+  idea:   { required: true,  check: (v) => isObj(v) ? null : "must be an object" },
+  target: { required: false, check: oneOf("bank") },
+};
 
 module.exports = async function handler(req,res) {
   const allowedOrigin = process.env.ALLOWED_ORIGIN || "https://vanta.trium.ng";
@@ -37,13 +67,29 @@ module.exports = async function handler(req,res) {
   const user = await verifyAuth(req);
   if (!user) return res.status(401).json({error:"Unauthenticated."});
 
+  // Rate limit: 10 idea pushes per minute per IP+user
+  const limited = rateLimit(req, user, { limit: 10, windowMs: 60_000 });
+  if (limited) {
+    res.setHeader("Retry-After", limited.retryAfter);
+    return res.status(429).json({ error: limited.message });
+  }
+
+  // Validate outer body
+  const bodyResult = validate(BODY_SCHEMA, req.body);
+  if (!bodyResult.ok) return res.status(400).json({ error: bodyResult.errors[0] });
+
+  // Validate idea fields
+  const ideaResult = validate(IDEA_SCHEMA, req.body.idea || {});
+  if (!ideaResult.ok) return res.status(400).json({ error: `idea.${ideaResult.errors[0]}` });
+
+  const idea   = ideaResult.data;
+  const target = bodyResult.data.target;
+
   try {
     if (!process.env.GOOGLE_REFRESH_TOKEN) return res.status(500).json({error:"Google credentials not configured."});
     if (!TRIUMASSESS_SHEET_ID) return res.status(500).json({error:"TRIUMASSESS_SHEET_ID not configured."});
     if (!VANTA_SHEET_ID) return res.status(500).json({error:"VANTA_SHEET_ID not configured."});
     const token = await getFreshToken();
-    const { idea, target } = req.body;
-    if (!idea) return res.status(400).json({error:"Missing idea"});
 
     // Write to TriumAssess Ideas tab (for assessment)
     const TRIASSESS_HEADERS = ["Idea name","Submitted by","Idea Node","What is your idea?","Problem","Solution","Similar solutions","Target customers","Go-to-market","Monetization","Additional"];

@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>VANTA — System Architecture Diagram</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #F8F9FA; font-family: 'Segoe UI', Arial, sans-serif; padding: 24px; }
+  .wrap { max-width: 1280px; margin: 0 auto; background: white; border-radius: 12px; box-shadow: 0 4px 24px rgba(0,0,0,0.08); overflow: hidden; }
+  .print-bar { background: #1A1A1A; color: #aaa; font-size: 11px; padding: 8px 20px; text-align: center; }
+  .print-bar b { color: white; }
+  @media print {
+    body { background: white; padding: 0; }
+    .wrap { box-shadow: none; }
+    .print-bar { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="print-bar">Open in browser to view · <b>Ctrl+P</b> to print as PDF · Right-click SVG → Save image to export</div>
+
+<svg viewBox="0 0 1240 910" xmlns="http://www.w3.org/2000/svg" width="100%" style="display:block;">
+<defs>
+  <marker id="a-ws"   viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#7C3AED"/></marker>
+  <marker id="a-http" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#F97316"/></marker>
+  <marker id="a-jwks" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#6B7280"/></marker>
+  <marker id="a-gsh"  viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#16A34A"/></marker>
+  <marker id="a-ai"   viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#EA580C"/></marker>
+  <marker id="a-oa"   viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#2563EB"/></marker>
+  <filter id="shadow" x="-5%" y="-5%" width="110%" height="120%">
+    <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#00000018"/>
+  </filter>
+</defs>
+
+<!-- ══════════════════════════════════════════════════════════
+     TITLE
+══════════════════════════════════════════════════════════════ -->
+<text x="620" y="34" font-size="22" font-weight="800" fill="#1A1A1A" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">VANTA — System Architecture Diagram</text>
+<text x="620" y="54" font-size="11" fill="#9CA3AF" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">Venture Analytics and Tracking Architecture · Trium Limited · v3.0 · May 2026</text>
+
+<!-- ══════════════════════════════════════════════════════════
+     LAYER 1 — PRESENTATION  (y 68–270)
+══════════════════════════════════════════════════════════════ -->
+<rect x="20" y="68" width="1200" height="210" rx="12" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.5"/>
+<text x="38" y="62" font-size="10" fill="#3B82F6" font-weight="700" letter-spacing="2" font-family="Segoe UI,Arial,sans-serif">PRESENTATION LAYER — VERCEL CDN (GLOBAL EDGE)</text>
+
+<!-- React SPA card -->
+<rect x="40" y="80" width="1160" height="186" rx="8" fill="white" stroke="#3B82F6" stroke-width="2" filter="url(#shadow)"/>
+
+<!-- blue header bar -->
+<rect x="40" y="80" width="1160" height="32" rx="8" fill="#3B82F6"/>
+<rect x="40" y="100" width="1160" height="12" fill="#3B82F6"/>
+<text x="66" y="102" font-size="13" font-weight="700" fill="white" font-family="Segoe UI,Arial,sans-serif">React 18 SPA</text>
+<text x="185" y="102" font-size="11" fill="#BFDBFE" font-family="Segoe UI,Arial,sans-serif">Vite 4 · JSX · Inline CSS · No external CSS files · 40+ components</text>
+
+<!-- view chips row -->
+<text x="60" y="132" font-size="10" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">Views:</text>
+
+<!-- chip helper: each chip is rect + centered text -->
+<!-- Landing -->
+<rect x="100" y="120" width="72" height="22" rx="4" fill="#EFF6FF" stroke="#93C5FD"/>
+<text x="136" y="135" font-size="9.5" fill="#1E40AF" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">Landing</text>
+<!-- Home -->
+<rect x="180" y="120" width="56" height="22" rx="4" fill="#EFF6FF" stroke="#93C5FD"/>
+<text x="208" y="135" font-size="9.5" fill="#1E40AF" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">Home</text>
+<!-- Dashboard -->
+<rect x="244" y="120" width="86" height="22" rx="4" fill="#EFF6FF" stroke="#93C5FD"/>
+<text x="287" y="135" font-size="9.5" fill="#1E40AF" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">Dashboard</text>
+<!-- BankView -->
+<rect x="338" y="120" width="74" height="22" rx="4" fill="#EFF6FF" stroke="#93C5FD"/>
+<text x="375" y="135" font-size="9.5" fill="#1E40AF" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">BankView</text>
+<!-- Intake -->
+<rect x="420" y="120" width="60" height="22" rx="4" fill="#EFF6FF" stroke="#93C5FD"/>
+<text x="450" y="135" font-size="9.5" fill="#1E40AF" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">Intake</text>
+<!-- AssessmentHub -->
+<rect x="488" y="120" width="110" height="22" rx="4" fill="#EFF6FF" stroke="#93C5FD"/>
+<text x="543" y="135" font-size="9.5" fill="#1E40AF" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">AssessmentHub</text>
+<!-- FinancialSummary -->
+<rect x="606" y="120" width="115" height="22" rx="4" fill="#EFF6FF" stroke="#93C5FD"/>
+<text x="663" y="135" font-size="9.5" fill="#1E40AF" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">FinancialSummary</text>
+<!-- RiskRadar -->
+<rect x="729" y="120" width="80" height="22" rx="4" fill="#EFF6FF" stroke="#93C5FD"/>
+<text x="769" y="135" font-size="9.5" fill="#1E40AF" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">RiskRadar</text>
+<!-- AiAsk -->
+<rect x="817" y="120" width="58" height="22" rx="4" fill="#EFF6FF" stroke="#93C5FD"/>
+<text x="846" y="135" font-size="9.5" fill="#1E40AF" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">AiAsk</text>
+<!-- MPRView -->
+<rect x="883" y="120" width="70" height="22" rx="4" fill="#EFF6FF" stroke="#93C5FD"/>
+<text x="918" y="135" font-size="9.5" fill="#1E40AF" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">MPRView</text>
+<!-- +7 more -->
+<rect x="961" y="120" width="80" height="22" rx="4" fill="#E0E7FF" stroke="#A5B4FC"/>
+<text x="1001" y="135" font-size="9.5" fill="#4338CA" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">+7 more</text>
+
+<!-- utility row -->
+<text x="60" y="162" font-size="10" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">Auth utilities:</text>
+
+<rect x="145" y="150" width="148" height="22" rx="4" fill="#F0FDF4" stroke="#86EFAC"/>
+<text x="219" y="165" font-size="9.5" fill="#15803D" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">authStore.js · JWT store</text>
+
+<rect x="301" y="150" width="162" height="22" rx="4" fill="#F0FDF4" stroke="#86EFAC"/>
+<text x="382" y="165" font-size="9.5" fill="#15803D" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">authFetch() · auto Bearer header</text>
+
+<rect x="471" y="150" width="164" height="22" rx="4" fill="#F0FDF4" stroke="#86EFAC"/>
+<text x="553" y="165" font-size="9.5" fill="#15803D" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">useAuthToken() · Convex hook</text>
+
+<rect x="643" y="150" width="198" height="22" rx="4" fill="#F0FDF4" stroke="#86EFAC"/>
+<text x="742" y="165" font-size="9.5" fill="#15803D" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">useQuery / useMutation · Convex SDK</text>
+
+<!-- notes -->
+<text x="60" y="198" font-size="9.5" fill="#94A3B8" font-family="Segoe UI,Arial,sans-serif">Auth: @convex-dev/auth v0.0.92 — Password provider — JWT issued by Convex, verified server-side via JWKS endpoint</text>
+<text x="60" y="214" font-size="9.5" fill="#94A3B8" font-family="Segoe UI,Arial,sans-serif">Admin gate: VITE_ADMIN_PIN (client-side UI only) — real data protection enforced server-side via JWT + Convex auth guards</text>
+<text x="60" y="230" font-size="9.5" fill="#94A3B8" font-family="Segoe UI,Arial,sans-serif">Theme: dark/light (useTheme hook · localStorage) — Responsive: mobile/tablet/desktop (useBreakpoint hook) — No external CSS files; all styles inline</text>
+
+<!-- ══════════════════════════════════════════════════════════
+     ARROWS: Presentation → Platform
+══════════════════════════════════════════════════════════════ -->
+
+<!-- React → Convex WebSocket (purple dashed) -->
+<line x1="310" y1="266" x2="310" y2="336" stroke="#7C3AED" stroke-width="2" stroke-dasharray="7,4" marker-end="url(#a-ws)"/>
+<rect x="215" y="292" width="185" height="20" rx="4" fill="white" stroke="#DDD6FE"/>
+<text x="307" y="306" font-size="9" fill="#7C3AED" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">WebSocket · Convex SDK (real-time)</text>
+
+<!-- React → Vercel HTTPS+JWT (orange solid) -->
+<line x1="900" y1="266" x2="900" y2="336" stroke="#F97316" stroke-width="2" marker-end="url(#a-http)"/>
+<rect x="810" y="292" width="175" height="20" rx="4" fill="white" stroke="#FED7AA"/>
+<text x="897" y="306" font-size="9" fill="#F97316" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">HTTPS · Bearer JWT · authFetch()</text>
+
+<!-- ══════════════════════════════════════════════════════════
+     LAYER 2 — PLATFORM  (y 336–548)
+══════════════════════════════════════════════════════════════ -->
+<rect x="20" y="336" width="1200" height="220" rx="12" fill="#FFF7F0" stroke="#FED7AA" stroke-width="1.5"/>
+<text x="38" y="330" font-size="10" fill="#EA580C" font-weight="700" letter-spacing="2" font-family="Segoe UI,Arial,sans-serif">PLATFORM LAYER</text>
+
+<!-- ─── CONVEX CLOUD BOX ────────────────────────────────── -->
+<rect x="40" y="350" width="510" height="192" rx="8" fill="white" stroke="#7C3AED" stroke-width="2" filter="url(#shadow)"/>
+<rect x="40" y="350" width="510" height="32" rx="8" fill="#7C3AED"/>
+<rect x="40" y="370" width="510" height="12" fill="#7C3AED"/>
+<text x="66" y="372" font-size="13" font-weight="700" fill="white" font-family="Segoe UI,Arial,sans-serif">CONVEX CLOUD</text>
+<text x="190" y="372" font-size="10" fill="#C4B5FD" font-family="Segoe UI,Arial,sans-serif">bold-crow-754 · eu-west-1</text>
+
+<!-- tables label -->
+<text x="60" y="402" font-size="10" font-weight="600" fill="#4C1D95" font-family="Segoe UI,Arial,sans-serif">Database tables:</text>
+
+<rect x="60" y="410" width="82" height="22" rx="4" fill="#F5F3FF" stroke="#C4B5FD"/>
+<text x="101" y="425" font-size="9.5" fill="#4C1D95" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">portfolio</text>
+
+<rect x="150" y="410" width="88" height="22" rx="4" fill="#F5F3FF" stroke="#C4B5FD"/>
+<text x="194" y="425" font-size="9.5" fill="#4C1D95" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">assessments</text>
+
+<rect x="246" y="410" width="78" height="22" rx="4" fill="#F5F3FF" stroke="#C4B5FD"/>
+<text x="285" y="425" font-size="9.5" fill="#4C1D95" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">userRoles</text>
+
+<rect x="332" y="410" width="94" height="22" rx="4" fill="#F5F3FF" stroke="#C4B5FD"/>
+<text x="379" y="425" font-size="9.5" fill="#4C1D95" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">users (auth)</text>
+
+<!-- auth details -->
+<text x="60" y="452" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">Auth: Password provider · createOrUpdateUser callback</text>
+<text x="60" y="468" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">→ only pre-approved emails (userRoles table) can sign up</text>
+<text x="60" y="486" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">JWKS: bold-crow-754.convex.site/.well-known/jwks.json</text>
+<text x="60" y="502" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">All queries + mutations guarded by requireAuth()</text>
+<text x="60" y="518" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">userRoles mutations also guarded by requireAdmin()</text>
+
+<!-- ─── VERCEL SERVERLESS BOX ────────────────────────────── -->
+<rect x="600" y="350" width="620" height="192" rx="8" fill="white" stroke="#1A1A1A" stroke-width="2" filter="url(#shadow)"/>
+<rect x="600" y="350" width="620" height="32" rx="8" fill="#1A1A1A"/>
+<rect x="600" y="370" width="620" height="12" fill="#1A1A1A"/>
+<text x="626" y="372" font-size="13" font-weight="700" fill="white" font-family="Segoe UI,Arial,sans-serif">VERCEL SERVERLESS API</text>
+<text x="800" y="372" font-size="10" fill="#9CA3AF" font-family="Segoe UI,Arial,sans-serif">Node.js · JWKS-verified JWT on every request</text>
+
+<!-- routes -->
+<text x="620" y="403" font-size="9.5" fill="#1A1A1A" font-family="Segoe UI,Arial,sans-serif"><tspan font-weight="700">/api/state</tspan>   — Google Sheets R/W · portfolio · CRM · services data</text>
+<text x="620" y="421" font-size="9.5" fill="#1A1A1A" font-family="Segoe UI,Arial,sans-serif"><tspan font-weight="700">/api/claude</tspan>  — Anthropic proxy · model whitelist · 4 096 token cap</text>
+<text x="620" y="439" font-size="9.5" fill="#1A1A1A" font-family="Segoe UI,Arial,sans-serif"><tspan font-weight="700">/api/assess</tspan>  — Write completed assessment to TriumAssess Sheets</text>
+<text x="620" y="457" font-size="9.5" fill="#1A1A1A" font-family="Segoe UI,Arial,sans-serif"><tspan font-weight="700">/api/sheets</tspan>  — Push idea to TriumAssess Ideas + Vanta Bank tab</text>
+
+<line x1="620" y1="465" x2="1200" y2="465" stroke="#F3F4F6" stroke-width="1"/>
+
+<text x="620" y="479" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">_verifyAuth.js · validates Convex Bearer JWT via JWKS on every request</text>
+<text x="620" y="495" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">CORS restricted to ALLOWED_ORIGIN env var · error details server-log only</text>
+
+<!-- security badges row -->
+<rect x="620" y="506" width="116" height="22" rx="4" fill="#FEF3C7" stroke="#FCD34D"/>
+<text x="678" y="521" font-size="9" fill="#92400E" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">Rate Limiting (IP+user)</text>
+<rect x="744" y="506" width="120" height="22" rx="4" fill="#FEF3C7" stroke="#FCD34D"/>
+<text x="804" y="521" font-size="9" fill="#92400E" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">Input Validation + Schema</text>
+<rect x="872" y="506" width="106" height="22" rx="4" fill="#DCFCE7" stroke="#86EFAC"/>
+<text x="925" y="521" font-size="9" fill="#166534" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">JWT Auth Required</text>
+<rect x="986" y="506" width="106" height="22" rx="4" fill="#DCFCE7" stroke="#86EFAC"/>
+<text x="1039" y="521" font-size="9" fill="#166534" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">CORS Restricted</text>
+
+<!-- JWKS arrow: Vercel → Convex (gray dashed) -->
+<line x1="600" y1="446" x2="551" y2="446" stroke="#6B7280" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#a-jwks)"/>
+<rect x="514" y="434" width="148" height="20" rx="4" fill="white" stroke="#D1D5DB"/>
+<text x="588" y="448" font-size="9" fill="#6B7280" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">JWKS verify (HTTPS)</text>
+
+<!-- ══════════════════════════════════════════════════════════
+     ARROWS: Platform → External
+══════════════════════════════════════════════════════════════ -->
+
+<!-- Vercel → Google Sheets -->
+<path d="M 730 542 C 730 572 228 572 228 610" stroke="#16A34A" stroke-width="1.5" fill="none" marker-end="url(#a-gsh)"/>
+<rect x="415" y="560" width="145" height="20" rx="4" fill="white" stroke="#BBF7D0"/>
+<text x="487" y="574" font-size="9" fill="#16A34A" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">Sheets API · OAuth2 token</text>
+
+<!-- Vercel → Anthropic Claude -->
+<line x1="910" y1="542" x2="772" y2="610" stroke="#EA580C" stroke-width="1.5" marker-end="url(#a-ai)"/>
+<rect x="820" y="562" width="118" height="20" rx="4" fill="white" stroke="#FED7AA"/>
+<text x="879" y="576" font-size="9" fill="#EA580C" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">HTTPS · API key</text>
+
+<!-- Vercel → Google OAuth -->
+<path d="M 1090 542 C 1090 572 1148 572 1148 610" stroke="#2563EB" stroke-width="1.5" fill="none" marker-end="url(#a-oa)"/>
+<rect x="1072" y="558" width="128" height="20" rx="4" fill="white" stroke="#BFDBFE"/>
+<text x="1136" y="572" font-size="9" fill="#2563EB" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">Token refresh (HTTPS)</text>
+
+<!-- ══════════════════════════════════════════════════════════
+     LAYER 3 — EXTERNAL SERVICES  (y 610–800)
+══════════════════════════════════════════════════════════════ -->
+<rect x="20" y="600" width="1200" height="206" rx="12" fill="#F9FAFB" stroke="#D1FAE5" stroke-width="1.5"/>
+<text x="38" y="594" font-size="10" fill="#16A34A" font-weight="700" letter-spacing="2" font-family="Segoe UI,Arial,sans-serif">EXTERNAL SERVICES LAYER</text>
+
+<!-- ─── Google Sheets ──────────────────────────────────────── -->
+<rect x="40" y="616" width="355" height="176" rx="8" fill="white" stroke="#16A34A" stroke-width="2" filter="url(#shadow)"/>
+<rect x="40" y="616" width="355" height="32" rx="8" fill="#16A34A"/>
+<rect x="40" y="636" width="355" height="12" fill="#16A34A"/>
+<text x="217" y="638" font-size="12" font-weight="700" fill="white" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">GOOGLE SHEETS API v4</text>
+<text x="60" y="664" font-size="10" font-weight="600" fill="#374151" font-family="Segoe UI,Arial,sans-serif">Spreadsheet 1 — VANTA_SHEET_ID</text>
+<text x="60" y="679" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">  · Portfolio Overview (pipeline items + fields)</text>
+<text x="60" y="693" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">  · Bank (idea bank items)</text>
+<text x="60" y="707" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">  · Services (client engagements)</text>
+<text x="60" y="721" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">  · _vanta_state (CRM JSON blob — decisions,</text>
+<text x="60" y="734" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">    actions, investors, engagements, fundraising)</text>
+<text x="60" y="752" font-size="10" font-weight="600" fill="#374151" font-family="Segoe UI,Arial,sans-serif">Spreadsheet 2 — TRIUMASSESS_SHEET_ID</text>
+<text x="60" y="766" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">  · Assessments tab  · Ideas tab</text>
+
+<!-- ─── Anthropic Claude ──────────────────────────────────── -->
+<rect x="432" y="616" width="375" height="176" rx="8" fill="white" stroke="#F97316" stroke-width="2" filter="url(#shadow)"/>
+<rect x="432" y="616" width="375" height="32" rx="8" fill="#F97316"/>
+<rect x="432" y="636" width="375" height="12" fill="#F97316"/>
+<text x="619" y="638" font-size="12" font-weight="700" fill="white" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">ANTHROPIC CLAUDE API</text>
+<text x="452" y="664" font-size="10" font-weight="600" fill="#374151" font-family="Segoe UI,Arial,sans-serif">Whitelisted models (only):</text>
+<text x="452" y="679" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">  · claude-sonnet-4-20250514</text>
+<text x="452" y="693" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">  · claude-sonnet-4-5</text>
+<text x="452" y="707" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">  · claude-haiku-4-5-20251001</text>
+<text x="452" y="725" font-size="10" font-weight="600" fill="#374151" font-family="Segoe UI,Arial,sans-serif">Use cases:</text>
+<text x="452" y="740" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">  · Doc extraction — PDF / DOCX → form fields (Intake)</text>
+<text x="452" y="754" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">  · AI pre-scoring — 7 criteria (AssessmentHub)</text>
+<text x="452" y="768" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">  · Portfolio Q&amp;A — natural language (AiAsk)</text>
+<text x="452" y="784" font-size="9.5" fill="#D97706" font-family="Segoe UI,Arial,sans-serif">  max_tokens capped at 4 096 per request</text>
+
+<!-- ─── Google OAuth2 ─────────────────────────────────────── -->
+<rect x="844" y="616" width="376" height="176" rx="8" fill="white" stroke="#2563EB" stroke-width="2" filter="url(#shadow)"/>
+<rect x="844" y="616" width="376" height="32" rx="8" fill="#2563EB"/>
+<rect x="844" y="636" width="376" height="12" fill="#2563EB"/>
+<text x="1032" y="638" font-size="12" font-weight="700" fill="white" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">GOOGLE OAUTH 2.0</text>
+<text x="864" y="664" font-size="10" font-weight="600" fill="#374151" font-family="Segoe UI,Arial,sans-serif">Token endpoint:</text>
+<text x="864" y="679" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">  oauth2.googleapis.com/token</text>
+<text x="864" y="697" font-size="10" font-weight="600" fill="#374151" font-family="Segoe UI,Arial,sans-serif">Server-side credentials (Vercel env vars only):</text>
+<text x="864" y="712" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">  GOOGLE_CLIENT_ID</text>
+<text x="864" y="726" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">  GOOGLE_CLIENT_SECRET</text>
+<text x="864" y="740" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">  GOOGLE_REFRESH_TOKEN</text>
+<text x="864" y="758" font-size="10" font-weight="600" fill="#374151" font-family="Segoe UI,Arial,sans-serif">Called by:</text>
+<text x="864" y="773" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">  /api/state · /api/assess · /api/sheets</text>
+<text x="864" y="787" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">  (fresh access token fetched per request)</text>
+
+<!-- ══════════════════════════════════════════════════════════
+     LEGEND
+══════════════════════════════════════════════════════════════ -->
+<rect x="20" y="820" width="1200" height="78" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+<text x="40" y="843" font-size="10" font-weight="700" fill="#374151" font-family="Segoe UI,Arial,sans-serif">CONNECTION TYPES</text>
+
+<!-- WS -->
+<line x1="175" y1="838" x2="215" y2="838" stroke="#7C3AED" stroke-width="2" stroke-dasharray="7,4" marker-end="url(#a-ws)"/>
+<text x="222" y="843" font-size="9.5" fill="#7C3AED" font-family="Segoe UI,Arial,sans-serif">WebSocket · Convex SDK (real-time subscriptions)</text>
+
+<!-- HTTPS JWT -->
+<line x1="490" y1="838" x2="530" y2="838" stroke="#F97316" stroke-width="2" marker-end="url(#a-http)"/>
+<text x="537" y="843" font-size="9.5" fill="#F97316" font-family="Segoe UI,Arial,sans-serif">HTTPS · Bearer JWT (authFetch)</text>
+
+<!-- JWKS -->
+<line x1="750" y1="838" x2="790" y2="838" stroke="#6B7280" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#a-jwks)"/>
+<text x="797" y="843" font-size="9.5" fill="#6B7280" font-family="Segoe UI,Arial,sans-serif">JWKS JWT verification</text>
+
+<!-- Sheets -->
+<line x1="990" y1="838" x2="1030" y2="838" stroke="#16A34A" stroke-width="1.5" marker-end="url(#a-gsh)"/>
+<text x="1037" y="843" font-size="9.5" fill="#16A34A" font-family="Segoe UI,Arial,sans-serif">Google Sheets API</text>
+
+<!-- OAuth -->
+<line x1="1145" y1="838" x2="1185" y2="838" stroke="#2563EB" stroke-width="1.5" marker-end="url(#a-oa)"/>
+<text x="1192" y="843" font-size="9.5" fill="#2563EB" font-family="Segoe UI,Arial,sans-serif">OAuth2</text>
+
+<!-- badge legend row 2 -->
+<rect x="40" y="854" width="108" height="18" rx="3" fill="#FEF3C7" stroke="#FCD34D"/>
+<text x="94" y="867" font-size="9" fill="#92400E" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">Rate Limiting (new)</text>
+
+<rect x="156" y="854" width="120" height="18" rx="3" fill="#FEF3C7" stroke="#FCD34D"/>
+<text x="216" y="867" font-size="9" fill="#92400E" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">Input Validation (new)</text>
+
+<rect x="284" y="854" width="106" height="18" rx="3" fill="#DCFCE7" stroke="#86EFAC"/>
+<text x="337" y="867" font-size="9" fill="#166534" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">JWT Auth Required</text>
+
+<rect x="398" y="854" width="100" height="18" rx="3" fill="#DCFCE7" stroke="#86EFAC"/>
+<text x="448" y="867" font-size="9" fill="#166534" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">CORS Restricted</text>
+
+<text x="620" y="867" font-size="9.5" fill="#94A3B8" font-family="Segoe UI,Arial,sans-serif">VANTA v3.0 — Trium Limited — Confidential</text>
+
+</svg>
+</div>
+</body>
+</html>

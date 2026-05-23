@@ -49,6 +49,41 @@ const CRITERIA_LABELS = [
 ];
 
 const { verifyAuth } = require("./_verifyAuth");
+const { rateLimit }  = require("./_rateLimit");
+const { validate, str, num, oneOf, arr, isObj } = require("./_validate");
+
+// Validate each criteria block
+function criteriaCheck(v) {
+  if (!isObj(v)) return "must be an object";
+  for (const key of CRITERIA_KEYS) {
+    const c = v[key];
+    if (!c) continue;
+    if (!isObj(c)) return `criteria.${key} must be an object`;
+    if (c.aiScore    !== undefined && (typeof c.aiScore    !== "number" || c.aiScore    < 0 || c.aiScore    > 20)) return `criteria.${key}.aiScore must be 0–20`;
+    if (c.humanScore !== undefined && (typeof c.humanScore !== "number" || c.humanScore < 0 || c.humanScore > 20)) return `criteria.${key}.humanScore must be 0–20`;
+    if (c.action     !== undefined && !["accepted","modified","overridden"].includes(c.action)) return `criteria.${key}.action must be accepted|modified|overridden`;
+    if (c.reason     !== undefined && typeof c.reason    === "string" && c.reason.length    > 1000) return `criteria.${key}.reason exceeds 1 000 chars`;
+    if (c.rationale  !== undefined && typeof c.rationale === "string" && c.rationale.length > 1000) return `criteria.${key}.rationale exceeds 1 000 chars`;
+  }
+  return null;
+}
+
+const ASSESS_SCHEMA = {
+  ideaName:        { required: true,  check: str(200, 1), trim: true },
+  assessorName:    { required: true,  check: str(200, 1), trim: true },
+  date:            { required: true,  check: str(20,  1), trim: true },
+  aiTotal:         { required: true,  check: num(0, 100) },
+  humanTotal:      { required: true,  check: num(0, 100) },
+  aiGrade:         { required: true,  check: str(5,  1), trim: true },
+  humanGrade:      { required: true,  check: str(5,  1), trim: true },
+  criteria:        { required: true,  check: criteriaCheck },
+  submitter:       { required: false, check: str(200), trim: true },
+  sector:          { required: false, check: str(100), trim: true },
+  assessorRole:    { required: false, check: str(100), trim: true },
+  overallComments: { required: false, check: str(3000), trim: true },
+  keyStrengths:    { required: false, check: arr(15, (s) => typeof s === "string" ? (s.length > 500 ? "item exceeds 500 chars" : null) : "must be a string") },
+  keyRisks:        { required: false, check: arr(15, (s) => typeof s === "string" ? (s.length > 500 ? "item exceeds 500 chars" : null) : "must be a string") },
+};
 
 module.exports = async function handler(req, res) {
   const allowedOrigin = process.env.ALLOWED_ORIGIN || "https://vanta.trium.ng";
@@ -61,12 +96,20 @@ module.exports = async function handler(req, res) {
   const user = await verifyAuth(req);
   if (!user) return res.status(401).json({error:"Unauthenticated."});
 
+  // Rate limit: 10 assessment submissions per minute per IP+user
+  const limited = rateLimit(req, user, { limit: 10, windowMs: 60_000 });
+  if (limited) {
+    res.setHeader("Retry-After", limited.retryAfter);
+    return res.status(429).json({ error: limited.message });
+  }
+
+  // Input validation
+  const { ok, errors, data: a } = validate(ASSESS_SCHEMA, req.body);
+  if (!ok) return res.status(400).json({ error: errors[0] });
+
   try {
     if (!process.env.GOOGLE_REFRESH_TOKEN) return res.status(500).json({error:"Google credentials not configured."});
     if (!TRIUMASSESS_SHEET_ID) return res.status(500).json({error:"TRIUMASSESS_SHEET_ID not configured."});
-
-    const a = req.body;
-    if (!a||!a.ideaName) return res.status(400).json({error:"Missing assessment data"});
 
     const token = await getFreshToken();
 
