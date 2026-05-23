@@ -12,6 +12,7 @@
   "dependencies": {
     "@auth/core": "^0.37.0",
     "@convex-dev/auth": "^0.0.92",
+    "adm-zip": "^0.5.17",
     "convex": "^1.16.0",
     "jose": "^6.2.3",
     "mammoth": "^1.7.0",
