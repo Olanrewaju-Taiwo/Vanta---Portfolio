@@ -17,6 +17,7 @@
  */
 
 import { VANTA_ONLY_FIELDS } from "./constants.js";
+import { getToken } from "./authStore.js";
 
 // ── FORMATTING ─────────────────────────────────────────────────────────────────
 
@@ -123,6 +124,24 @@ export const newAudit = (field, oldVal, newVal, ideaId) => ({
   ideaId,
 });
 
+// ── AUTHENTICATED FETCH ────────────────────────────────────────────────────────
+
+/**
+ * Wrapper around fetch that automatically attaches the current Convex auth
+ * token as an Authorization: Bearer header. Use this for all /api/ calls
+ * so the server can verify the caller is a signed-in Vanta user.
+ *
+ * @param {string} url
+ * @param {RequestInit} [options]
+ * @returns {Promise<Response>}
+ */
+export async function authFetch(url, options = {}) {
+  const token = getToken();
+  const headers = { ...(options.headers || {}) };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  return fetch(url, { ...options, headers });
+}
+
 // ── CLAUDE API PROXY ───────────────────────────────────────────────────────────
 
 /**
@@ -135,7 +154,7 @@ export const newAudit = (field, oldVal, newVal, ideaId) => ({
  * @returns {Promise<string>}
  */
 export async function callClaude(prompt, maxTokens = 1200) {
-  const res = await fetch("/api/claude", {
+  const res = await authFetch("/api/claude", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({

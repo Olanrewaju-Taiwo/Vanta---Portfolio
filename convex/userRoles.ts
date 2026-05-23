@@ -1,9 +1,27 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 
+async function requireAuth(ctx: { auth: { getUserIdentity: () => Promise<{ email?: string } | null> } }) {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) throw new Error("Unauthenticated");
+  return identity;
+}
+
+// Only users with role="admin" in the userRoles table may manage roles.
+async function requireAdmin(ctx: Parameters<typeof requireAuth>[0] & { db: any }) {
+  const identity = await requireAuth(ctx);
+  if (!identity.email) throw new Error("No email in token");
+  const caller = await ctx.db
+    .query("userRoles")
+    .withIndex("by_email", (q: any) => q.eq("email", identity.email))
+    .first();
+  if (caller?.role !== "admin") throw new Error("Forbidden: admin only");
+}
+
 export const list = query({
   args: {},
   handler: async (ctx) => {
+    await requireAuth(ctx);
     return await ctx.db.query("userRoles").collect();
   },
 });
@@ -11,6 +29,7 @@ export const list = query({
 export const getByEmail = query({
   args: { email: v.string() },
   handler: async (ctx, args) => {
+    await requireAuth(ctx);
     return await ctx.db
       .query("userRoles")
       .withIndex("by_email", (q) => q.eq("email", args.email))
@@ -25,6 +44,7 @@ export const set = mutation({
     name:  v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     const existing = await ctx.db
       .query("userRoles")
       .withIndex("by_email", (q) => q.eq("email", args.email))
@@ -40,6 +60,7 @@ export const set = mutation({
 export const remove = mutation({
   args: { email: v.string() },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     const existing = await ctx.db
       .query("userRoles")
       .withIndex("by_email", (q) => q.eq("email", args.email))

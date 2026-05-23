@@ -29,7 +29,7 @@
 
 import React, { useState } from "react";
 import { STAGES, STAGE_META } from "../constants.js";
-import { fmt } from "../utils.js";
+import { fmt, authFetch } from "../utils.js";
 import { card, lbl, btn } from "../styles.js";
 import StageBadge from "./ui/StageBadge.jsx";
 import AssessmentBadge from "./ui/AssessmentBadge.jsx";
@@ -69,7 +69,7 @@ export default function InitiativeProfile({
     setSending(true);
     setSendStatus({ err: "", ok: "" });
     try {
-      const res = await fetch("/api/sheets", {
+      const res = await authFetch("/api/sheets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ idea }),

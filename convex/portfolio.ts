@@ -7,9 +7,16 @@ function stripNulls(obj: Record<string, unknown>): Record<string, unknown> {
   );
 }
 
+// Shared auth guard — throws if the caller is not a signed-in Vanta user.
+async function requireAuth(ctx: { auth: { getUserIdentity: () => Promise<unknown> } }) {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) throw new Error("Unauthenticated");
+}
+
 export const list = query({
   args: {},
   handler: async (ctx) => {
+    await requireAuth(ctx);
     return await ctx.db.query("portfolio").collect();
   },
 });
@@ -17,6 +24,7 @@ export const list = query({
 export const add = mutation({
   args: { item: v.any() },
   handler: async (ctx, args) => {
+    await requireAuth(ctx);
     const { _id, id, sheetRow, ...rest } = args.item;
     const existing = await ctx.db
       .query("portfolio")
@@ -30,6 +38,7 @@ export const add = mutation({
 export const update = mutation({
   args: { id: v.id("portfolio"), fields: v.any() },
   handler: async (ctx, args) => {
+    await requireAuth(ctx);
     const { _id, id, ...fields } = args.fields;
     await ctx.db.patch(args.id, stripNulls(fields));
   },
@@ -38,6 +47,7 @@ export const update = mutation({
 export const remove = mutation({
   args: { id: v.id("portfolio") },
   handler: async (ctx, args) => {
+    await requireAuth(ctx);
     await ctx.db.delete(args.id);
   },
 });
@@ -45,6 +55,7 @@ export const remove = mutation({
 export const fixTabs = mutation({
   args: { idsToBank: v.array(v.id("portfolio")) },
   handler: async (ctx, args) => {
+    await requireAuth(ctx);
     for (const id of args.idsToBank) {
       await ctx.db.patch(id, { portfolioTab: "bank" });
     }
@@ -58,6 +69,7 @@ export const cleanupAndFix = mutation({
     idsToBank:   v.array(v.id("portfolio")),
   },
   handler: async (ctx, args) => {
+    await requireAuth(ctx);
     for (const id of args.idsToDelete) await ctx.db.delete(id);
     for (const id of args.idsToBank)   await ctx.db.patch(id, { portfolioTab: "bank" });
     return { deleted: args.idsToDelete.length, moved: args.idsToBank.length };
@@ -67,7 +79,7 @@ export const cleanupAndFix = mutation({
 export const bulkImport = mutation({
   args: { items: v.array(v.any()), tab: v.optional(v.string()), replace: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
-    // If replace=true, wipe the table first (atomic with the insert)
+    await requireAuth(ctx);
     if (args.replace) {
       const all = await ctx.db.query("portfolio").collect();
       for (const item of all) await ctx.db.delete(item._id);

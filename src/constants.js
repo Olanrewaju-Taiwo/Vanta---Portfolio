@@ -189,11 +189,14 @@ export const VANTA_ONLY_FIELDS = [
 // ── ADMIN PIN ──────────────────────────────────────────────────────────────────
 
 /**
- * Plaintext admin PIN.
- * This is a client-side feature gate only — it does not provide server-level
- * security. Server mutations are guarded by Convex auth roles.
+ * Admin PIN loaded from the VITE_ADMIN_PIN environment variable.
+ * Set this in Vercel → Project Settings → Environment Variables.
+ * Never hardcode it here — that would commit the PIN to git history.
+ *
+ * This is a client-side UI gate only; server-level protection is provided
+ * by Convex auth guards and API JWT verification.
  */
-export const ADMIN_PIN = "trium2026";
+export const ADMIN_PIN = import.meta.env.VITE_ADMIN_PIN || "";
 
 // ── TRIUMASSESS URL ────────────────────────────────────────────────────────────
 

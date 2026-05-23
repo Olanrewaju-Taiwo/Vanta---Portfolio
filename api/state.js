@@ -127,17 +127,22 @@ async function writeVantaState(token, state) {
   await sheetPut(token, `${VANTA_STATE_TAB}!A1`, [[JSON.stringify(state)]]);
 }
 
+const { verifyAuth } = require("./_verifyAuth");
+
 // ── CORS helper ───────────────────────────────────────────────────────────────
 function cors(res) {
   res.setHeader("Access-Control-Allow-Origin","*");
   res.setHeader("Access-Control-Allow-Methods","GET,POST,OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers","Content-Type");
+  res.setHeader("Access-Control-Allow-Headers","Content-Type,Authorization");
 }
 
 // ── Handler ───────────────────────────────────────────────────────────────────
 module.exports = async function handler(req, res) {
   cors(res);
   if (req.method==="OPTIONS") return res.status(204).end();
+
+  const user = await verifyAuth(req);
+  if (!user) return res.status(401).json({error:"Unauthenticated."});
 
   if (!process.env.VANTA_SHEET_ID) return res.status(500).json({error:"VANTA_SHEET_ID not configured."});
 

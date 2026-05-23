@@ -1,9 +1,15 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 
+async function requireAuth(ctx: { auth: { getUserIdentity: () => Promise<unknown> } }) {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) throw new Error("Unauthenticated");
+}
+
 export const list = query({
   args: {},
   handler: async (ctx) => {
+    await requireAuth(ctx);
     return await ctx.db.query("assessments").order("desc").collect();
   },
 });
@@ -27,6 +33,7 @@ export const save = mutation({
     criteria:        v.any(),
   },
   handler: async (ctx, args) => {
+    await requireAuth(ctx);
     const existing = await ctx.db
       .query("assessments")
       .withIndex("by_key", (q) => q.eq("key", args.key))
@@ -40,6 +47,7 @@ export const save = mutation({
 export const remove = mutation({
   args: { id: v.id("assessments") },
   handler: async (ctx, args) => {
+    await requireAuth(ctx);
     await ctx.db.delete(args.id);
   },
 });

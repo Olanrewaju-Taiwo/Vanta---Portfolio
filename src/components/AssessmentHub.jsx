@@ -27,7 +27,7 @@ import React, { useState, useEffect, useRef } from "react";
 import * as XLSX from "xlsx";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
-import { callClaude, parseJSON, LS } from "../utils.js";
+import { callClaude, parseJSON, LS, authFetch } from "../utils.js";
 import { card, cardSm, IS, lbl, btn } from "../styles.js";
 import StageBadge from "./ui/StageBadge.jsx";
 
@@ -407,7 +407,7 @@ Reply ONLY with valid JSON (no markdown):
 
     // Persist to the server-side /api/assess endpoint (non-critical)
     try {
-      await fetch("/api/assess", {
+      await authFetch("/api/assess", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(entry),

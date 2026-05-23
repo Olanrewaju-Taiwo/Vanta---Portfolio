@@ -16,7 +16,7 @@
  */
 
 import React, { useState, useRef } from "react";
-import { callClaude, parseJSON } from "../utils.js";
+import { callClaude, parseJSON, authFetch } from "../utils.js";
 import { IS, btn } from "../styles.js";
 
 // ── STATIC DATA ────────────────────────────────────────────────────────────────
@@ -140,7 +140,7 @@ Content:\n${content.slice(0, 5000)}`;
         // Send PDF as base64 to the Claude API using the document content type
         const ab  = await f.arrayBuffer();
         const b64 = btoa(String.fromCharCode(...new Uint8Array(ab)));
-        const res = await fetch("/api/claude", {
+        const res = await authFetch("/api/claude", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -222,7 +222,7 @@ Content:\n${content.slice(0, 5000)}`;
 
     try {
       // Persist to Google Sheets via the server-side API
-      await fetch("/api/state", {
+      await authFetch("/api/state", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "addToBank", item: idea }),
@@ -230,7 +230,7 @@ Content:\n${content.slice(0, 5000)}`;
 
       if (sendNow) {
         // Also push to TriumAssess queue
-        const res  = await fetch("/api/sheets", {
+        const res  = await authFetch("/api/sheets", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ idea, target: "bank" }),

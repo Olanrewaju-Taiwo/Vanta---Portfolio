@@ -17,13 +17,14 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { useAuthActions } from "@convex-dev/auth/react";
+import { useAuthActions, useAuthToken } from "@convex-dev/auth/react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../convex/_generated/api";
 
 // ── Internal utilities + constants ────────────────────────────────────────────
 import { STAGES, STAGE_META, ADMIN_PIN, BANK_PHASES, JUNK_NAMES } from "./constants.js";
-import { fmt, isOverdue, LS, newAudit } from "./utils.js";
+import { fmt, isOverdue, LS, newAudit, authFetch } from "./utils.js";
+import { setToken } from "./authStore.js";
 import useBreakpoint from "./hooks/useBreakpoint.js";
 import useTheme from "./hooks/useTheme.js";
 
@@ -103,9 +104,13 @@ const LOADING_MSGS = [
 export default function App() {
   // ── Auth + layout ──────────────────────────────────────────────────────────
   const { signOut }     = useAuthActions();
+  const authToken       = useAuthToken();
   const { dark, toggle } = useTheme();
   const bp              = useBreakpoint();
   const isMobile        = bp === "mobile";
+
+  // Keep the module-level token store in sync with the Convex JWT
+  useEffect(() => { setToken(authToken); }, [authToken]);
 
   // ── View routing state ─────────────────────────────────────────────────────
   const [view, setView]             = useState("home");
@@ -220,7 +225,7 @@ export default function App() {
   useEffect(() => {
     pollTimerRef.current = setInterval(async () => {
       try {
-        const res  = await fetch("/api/state");
+        const res  = await authFetch("/api/state");
         const data = await res.json();
         if (!res.ok) return;
         if (data.services?.length > 0) setServices(data.services);
@@ -246,7 +251,7 @@ export default function App() {
     hasLoaded.current = false;
     setSyncStatus("loading");
     try {
-      const res  = await fetch("/api/state");
+      const res  = await authFetch("/api/state");
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Load failed");
       setServices(data.services?.length  > 0 ? data.services  : []);
@@ -273,7 +278,7 @@ export default function App() {
     setImportingSheets(true);
     setImportMsg("");
     try {
-      const res  = await fetch("/api/state");
+      const res  = await authFetch("/api/state");
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Fetch failed");
 
@@ -299,7 +304,7 @@ export default function App() {
     setImportingSheets(true);
     setImportMsg("");
     try {
-      const res  = await fetch("/api/state");
+      const res  = await authFetch("/api/state");
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Fetch failed");
 
@@ -352,7 +357,7 @@ export default function App() {
           __engagements: engagementsRef.current,
           __fundraising: fundraisingRef.current,
         };
-        const res = await fetch("/api/state", {
+        const res = await authFetch("/api/state", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "saveVantaState", vantaState: vs }),
