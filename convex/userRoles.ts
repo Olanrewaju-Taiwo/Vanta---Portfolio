@@ -39,20 +39,28 @@ export const getByEmail = query({
 
 export const set = mutation({
   args: {
-    email: v.string(),
-    role:  v.union(v.literal("admin"), v.literal("viewer")),
-    name:  v.optional(v.string()),
+    email:      v.string(),
+    role:       v.union(v.literal("admin"), v.literal("viewer")),
+    name:       v.optional(v.string()),
+    isAssessor: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
+    // Viewers are never assessors — enforce server-side regardless of what was sent
+    const isAssessor = args.role === "viewer" ? false : (args.isAssessor ?? false);
     const existing = await ctx.db
       .query("userRoles")
       .withIndex("by_email", (q) => q.eq("email", args.email))
       .first();
     if (existing) {
-      await ctx.db.patch(existing._id, { role: args.role, name: args.name });
+      const patch: Record<string, unknown> = { role: args.role, isAssessor };
+      if (args.name !== undefined) patch.name = args.name;
+      await ctx.db.patch(existing._id, patch);
     } else {
-      await ctx.db.insert("userRoles", args);
+      await ctx.db.insert("userRoles", {
+        email: args.email, role: args.role, isAssessor,
+        ...(args.name ? { name: args.name } : {}),
+      });
     }
   },
 });

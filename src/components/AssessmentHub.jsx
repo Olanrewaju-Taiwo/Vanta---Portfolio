@@ -184,7 +184,7 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   const removeFromQueueMut = useMutation(api.assessQueue.remove);
 
   const assessments       = cvxAssessments ?? [];
-  const allAssessorNames  = (cvxUsers ?? []).map((u) => u.name || u.email).filter(Boolean);
+  const allAssessorNames  = (cvxUsers ?? []).filter((u) => u.isAssessor).map((u) => u.name || u.email).filter(Boolean);
 
   // ── Queue state ────────────────────────────────────────────────────────────
   // Uploaded / manually-added ideas live in Convex (shared across all assessors)

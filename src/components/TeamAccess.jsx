@@ -28,10 +28,11 @@ export default function TeamAccess() {
   // undefined means the query is still loading; [] means loaded but empty
   const loading = users === undefined;
 
-  // ── Form state ���────────────────────────────────────────────────────────────
-  const [newEmail,  setNewEmail]  = useState("");
-  const [newName,   setNewName]   = useState("");
-  const [newRole,   setNewRole]   = useState("viewer");
+  // ── Form state ───────────────────────────────────────────────────────────────
+  const [newEmail,      setNewEmail]      = useState("");
+  const [newName,       setNewName]       = useState("");
+  const [newRole,       setNewRole]       = useState("viewer");
+  const [newIsAssessor, setNewIsAssessor] = useState(false);
   const [saving,    setSaving]    = useState(false);
   const [err,       setErr]       = useState("");
   const [success,   setSuccess]   = useState("");
@@ -50,12 +51,14 @@ export default function TeamAccess() {
     setSuccess("");
     try {
       await setRoleMut({
-        email: newEmail.trim().toLowerCase(),
-        role:  newRole,
-        name:  newName.trim() || undefined,
+        email:      newEmail.trim().toLowerCase(),
+        role:       newRole,
+        name:       newName.trim() || undefined,
+        isAssessor: newRole === "viewer" ? false : newIsAssessor,
       });
       setNewEmail("");
       setNewName("");
+      setNewIsAssessor(false);
       setSuccess("Access granted.");
     } catch (e) {
       setErr(e.message);
@@ -76,12 +79,27 @@ export default function TeamAccess() {
   }
 
   /**
-   * Changes the role of an existing user in place (no page refresh needed —
-   * Convex reactivity propagates the change automatically).
+   * Changes the role of an existing user. When switching to viewer, assessor
+   * flag is automatically cleared (viewers are never assessors).
    */
-  async function changeRole(email, newRoleVal) {
+  async function changeRole(email, newRoleVal, currentIsAssessor) {
     try {
-      await setRoleMut({ email, role: newRoleVal });
+      await setRoleMut({
+        email,
+        role: newRoleVal,
+        isAssessor: newRoleVal === "viewer" ? false : (currentIsAssessor ?? false),
+      });
+    } catch (e) {
+      setErr(e.message);
+    }
+  }
+
+  /**
+   * Toggles the assessor flag for an existing user.
+   */
+  async function changeAssessor(email, role, isAssessor) {
+    try {
+      await setRoleMut({ email, role, isAssessor });
     } catch (e) {
       setErr(e.message);
     }
@@ -126,12 +144,31 @@ export default function TeamAccess() {
               <label style={lbl}>Role</label>
               <select
                 value={newRole}
-                onChange={(e) => setNewRole(e.target.value)}
+                onChange={(e) => {
+                  setNewRole(e.target.value);
+                  if (e.target.value === "viewer") setNewIsAssessor(false);
+                }}
                 style={{ ...IS, cursor: "pointer" }}
               >
                 <option value="viewer">Viewer — Read-only access</option>
                 <option value="admin">Admin — Full access + manage team</option>
               </select>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, paddingBottom: 10 }}>
+              <input
+                type="checkbox"
+                id="new-is-assessor"
+                checked={newIsAssessor}
+                disabled={newRole === "viewer"}
+                onChange={(e) => setNewIsAssessor(e.target.checked)}
+                style={{ width: 16, height: 16, cursor: newRole === "viewer" ? "not-allowed" : "pointer", accentColor: "var(--accent)" }}
+              />
+              <label
+                htmlFor="new-is-assessor"
+                style={{ fontSize: 13, color: newRole === "viewer" ? "var(--textDim)" : "var(--text)", cursor: newRole === "viewer" ? "not-allowed" : "pointer", userSelect: "none" }}
+              >
+                Assessor
+              </label>
             </div>
             <button
               type="submit"
@@ -175,19 +212,26 @@ export default function TeamAccess() {
               >
                 {/* User details */}
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 600, fontSize: 14, color: "var(--text)" }}>
-                    {u.name || "—"}
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <span style={{ fontWeight: 600, fontSize: 14, color: "var(--text)" }}>
+                      {u.name || "—"}
+                    </span>
+                    {u.isAssessor && (
+                      <span style={{ fontSize: 11, fontWeight: 700, background: "var(--accentBg)", color: "var(--accent)", padding: "1px 8px", borderRadius: 10 }}>
+                        Assessor
+                      </span>
+                    )}
                   </div>
                   <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 2 }}>
                     {u.email}
                   </div>
                 </div>
 
-                {/* Role selector + remove button */}
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                {/* Role selector + assessor toggle + remove button */}
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0, flexWrap: "wrap" }}>
                   <select
                     value={u.role}
-                    onChange={(e) => changeRole(u.email, e.target.value)}
+                    onChange={(e) => changeRole(u.email, e.target.value, u.isAssessor)}
                     style={{
                       fontSize: 12, padding: "4px 10px",
                       border: "1px solid var(--cardBorder)", borderRadius: 6,
@@ -197,6 +241,19 @@ export default function TeamAccess() {
                     <option value="viewer">Viewer</option>
                     <option value="admin">Admin</option>
                   </select>
+                  <label
+                    style={{ display: "flex", alignItems: "center", gap: 5, cursor: u.role === "viewer" ? "not-allowed" : "pointer", userSelect: "none" }}
+                    title={u.role === "viewer" ? "Viewers cannot be assessors" : "Toggle assessor access"}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={u.isAssessor ?? false}
+                      disabled={u.role === "viewer"}
+                      onChange={(e) => changeAssessor(u.email, u.role, e.target.checked)}
+                      style={{ width: 14, height: 14, accentColor: "var(--accent)", cursor: u.role === "viewer" ? "not-allowed" : "pointer" }}
+                    />
+                    <span style={{ fontSize: 12, color: u.role === "viewer" ? "var(--textDim)" : "var(--text)" }}>Assessor</span>
+                  </label>
                   <button
                     onClick={() => removeUser(u.email)}
                     style={{ ...btn(false, true), padding: "4px 10px", fontSize: 12 }}

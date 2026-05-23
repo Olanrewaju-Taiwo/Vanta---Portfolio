@@ -27,9 +27,10 @@ export default defineSchema({
     .index("by_idea", ["ideaName"]),
 
   userRoles: defineTable({
-    email: v.string(),
-    role:  v.union(v.literal("admin"), v.literal("viewer")),
-    name:  v.optional(v.string()),
+    email:      v.string(),
+    role:       v.union(v.literal("admin"), v.literal("viewer")),
+    name:       v.optional(v.string()),
+    isAssessor: v.optional(v.boolean()),
   }).index("by_email", ["email"]),
 
   assessQueue: defineTable({
