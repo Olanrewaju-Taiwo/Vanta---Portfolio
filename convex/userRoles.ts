@@ -1,19 +1,22 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
+import { getAuthUserId } from "@convex-dev/auth/server";
 
-async function requireAuth(ctx: { auth: { getUserIdentity: () => Promise<{ email?: string } | null> } }) {
+async function requireAuth(ctx: { auth: { getUserIdentity: () => Promise<unknown> } }) {
   const identity = await ctx.auth.getUserIdentity();
   if (!identity) throw new Error("Unauthenticated");
-  return identity;
 }
 
 // Only users with role="admin" in the userRoles table may manage roles.
-async function requireAdmin(ctx: Parameters<typeof requireAuth>[0] & { db: any }) {
-  const identity = await requireAuth(ctx);
-  if (!identity.email) throw new Error("No email in token");
+// Looks up the caller's email from the users table (not the JWT, which doesn't carry email).
+async function requireAdmin(ctx: any) {
+  const userId = await getAuthUserId(ctx);
+  if (!userId) throw new Error("Unauthenticated");
+  const user = await ctx.db.get(userId);
+  if (!user?.email) throw new Error("Caller has no email on record");
   const caller = await ctx.db
     .query("userRoles")
-    .withIndex("by_email", (q: any) => q.eq("email", identity.email))
+    .withIndex("by_email", (q: any) => q.eq("email", user.email))
     .first();
   if (caller?.role !== "admin") throw new Error("Forbidden: admin only");
 }
