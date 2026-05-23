@@ -27,7 +27,7 @@ import React, { useState, useEffect, useRef } from "react";
 import * as XLSX from "xlsx";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
-import { callClaude, parseJSON, LS } from "../utils.js";
+import { callClaude, parseJSON } from "../utils.js";
 import { card, cardSm, IS, lbl, btn } from "../styles.js";
 import StageBadge from "./ui/StageBadge.jsx";
 
@@ -178,15 +178,16 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   // ── Convex data ────────────────────────────────────────────────────────────
   const cvxAssessments    = useQuery(api.assessments.list);
   const cvxUsers          = useQuery(api.userRoles.list);
+  const cvxQueueItems     = useQuery(api.assessQueue.list) ?? [];
   const saveAssessmentMut = useMutation(api.assessments.save);
+  const addToQueueMut     = useMutation(api.assessQueue.add);
+  const removeFromQueueMut = useMutation(api.assessQueue.remove);
 
   const assessments       = cvxAssessments ?? [];
   const allAssessorNames  = (cvxUsers ?? []).map((u) => u.name || u.email).filter(Boolean);
 
   // ── Queue state ────────────────────────────────────────────────────────────
-  // Uploaded / manually-added ideas are persisted in localStorage
-  const [queueItems, setQueueItems] = useState(() => LS.get("vanta_assess_queue") || []);
-  useEffect(() => { LS.set("vanta_assess_queue", queueItems); }, [queueItems]);
+  // Uploaded / manually-added ideas live in Convex (shared across all assessors)
 
   // ── Assessment session state ───────────────────────────────────────────────
   const [assessing,       setAssessing]       = useState(null);
@@ -223,13 +224,13 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   // ── Derived queue ──────────────────────────────────────────────────────────
   // Portfolio ideas that haven't been fully assessed
   const portfolioQueue = portfolio.filter((p) => p.assessmentStatus !== "assessed");
-  // Uploaded ideas not already in the portfolio
-  const uploadQueue    = queueItems.filter(
+  // Convex-queued uploaded ideas not already in the active portfolio
+  const uploadQueue    = cvxQueueItems.filter(
     (q) => !portfolio.find((p) => p.name.toLowerCase() === q.name.toLowerCase())
   );
   const allQueue = [
     ...portfolioQueue.map((p) => ({ ...p, _source: "portfolio" })),
-    ...uploadQueue,
+    ...uploadQueue.map((q) => ({ ...q, _source: "queue" })),
   ];
 
   // Aggregate stats for the Queue tab header
@@ -424,9 +425,9 @@ Reply ONLY with valid JSON (no markdown):
         "assessmentStatus", idea.assessmentStatus, "assessed"
       );
     }
-    // Remove uploaded idea from the queue
-    if (idea._source === "upload") {
-      setQueueItems((prev) => prev.filter((q) => q.id !== idea.id));
+    // Remove Convex-queued idea after assessment
+    if (idea._source === "queue") {
+      await removeFromQueueMut({ id: idea._id });
     }
 
     setSubmitOk(
@@ -530,22 +531,20 @@ Reply ONLY with valid JSON (no markdown):
     try {
       const ideas = await parseIdeaExcel(file);
       if (!ideas.length) { alert("No valid ideas found in the file."); return; }
-      setQueueItems((prev) => {
-        const existing = new Set(prev.map((q) => q.name.toLowerCase()));
-        return [...prev, ...ideas.filter((i) => !existing.has(i.name.toLowerCase()))];
-      });
-      alert(`✓ ${ideas.length} idea${ideas.length > 1 ? "s" : ""} added to the assessment queue.`);
-    } catch (e) { alert("Excel parse error: " + e.message); }
+      let added = 0;
+      for (const idea of ideas) {
+        await addToQueueMut({ item: idea });
+        added++;
+      }
+      alert(`✓ ${added} idea${added > 1 ? "s" : ""} added to the assessment queue.`);
+    } catch (e) { alert("Upload error: " + e.message); }
     e.target.value = "";
   };
 
   // ── Add manual idea ────────────────────────────────────────────────────────
-  const addManual = () => {
+  const addManual = async () => {
     if (!manual.name.trim()) return;
-    setQueueItems((prev) => [
-      ...prev,
-      { ...manual, id: "manual_" + Date.now(), assessmentStatus: "not_assessed", _source: "upload" },
-    ]);
+    await addToQueueMut({ item: { ...manual } });
     setManual({ name: "", sector: "", submitter: "", description: "", problem: "",
       solution: "", targetCustomer: "", goToMarket: "", monetization: "", similarSolutions: "" });
     setShowManual(false);
@@ -654,7 +653,7 @@ Reply ONLY with valid JSON (no markdown):
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
                   <span style={{ fontWeight: 700, fontSize: 15 }}>{idea.name}</span>
-                  {idea._source === "upload" && (
+                  {idea._source === "queue" && (
                     <span style={{ background: "var(--purpleBg)", color: "var(--purple)", fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 12 }}>Uploaded</span>
                   )}
                   {idea.assessmentStatus === "awaiting" && (
@@ -677,10 +676,10 @@ Reply ONLY with valid JSON (no markdown):
 
               {/* Action buttons per queue item */}
               <div style={{ display: "flex", gap: 8, alignItems: "center", flexShrink: 0, flexWrap: "wrap" }}>
-                {/* Remove from upload queue */}
-                {idea._source === "upload" && (
+                {/* Remove from Convex queue */}
+                {idea._source === "queue" && (
                   <button
-                    onClick={() => setQueueItems((prev) => prev.filter((q) => q.id !== idea.id))}
+                    onClick={() => removeFromQueueMut({ id: idea._id })}
                     style={{ ...btn(false), fontSize: 12, padding: "6px 12px", color: "var(--textDim)" }}
                   >
                     Remove
@@ -831,12 +830,20 @@ Reply ONLY with valid JSON (no markdown):
               <div style={{ fontSize: 13, color: "var(--textMuted)" }}>{[idea.sector, idea.stage].filter(Boolean).join(" · ")}</div>
             </div>
           </div>
-          <button
-            onClick={() => { setShowGuide(true); setGuideActive(ASSESS_CRITERIA[0].key); }}
-            style={{ ...btn(false), padding: "7px 16px", fontSize: 13, display: "flex", alignItems: "center", gap: 6, border: "1px solid var(--accent)", color: "var(--accent)" }}
-          >
-            📋 Assessment Guide
-          </button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button
+              onClick={() => { setShowIdeaDetail(true); setIdeaDetailOpen(null); }}
+              style={{ ...btn(false), padding: "7px 16px", fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}
+            >
+              📄 Idea Details
+            </button>
+            <button
+              onClick={() => { setShowGuide(true); setGuideActive(ASSESS_CRITERIA[0].key); }}
+              style={{ ...btn(false), padding: "7px 16px", fontSize: 13, display: "flex", alignItems: "center", gap: 6, border: "1px solid var(--accent)", color: "var(--accent)" }}
+            >
+              📋 Assessment Guide
+            </button>
+          </div>
         </div>
 
         {/* ── Idea Detail Drawer ── */}

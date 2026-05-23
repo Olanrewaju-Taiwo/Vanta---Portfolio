@@ -32,6 +32,22 @@ export default defineSchema({
     name:  v.optional(v.string()),
   }).index("by_email", ["email"]),
 
+  assessQueue: defineTable({
+    name:             v.string(),
+    submitter:        v.optional(v.string()),
+    sector:           v.optional(v.string()),
+    description:      v.optional(v.string()),
+    problem:          v.optional(v.string()),
+    solution:         v.optional(v.string()),
+    targetCustomer:   v.optional(v.string()),
+    goToMarket:       v.optional(v.string()),
+    monetization:     v.optional(v.string()),
+    similarSolutions: v.optional(v.string()),
+    additional:       v.optional(v.string()),
+    valueProposition: v.optional(v.string()),
+    assessmentStatus: v.optional(v.string()),
+  }).index("by_name", ["name"]),
+
   portfolio: defineTable({
     // Core identity
     name:             v.string(),
