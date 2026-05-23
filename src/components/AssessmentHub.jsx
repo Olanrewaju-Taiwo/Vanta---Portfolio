@@ -207,6 +207,9 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   const [showGuide,   setShowGuide]   = useState(false);
   const [guideActive, setGuideActive] = useState(null);
 
+  // Idea brief — which fields are expanded to show full text
+  const [expandedFields, setExpandedFields] = useState(new Set());
+
   // Manual idea entry form
   const [showManual, setShowManual] = useState(false);
   const [manual,     setManual]     = useState({
@@ -252,6 +255,7 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
     });
     setAiErr("");
     setSubmitOk("");
+    setExpandedFields(new Set());
     setSubView("assess");
   };
 
@@ -267,6 +271,7 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
     });
     setAiErr("");
     setSubmitOk("");
+    setExpandedFields(new Set());
     setSubView("assess");
   };
 
@@ -826,25 +831,78 @@ Reply ONLY with valid JSON (no markdown):
           </button>
         </div>
 
-        {/* Idea overview */}
-        <div style={{ ...card, marginBottom: 14 }}>
-          <div style={{ fontWeight: 700, marginBottom: 12, fontSize: 14, letterSpacing: "0.2px" }}>Idea Overview</div>
-          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 12 }}>
-            {[
-              ["Problem",                idea.description || idea.problem],
-              ["Solution",               idea.solution],
-              ["Target Customers",       idea.targetCustomer || idea.target],
-              ["Go-to-Market",           idea.goToMarket || idea.gtm],
-              ["Monetization",           idea.monetization || idea.expectedRevenue],
-              ["Competitors / Similar",  idea.similarSolutions || idea.similar],
-            ].filter(([, v]) => v).map(([label, value]) => (
-              <div key={label}>
-                <div style={{ ...lbl, marginBottom: 3 }}>{label}</div>
-                <div style={{ fontSize: 13, color: "var(--text)", lineHeight: 1.55 }}>{value}</div>
+        {/* Idea Brief — compact table with expandable full text per field */}
+        {(() => {
+          const PREVIEW = 160;
+          const fields = [
+            ["Problem / Description",  idea.description || idea.problem],
+            ["Proposed Solution",      idea.solution],
+            ["Target Customers",       idea.targetCustomer || idea.target],
+            ["Go-to-Market",           idea.goToMarket || idea.gtm],
+            ["Monetization",           idea.monetization || idea.expectedRevenue],
+            ["Competitors / Similar",  idea.similarSolutions || idea.similar],
+            ["Value Proposition",      idea.valueProposition],
+            ["Additional Context",     idea.additionalContext || idea.additional],
+          ].filter(([, v]) => v);
+
+          const toggleField = (label) =>
+            setExpandedFields((prev) => {
+              const next = new Set(prev);
+              next.has(label) ? next.delete(label) : next.add(label);
+              return next;
+            });
+
+          return (
+            <div style={{ ...card, marginBottom: 14 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+                <div style={{ fontWeight: 700, fontSize: 14 }}>Idea Brief</div>
+                <span style={{ fontSize: 12, color: "var(--textMuted)" }}>
+                  Click any row to read in full
+                </span>
               </div>
-            ))}
-          </div>
-        </div>
+              {fields.length === 0 ? (
+                <div style={{ fontSize: 13, color: "var(--textMuted)" }}>No description provided for this idea.</div>
+              ) : (
+                <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                  <tbody>
+                    {fields.map(([label, value]) => {
+                      const isLong     = value.length > PREVIEW;
+                      const isExpanded = expandedFields.has(label);
+                      const displayed  = isExpanded ? value : (isLong ? value.slice(0, PREVIEW) + "…" : value);
+                      return (
+                        <tr key={label} style={{ borderBottom: "1px solid var(--cardBorder)", verticalAlign: "top" }}>
+                          <td style={{
+                            padding: "10px 14px 10px 0", width: isMobile ? "32%" : "22%",
+                            fontSize: 11, fontWeight: 700, color: "var(--textMuted)",
+                            textTransform: "uppercase", letterSpacing: "0.4px", whiteSpace: "nowrap",
+                          }}>
+                            {label}
+                          </td>
+                          <td style={{ padding: "10px 0" }}>
+                            <div style={{ fontSize: 13, color: "var(--text)", lineHeight: 1.65 }}>{displayed}</div>
+                            {isLong && (
+                              <button
+                                onClick={() => toggleField(label)}
+                                style={{
+                                  background: "none", border: "none", padding: "3px 0",
+                                  marginTop: 3, display: "block", cursor: "pointer",
+                                  fontSize: 12, fontWeight: 600, color: "var(--accent)",
+                                  fontFamily: "inherit",
+                                }}
+                              >
+                                {isExpanded ? "▲ Collapse" : "▼ Read full text"}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Assessor details */}
         <div style={{ ...card, marginBottom: 14 }}>
