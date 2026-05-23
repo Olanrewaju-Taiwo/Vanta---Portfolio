@@ -207,8 +207,9 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   const [showGuide,   setShowGuide]   = useState(false);
   const [guideActive, setGuideActive] = useState(null);
 
-  // Idea brief — which fields are expanded to show full text
-  const [expandedFields, setExpandedFields] = useState(new Set());
+  // Idea detail drawer
+  const [showIdeaDetail, setShowIdeaDetail] = useState(false);
+  const [ideaDetailOpen, setIdeaDetailOpen] = useState(null);
 
   // Manual idea entry form
   const [showManual, setShowManual] = useState(false);
@@ -247,7 +248,7 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
     setAssessing({
       idea, manualMode: false,
       assessorName: "", assessorRole: "",
-      aiResult: null, aiTotal: 0,
+      aiResult: null, aiTotal: 0, tldr: null,
       humanScores: Object.fromEntries(
         ASSESS_CRITERIA.map((c) => [c.key, { score: (c.weight * 0.5) | 0, action: null, reason: "", rationale: "" }])
       ),
@@ -255,7 +256,6 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
     });
     setAiErr("");
     setSubmitOk("");
-    setExpandedFields(new Set());
     setSubView("assess");
   };
 
@@ -263,7 +263,7 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
     setAssessing({
       idea, manualMode: true,
       assessorName: "", assessorRole: "",
-      aiResult: null, aiTotal: 0,
+      aiResult: null, aiTotal: 0, tldr: null,
       humanScores: Object.fromEntries(
         ASSESS_CRITERIA.map((c) => [c.key, { score: 0, action: "manual", reason: "", rationale: "" }])
       ),
@@ -271,7 +271,6 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
     });
     setAiErr("");
     setSubmitOk("");
-    setExpandedFields(new Set());
     setSubView("assess");
   };
 
@@ -317,7 +316,15 @@ Reply ONLY with valid JSON (no markdown):
   },
   "overall_comments": "<3-4 sentence overall verdict>",
   "key_strengths": ["<strength 1>", "<strength 2>", "<strength 3>"],
-  "key_risks": ["<risk 1>", "<risk 2>", "<risk 3>"]
+  "key_risks": ["<risk 1>", "<risk 2>", "<risk 3>"],
+  "tldr": {
+    "problem": "<1-2 sentence summary of the problem and idea>",
+    "solution": "<1-2 sentence summary of the proposed solution>",
+    "customers": "<1-2 sentence summary of target customers>",
+    "go_to_market": "<1-2 sentence summary of the go-to-market approach>",
+    "monetization": "<1-2 sentence summary of the monetization model>",
+    "competitors": "<1-2 sentence summary of similar solutions and how this differs>"
+  }
 }`;
 
     try {
@@ -330,6 +337,7 @@ Reply ONLY with valid JSON (no markdown):
         ...prev,
         aiResult: data,
         aiTotal,
+        tldr: data.tldr || null,
         // Pre-load human scores from AI baseline, all marked as "accepted"
         humanScores: Object.fromEntries(
           ASSESS_CRITERIA.map((c) => [
@@ -746,7 +754,7 @@ Reply ONLY with valid JSON (no markdown):
       </div>
     );
 
-    const { idea, assessorName, assessorRole, aiResult, humanScores, overallComments, manualMode } = assessing;
+    const { idea, assessorName, assessorRole, aiResult, humanScores, overallComments, manualMode, tldr } = assessing;
     const humanTotal = ASSESS_CRITERIA.reduce((s, c) => s + (humanScores[c.key]?.score ?? 0), 0);
     const gradeInfo  = getGrade(humanTotal);
     const canSubmit  = manualMode
@@ -831,72 +839,114 @@ Reply ONLY with valid JSON (no markdown):
           </button>
         </div>
 
-        {/* Idea Brief — compact table with expandable full text per field */}
-        {(() => {
-          const PREVIEW = 160;
-          const fields = [
-            ["Problem / Description",  idea.description || idea.problem],
-            ["Proposed Solution",      idea.solution],
-            ["Target Customers",       idea.targetCustomer || idea.target],
-            ["Go-to-Market",           idea.goToMarket || idea.gtm],
-            ["Monetization",           idea.monetization || idea.expectedRevenue],
-            ["Competitors / Similar",  idea.similarSolutions || idea.similar],
-            ["Value Proposition",      idea.valueProposition],
-            ["Additional Context",     idea.additionalContext || idea.additional],
-          ].filter(([, v]) => v);
+        {/* ── Idea Detail Drawer ── */}
+        {showIdeaDetail && (
+          <div
+            style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 1000, display: "flex", alignItems: "flex-start", justifyContent: "flex-end" }}
+            onClick={(e) => { if (e.target === e.currentTarget) { setShowIdeaDetail(false); setIdeaDetailOpen(null); } }}
+          >
+            <div style={{ width: isMobile ? "100%" : "520px", height: "100%", background: "var(--cardBg)", overflowY: "auto", boxShadow: "-4px 0 32px rgba(0,0,0,0.25)", display: "flex", flexDirection: "column" }}>
+              <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--cardBorder)", display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: 0, background: "var(--cardBg)", zIndex: 1 }}>
+                <div>
+                  <div style={{ fontSize: 17, fontWeight: 900 }}>Full Idea Details</div>
+                  <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 2 }}>{idea.name}</div>
+                </div>
+                <button onClick={() => { setShowIdeaDetail(false); setIdeaDetailOpen(null); }} style={{ background: "none", border: "none", color: "var(--textMuted)", cursor: "pointer", fontSize: 20, lineHeight: 1, padding: 4 }}>✕</button>
+              </div>
+              <div style={{ padding: "16px 24px", flex: 1 }}>
+                {[
+                  ["Problem / Description", idea.description || idea.problem],
+                  ["Proposed Solution",     idea.solution],
+                  ["Target Customers",      idea.targetCustomer || idea.target],
+                  ["Go-to-Market",          idea.goToMarket || idea.gtm],
+                  ["Monetization",          idea.monetization || idea.expectedRevenue],
+                  ["Competitors / Similar", idea.similarSolutions || idea.similar],
+                  ["Value Proposition",     idea.valueProposition],
+                  ["Additional Context",    idea.additionalContext || idea.additional],
+                ].filter(([, v]) => v).map(([label, value]) => {
+                  const isOpen = ideaDetailOpen === label;
+                  return (
+                    <div key={label} style={{ marginBottom: 8, borderRadius: 10, border: "1px solid var(--cardBorder)", overflow: "hidden" }}>
+                      <button
+                        onClick={() => setIdeaDetailOpen(isOpen ? null : label)}
+                        style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", background: isOpen ? "var(--accentBg)" : "var(--inputBg)", border: "none", cursor: "pointer", textAlign: "left" }}
+                      >
+                        <div style={{ flex: 1 }}>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text)" }}>{label}</div>
+                        </div>
+                        <div style={{ fontSize: 14, color: "var(--textMuted)", transform: isOpen ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>›</div>
+                      </button>
+                      {isOpen && (
+                        <div style={{ padding: "14px 16px 16px", background: "var(--cardBg)", borderTop: "1px solid var(--cardBorder)" }}>
+                          <div style={{ fontSize: 13, color: "var(--text)", lineHeight: 1.7, whiteSpace: "pre-wrap" }}>{value}</div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
 
-          const toggleField = (label) =>
-            setExpandedFields((prev) => {
-              const next = new Set(prev);
-              next.has(label) ? next.delete(label) : next.add(label);
-              return next;
-            });
+        {/* Idea Brief — TL;DR table; full text accessible via drawer */}
+        {(() => {
+          const briefFields = [
+            ["Problem / Description", idea.description || idea.problem,          "problem"],
+            ["Proposed Solution",     idea.solution,                             "solution"],
+            ["Target Customers",      idea.targetCustomer || idea.target,        "customers"],
+            ["Go-to-Market",          idea.goToMarket || idea.gtm,              "go_to_market"],
+            ["Monetization",          idea.monetization || idea.expectedRevenue, "monetization"],
+            ["Competitors / Similar", idea.similarSolutions || idea.similar,     "competitors"],
+            ["Value Proposition",     idea.valueProposition,                     "additional"],
+            ["Additional Context",    idea.additionalContext || idea.additional, "additional"],
+          ].filter(([, v]) => v).map(([label, value, key]) => {
+            let summary = tldr?.[key] || null;
+            if (!summary) {
+              const sentences = value.match(/[^.!?]+[.!?]+/g) || [];
+              summary = sentences.slice(0, 2).join(" ").trim() || value.slice(0, 200);
+            }
+            return { label, summary };
+          });
 
           return (
             <div style={{ ...card, marginBottom: 14 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-                <div style={{ fontWeight: 700, fontSize: 14 }}>Idea Brief</div>
-                <span style={{ fontSize: 12, color: "var(--textMuted)" }}>
-                  Click any row to read in full
-                </span>
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: 14 }}>Idea Brief</div>
+                  {tldr
+                    ? <div style={{ fontSize: 11, color: "var(--teal)", marginTop: 1 }}>AI-summarised · click "Read Full Details" for original text</div>
+                    : <div style={{ fontSize: 11, color: "var(--textMuted)", marginTop: 1 }}>Opening sentences shown · click "Read Full Details" for full text</div>
+                  }
+                </div>
+                {briefFields.length > 0 && (
+                  <button
+                    onClick={() => { setShowIdeaDetail(true); setIdeaDetailOpen(null); }}
+                    style={{ ...btn(false), fontSize: 12, padding: "5px 14px", border: "1px solid var(--accent)", color: "var(--accent)", whiteSpace: "nowrap" }}
+                  >
+                    Read Full Details ›
+                  </button>
+                )}
               </div>
-              {fields.length === 0 ? (
+              {briefFields.length === 0 ? (
                 <div style={{ fontSize: 13, color: "var(--textMuted)" }}>No description provided for this idea.</div>
               ) : (
                 <table style={{ width: "100%", borderCollapse: "collapse" }}>
                   <tbody>
-                    {fields.map(([label, value]) => {
-                      const isLong     = value.length > PREVIEW;
-                      const isExpanded = expandedFields.has(label);
-                      const displayed  = isExpanded ? value : (isLong ? value.slice(0, PREVIEW) + "…" : value);
-                      return (
-                        <tr key={label} style={{ borderBottom: "1px solid var(--cardBorder)", verticalAlign: "top" }}>
-                          <td style={{
-                            padding: "10px 14px 10px 0", width: isMobile ? "32%" : "22%",
-                            fontSize: 11, fontWeight: 700, color: "var(--textMuted)",
-                            textTransform: "uppercase", letterSpacing: "0.4px", whiteSpace: "nowrap",
-                          }}>
-                            {label}
-                          </td>
-                          <td style={{ padding: "10px 0" }}>
-                            <div style={{ fontSize: 13, color: "var(--text)", lineHeight: 1.65 }}>{displayed}</div>
-                            {isLong && (
-                              <button
-                                onClick={() => toggleField(label)}
-                                style={{
-                                  background: "none", border: "none", padding: "3px 0",
-                                  marginTop: 3, display: "block", cursor: "pointer",
-                                  fontSize: 12, fontWeight: 600, color: "var(--accent)",
-                                  fontFamily: "inherit",
-                                }}
-                              >
-                                {isExpanded ? "▲ Collapse" : "▼ Read full text"}
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    {briefFields.map(({ label, summary }) => (
+                      <tr key={label} style={{ borderBottom: "1px solid var(--cardBorder)", verticalAlign: "top" }}>
+                        <td style={{
+                          padding: "9px 14px 9px 0", width: isMobile ? "32%" : "22%",
+                          fontSize: 11, fontWeight: 700, color: "var(--textMuted)",
+                          textTransform: "uppercase", letterSpacing: "0.4px", whiteSpace: "nowrap",
+                        }}>
+                          {label}
+                        </td>
+                        <td style={{ padding: "9px 0" }}>
+                          <div style={{ fontSize: 13, color: "var(--text)", lineHeight: 1.65 }}>{summary}</div>
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               )}
