@@ -1,4 +1,5 @@
 import ReactDOM from "react-dom/client";
+import { BrowserRouter } from "react-router-dom";
 import { ConvexReactClient } from "convex/react";
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { useConvexAuth } from "convex/react";
@@ -39,8 +40,10 @@ if (!CONVEX_URL) {
   }
 
   ReactDOM.createRoot(document.getElementById("root")).render(
-    <ConvexAuthProvider client={convex}>
-      <AuthGate />
-    </ConvexAuthProvider>
+    <BrowserRouter>
+      <ConvexAuthProvider client={convex}>
+        <AuthGate />
+      </ConvexAuthProvider>
+    </BrowserRouter>
   );
 }

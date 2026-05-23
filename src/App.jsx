@@ -17,6 +17,7 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useAuthActions, useAuthToken } from "@convex-dev/auth/react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../convex/_generated/api";
@@ -112,11 +113,43 @@ export default function App() {
   // Keep the module-level token store in sync with the Convex JWT
   useEffect(() => { setToken(authToken); }, [authToken]);
 
-  // ── View routing state ─────────────────────────────────────────────────────
-  const [view, setView]             = useState("home");
+  // ── URL-based routing ─────────────────────────────────────────────────────
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const PATH_TO_VIEW = {
+    "/":            "home",
+    "/dashboard":   "dashboard",
+    "/ideas":       "bank_view",
+    "/intake":      "intake",
+    "/assess":      "assess",
+    "/financials":  "financials",
+    "/risk":        "risk",
+    "/report":      "report",
+    "/ask":         "ask",
+    "/decisions":   "decisions",
+    "/services":    "services",
+    "/bank":        "bank",
+    "/investors":   "investors",
+    "/engagements": "engagements",
+    "/fundraising": "fundraising",
+    "/crm":         "crm",
+    "/team":        "team",
+    "/mpr":         "mpr",
+  };
+  const VIEW_TO_PATH = Object.fromEntries(Object.entries(PATH_TO_VIEW).map(([k, v]) => [v, k]));
+
+  const view    = PATH_TO_VIEW[location.pathname] ?? "home";
+  const mprOpen = location.pathname === "/mpr";
+
+  // Navigate to a view by name, clearing selected idea
+  const navTo = useCallback((v) => {
+    setSelectedIdea(null);
+    navigate(VIEW_TO_PATH[v] ?? "/" + v);
+  }, [navigate]);
+
   const [selectedIdea, setSelectedIdea] = useState(null); // open initiative profile
   const [editingItem,  setEditingItem]  = useState(null); // open edit modal
-  const [mprOpen,      setMprOpen]      = useState(false); // full-screen Single View
 
   // ── Session timeout ────────────────────────────────────────────────────────
   const [sessionWarning, setSessionWarning] = useState(false);
@@ -447,8 +480,7 @@ export default function App() {
     if (dup) { setDuplicates([idea.name]); setShowDuplicates(true); return; }
     const { id, _id, ...rest } = idea;
     await addPortfolioMut({ item: { ...rest, portfolioTab: "bank" } });
-    setView("dashboard");
-    setSelectedIdea(null);
+    navTo("dashboard");
   }, [addPortfolioMut, portfolio, bank]);
 
   /**
@@ -488,10 +520,9 @@ export default function App() {
    * @param {object} item - Bank item to promote.
    */
   const handleMoveToDashboard = useCallback(async (item) => {
-    setView("dashboard");
-    setSelectedIdea(null);
+    navTo("dashboard");
     await updPortfolioMut({ id: item._id || item.id, fields: { portfolioTab: "active", source: "internal" } });
-  }, [updPortfolioMut]);
+  }, [navTo, updPortfolioMut]);
 
   /**
    * Moves an active portfolio item to the bank.
@@ -499,10 +530,9 @@ export default function App() {
    * @param {object} item - Portfolio item to demote.
    */
   const handleMoveToBank = useCallback(async (item) => {
-    setSelectedIdea(null);
-    setView("bank_view");
+    navTo("bank_view");
     await updPortfolioMut({ id: item._id || item.id, fields: { portfolioTab: "bank" } });
-  }, [updPortfolioMut]);
+  }, [navTo, updPortfolioMut]);
 
   // ── Derived badge counts ───────────────────────────────────────────────────
   const overdue      = actions.filter((a) => isOverdue(a.dueDate) && a.status !== "Closed").length;
@@ -546,7 +576,7 @@ export default function App() {
         decisions={decisions}
         actions={actions}
         isAdmin={isAdmin}
-        onExitMPR={() => setMprOpen(false)}
+        onExitMPR={() => navigate(-1)}
       />
     );
   }
@@ -575,7 +605,7 @@ export default function App() {
           onMoveToBank={handleMoveToBank}
           onEdit={() => setEditingItem(selectedIdea)}
           auditLog={auditLog}
-          onAssess={() => { setSelectedIdea(null); setView("assess"); }}
+          onAssess={() => { navTo("assess"); }}
         />
       );
     }
@@ -589,10 +619,7 @@ export default function App() {
             investors={investors}  engagements={engagements} fundraising={fundraising}
             isAdmin={isAdmin}      isMobile={isMobile}    bp={bp}
             dark={dark}
-            onNav={(v) => {
-              if (v === "mpr") { setMprOpen(true); return; }
-              setView(v); setSelectedIdea(null);
-            }}
+            onNav={(v) => navTo(v)}
             onSignOut={signOut}
             onToggleTheme={toggle}
             onAdminAccess={() => { setShowPin(true); setPinErr(""); setPin(""); }}
@@ -608,7 +635,7 @@ export default function App() {
             portfolio={portfolio} bank={bank} dark={dark}
             decisions={decisions} actions={actions}
             onSelectIdea={setSelectedIdea}
-            onNav={(v) => { setView(v); setSelectedIdea(null); }}
+            onNav={(v) => navTo(v)}
             onImport={null}
             isMobile={isMobile} bp={bp}
             isAdmin={isAdmin}
@@ -874,7 +901,7 @@ export default function App() {
         {!isHome && (
           <TopNav
             currentLabel={selectedIdea ? selectedIdea.name : (VIEW_LABELS[view] || view)}
-            onHome={() => { setView("home"); setSelectedIdea(null); }}
+            onHome={() => navTo("home")}
             onToggleTheme={toggle}
             onSignOut={signOut}
             dark={dark}
