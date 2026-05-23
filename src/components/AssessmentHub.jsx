@@ -1,0 +1,1124 @@
+/**
+ * components/AssessmentHub.jsx
+ *
+ * TriumAssess — the full idea assessment centre.
+ *
+ * Three sub-views accessed via tabs:
+ *   Queue  — list of ideas awaiting assessment; supports bulk XLSX upload
+ *            and manual idea entry
+ *   Assess — step-by-step scoring form: AI pre-score → human review →
+ *            submit to Convex
+ *   Log    — matrix of all completed assessments with per-assessor scores,
+ *            filterable by score type and idea name; exportable to XLSX / CSV
+ *
+ * Assessment uses 7 weighted criteria totalling 100 points. The AI provides
+ * a baseline score; the human assessor accepts, modifies, or overrides each
+ * criterion before submitting a final adjudicated total.
+ *
+ * Props:
+ *   portfolio    {Array}    — full portfolio array (used to build the queue)
+ *   onUpdateIdea {function} — (id, changes, field, oldVal, newVal) => void
+ *   dark         {boolean}  — true when dark theme is active
+ *   isMobile     {boolean}  — true on narrow viewports
+ *   isAdmin      {boolean}  — enables "Mark Assessed" shortcut on queue items
+ */
+
+import React, { useState, useEffect, useRef } from "react";
+import * as XLSX from "xlsx";
+import { useQuery, useMutation } from "convex/react";
+import { api } from "../../convex/_generated/api";
+import { callClaude, parseJSON, LS } from "../utils.js";
+import { card, cardSm, IS, lbl, btn } from "../styles.js";
+import StageBadge from "./ui/StageBadge.jsx";
+
+// ── ASSESSMENT CRITERIA ────────────────────────────────────────────────────────
+
+/**
+ * The 7 weighted assessment criteria used in every idea evaluation.
+ * Weights sum to 100 — scores within each criterion are capped at its weight.
+ * `guide` contains the key considerations shown in the Assessment Guide drawer.
+ */
+const ASSESS_CRITERIA = [
+  { key: "strategic_alignment",   label: "Strategic Alignment",   weight: 20, guide: [
+    "Does this idea adhere to our ideation themes?",
+    "Is the idea consistent with our long-term vision and goals?",
+    "Does the idea fit into our strategy wheel, starting with our discriminating capabilities?",
+  ]},
+  { key: "customer_problem",      label: "Customer-Problem",      weight: 20, guide: [
+    "Does the idea solve a real and specific problem that customers or partners face?",
+    "Is the solution something customers would be willing to adopt and pay for?",
+    "How well does the solution match the needs and expectations of the target audience?",
+  ]},
+  { key: "solution_fit",          label: "Solution Fit",          weight: 15, guide: [
+    "Can this idea increase our customer base and help us launch in new markets?",
+    "Is the estimated market size large enough to make this an attractive opportunity?",
+    "Do we understand the market dynamics well enough to become a leading player?",
+  ]},
+  { key: "market_opportunity",    label: "Market Opportunity",    weight: 15, guide: [
+    "What makes this idea unique versus existing competitors' offerings?",
+    "Does this idea meaningfully improve processes, enhance or introduce new products?",
+    "Can this idea make a significant impact in the market and in people's lives?",
+  ]},
+  { key: "differentiation",       label: "Differentiation",       weight: 10, guide: [
+    "How can this idea continue to grow and remain relevant in the future?",
+    "How strong / mature is the competition in this space?",
+    "Can we entrench our position and defend against disruption / disintermediation?",
+  ]},
+  { key: "sustainable_advantage", label: "Sustainable Advantage", weight: 10, guide: [
+    "Do we have the resources to bring the idea to life?",
+    "Do we have or can we easily acquire the technology or expertise to make this idea work?",
+    "Are there any obstacles that can impede successful implementation of the idea?",
+  ]},
+  { key: "feasibility",           label: "Feasibility",           weight: 10, guide: [
+    "Can we build on this idea with additional features / capabilities / offerings?",
+    "How easily can this idea expand into new markets / industries / customer segments?",
+  ]},
+];
+
+// ── GRADE HELPER ──��────────────────────────────────────────────────────────────
+
+/**
+ * Maps a numeric score (0–100) to a letter grade and descriptive label.
+ *
+ * @param {number} score
+ * @returns {{ grade: string, label: string, color: string }}
+ */
+function getGrade(score) {
+  if (score >= 86) return { grade: "A*", label: "Outstanding",     color: "#1D9E75" };
+  if (score >= 76) return { grade: "A",  label: "Excellent",       color: "#185FA5" };
+  if (score >= 66) return { grade: "B",  label: "Good",            color: "#534AB7" };
+  if (score >= 57) return { grade: "C",  label: "Average",         color: "#BA7517" };
+  return               { grade: "D",  label: "Below Threshold", color: "#E24B4A" };
+}
+
+// ── EXCEL PARSER ───────────────────────────────────────────────────────────────
+
+/**
+ * Reads a bulk-upload Excel file and returns an array of normalised idea objects.
+ * Auto-detects the header row (first row with > 3 non-empty cells in the first 6 rows).
+ * Uses flexible column matching so column names don't have to be exact.
+ *
+ * @param {File} file — xlsx or xls file
+ * @returns {Promise<Array>}
+ */
+function parseIdeaExcel(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const wb   = XLSX.read(e.target.result, { type: "array" });
+        const ws   = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+
+        // Find header row: first row with more than 3 non-empty cells
+        let headerIdx = -1;
+        for (let i = 0; i < Math.min(6, rows.length); i++) {
+          if (rows[i].filter((c) => String(c).trim()).length > 3) {
+            headerIdx = i;
+            break;
+          }
+        }
+        if (headerIdx < 0) { reject(new Error("Could not detect header row")); return; }
+
+        const headers = rows[headerIdx].map((h) => String(h).toLowerCase().trim());
+        // Find the index of the first header that includes any of the given patterns
+        const col = (ps) => headers.findIndex((h) => ps.some((p) => h.includes(p)));
+
+        // Map common column name variations to a single key
+        const fm = {
+          name:    col(["idea name", "idea's name", "name of idea"]),
+          sub:     col(["submitted by", "submitter", "your name"]),
+          sector:  col(["sector", "idea node", "theme", "industry"]),
+          desc:    col(["what is your idea", "description", "idea description"]),
+          problem: col(["problem", "what problem"]),
+          sol:     col(["solution", "what is your solution", "proposed solution"]),
+          similar: col(["similar solution", "competitor", "does a similar"]),
+          target:  col(["target customer", "who is the solution", "target user"]),
+          gtm:     col(["go to market", "go-to-market", "how will we go to market"]),
+          mono:    col(["monetiz", "revenue model", "how will we monetize"]),
+          extra:   col(["additional", "any additional", "other"]),
+        };
+
+        const g = (row, key) =>
+          fm[key] >= 0 ? String(row[fm[key]] || "").trim() : "";
+
+        const ideas = rows
+          .slice(headerIdx + 1)
+          .map((row, i) => {
+            const name = g(row, "name");
+            // Skip rows with no name or with no substantive content
+            if (name.length < 2) return null;
+            if (!g(row, "desc") && !g(row, "problem") && !g(row, "sol")) return null;
+            return {
+              id: "upload_" + Date.now() + "_" + i,
+              name, submitter: g(row, "sub"), sector: g(row, "sector"),
+              description: g(row, "desc"), problem: g(row, "problem"),
+              solution: g(row, "sol"), similarSolutions: g(row, "similar"),
+              targetCustomer: g(row, "target"), goToMarket: g(row, "gtm"),
+              monetization: g(row, "mono"), additional: g(row, "extra"),
+              assessmentStatus: "not_assessed", _source: "upload",
+            };
+          })
+          .filter(Boolean);
+
+        resolve(ideas);
+      } catch (e) { reject(e); }
+    };
+    reader.onerror = () => reject(new Error("File read error"));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+// ── COMPONENT ──────────────────────────────────────────────────────────────────
+
+export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile, isAdmin }) {
+  // ── Sub-view navigation ────────────────────────────────────────────────────
+  const [subView, setSubView] = useState("queue");
+
+  // ── Convex data ────────────────────────────────────────────────────────────
+  const cvxAssessments    = useQuery(api.assessments.list);
+  const cvxUsers          = useQuery(api.userRoles.list);
+  const saveAssessmentMut = useMutation(api.assessments.save);
+
+  const assessments       = cvxAssessments ?? [];
+  const allAssessorNames  = (cvxUsers ?? []).map((u) => u.name || u.email).filter(Boolean);
+
+  // ── Queue state ────────────────────────────────────────────────────────────
+  // Uploaded / manually-added ideas are persisted in localStorage
+  const [queueItems, setQueueItems] = useState(() => LS.get("vanta_assess_queue") || []);
+  useEffect(() => { LS.set("vanta_assess_queue", queueItems); }, [queueItems]);
+
+  // ── Assessment session state ───────────────────────────────────────────────
+  const [assessing,       setAssessing]       = useState(null);
+  const [aiLoading,       setAiLoading]       = useState(false);
+  const [aiErr,           setAiErr]           = useState("");
+  const [submitting,      setSubmitting]      = useState(false);
+  const [submitOk,        setSubmitOk]        = useState("");
+
+  // Admin shortcut: mark an idea as assessed without running the full flow
+  const [markingAssessed, setMarkingAssessed] = useState(null);
+  const [overrideScore,   setOverrideScore]   = useState("");
+
+  // Log tab state
+  const [logSearch,    setLogSearch]    = useState("");
+  const [logScoreType, setLogScoreType] = useState("human");
+
+  // Assessment guide drawer
+  const [showGuide,   setShowGuide]   = useState(false);
+  const [guideActive, setGuideActive] = useState(null);
+
+  // Manual idea entry form
+  const [showManual, setShowManual] = useState(false);
+  const [manual,     setManual]     = useState({
+    name: "", sector: "", submitter: "", description: "", problem: "",
+    solution: "", targetCustomer: "", goToMarket: "", monetization: "", similarSolutions: "",
+  });
+
+  const xlsxRef = useRef();
+
+  // ── Derived queue ──────────────────────────────────────────────────────────
+  // Portfolio ideas that haven't been fully assessed
+  const portfolioQueue = portfolio.filter((p) => p.assessmentStatus !== "assessed");
+  // Uploaded ideas not already in the portfolio
+  const uploadQueue    = queueItems.filter(
+    (q) => !portfolio.find((p) => p.name.toLowerCase() === q.name.toLowerCase())
+  );
+  const allQueue = [
+    ...portfolioQueue.map((p) => ({ ...p, _source: "portfolio" })),
+    ...uploadQueue,
+  ];
+
+  // Aggregate stats for the Queue tab header
+  const qCount   = allQueue.length;
+  const logCount = assessments.length;
+  const avgScore = logCount > 0
+    ? Math.round(assessments.reduce((s, a) => s + a.humanTotal, 0) / logCount)
+    : null;
+
+  // ── Start assessment ──��────────────────────────────────────────────────────
+  /**
+   * Initialises the assessment session for the given idea.
+   * Default human scores start at 50% of each criterion's maximum weight.
+   */
+  const startAssess = (idea) => {
+    setAssessing({
+      idea,
+      assessorName: "", assessorRole: "",
+      aiResult: null, aiTotal: 0,
+      humanScores: Object.fromEntries(
+        ASSESS_CRITERIA.map((c) => [
+          c.key,
+          { score: (c.weight * 0.5) | 0, action: null, reason: "", rationale: "" },
+        ])
+      ),
+      overallComments: "", keyStrengths: [], keyRisks: [],
+    });
+    setAiErr("");
+    setSubmitOk("");
+    setSubView("assess");
+  };
+
+  // ── Run AI pre-score ───────────────────────────────────────────────────────
+  /**
+   * Sends the idea context to Claude and populates the humanScores with the
+   * AI-suggested scores (pre-loaded as "accepted" actions).
+   */
+  const runAI = async () => {
+    if (!assessing) return;
+    setAiLoading(true);
+    setAiErr("");
+
+    const { idea } = assessing;
+    const ctx = [
+      idea.description || idea.problem || "",
+      idea.solution || "",
+      idea.targetCustomer || "",
+      idea.goToMarket || "",
+      idea.monetization || idea.expectedRevenue || "",
+      idea.similarSolutions || "",
+      idea.additional || "",
+    ].filter(Boolean).join("\n\n");
+
+    const prompt = `You are a strict African venture capital analyst evaluating a business idea for Trium Limited, a Nigerian venture studio. Most ideas should score C or D. A* is extremely rare. Penalise vagueness, hype, saturation, copy-paste Western models, and poor Nigeria/Africa realism.
+
+Idea Name: "${idea.name || "Unnamed"}"
+Context:
+${ctx.slice(0, 3500)}
+
+Score across exactly 7 criteria. Each score must be an integer within the allowed range.
+
+Reply ONLY with valid JSON (no markdown):
+{
+  "criteria": {
+    "strategic_alignment": {"score": <0-20 integer>, "rationale": "<2-3 sentences>"},
+    "customer_problem": {"score": <0-20 integer>, "rationale": "<2-3 sentences>"},
+    "market_opportunity": {"score": <0-15 integer>, "rationale": "<2-3 sentences>"},
+    "differentiation": {"score": <0-15 integer>, "rationale": "<2-3 sentences>"},
+    "sustainable_advantage": {"score": <0-10 integer>, "rationale": "<2-3 sentences>"},
+    "feasibility": {"score": <0-10 integer>, "rationale": "<2-3 sentences>"},
+    "scalability": {"score": <0-10 integer>, "rationale": "<2-3 sentences>"}
+  },
+  "overall_comments": "<3-4 sentence overall verdict>",
+  "key_strengths": ["<strength 1>", "<strength 2>", "<strength 3>"],
+  "key_risks": ["<risk 1>", "<risk 2>", "<risk 3>"]
+}`;
+
+    try {
+      const text = await callClaude(prompt, 2048);
+      const data = parseJSON(text);
+      const aiTotal = ASSESS_CRITERIA.reduce(
+        (s, c) => s + (data.criteria?.[c.key]?.score || 0), 0
+      );
+      setAssessing((prev) => ({
+        ...prev,
+        aiResult: data,
+        aiTotal,
+        // Pre-load human scores from AI baseline, all marked as "accepted"
+        humanScores: Object.fromEntries(
+          ASSESS_CRITERIA.map((c) => [
+            c.key,
+            {
+              score:     data.criteria?.[c.key]?.score ?? 0,
+              action:    "accepted",
+              reason:    "",
+              rationale: data.criteria?.[c.key]?.rationale || "",
+            },
+          ])
+        ),
+        overallComments: data.overall_comments || "",
+        keyStrengths:    data.key_strengths || [],
+        keyRisks:        data.key_risks || [],
+      }));
+    } catch (e) {
+      setAiErr("AI scoring failed: " + e.message);
+    }
+    setAiLoading(false);
+  };
+
+  // ── Update a single human score field ─────────────────────────────────────
+  const updScore = (key, field, value) =>
+    setAssessing((prev) => ({
+      ...prev,
+      humanScores: {
+        ...prev.humanScores,
+        [key]: { ...prev.humanScores[key], [field]: value },
+      },
+    }));
+
+  // ── Submit the completed assessment ───────────────────────────────────────
+  /**
+   * Builds the assessment record, saves it to Convex and /api/assess,
+   * and updates the portfolio item's assessment status.
+   */
+  const submitAssessment = async () => {
+    if (!assessing || !assessing.assessorName.trim() || !assessing.aiResult) return;
+
+    const { idea, assessorName, assessorRole, humanScores, aiTotal, overallComments, keyStrengths, keyRisks } = assessing;
+    const humanTotal = ASSESS_CRITERIA.reduce(
+      (s, c) => s + (humanScores[c.key]?.score ?? 0), 0
+    );
+
+    const entry = {
+      key:       "asmnt_" + Date.now(),
+      ideaName:  idea.name,
+      submitter: idea.submitter || idea.lead || "—",
+      sector:    idea.sector || "—",
+      assessorName, assessorRole,
+      date:      new Date().toLocaleDateString("en-GB", {
+        day: "2-digit", month: "short", year: "numeric",
+      }),
+      aiTotal, humanTotal,
+      aiGrade:    getGrade(aiTotal).grade,
+      humanGrade: getGrade(humanTotal).grade,
+      overallComments: overallComments || "",
+      keyStrengths:    keyStrengths || [],
+      keyRisks:        keyRisks || [],
+      criteria: Object.fromEntries(
+        ASSESS_CRITERIA.map((c) => [
+          c.key,
+          {
+            label:      c.label,
+            weight:     c.weight,
+            aiScore:    assessing.aiResult?.criteria?.[c.key]?.score ?? 0,
+            humanScore: humanScores[c.key]?.score ?? 0,
+            action:     humanScores[c.key]?.action || "accepted",
+            reason:     humanScores[c.key]?.reason || "",
+            rationale:  humanScores[c.key]?.rationale || "",
+          },
+        ])
+      ),
+    };
+
+    setSubmitting(true);
+    await saveAssessmentMut(entry);
+
+    // Update portfolio item status
+    if (idea._source === "portfolio" && onUpdateIdea) {
+      onUpdateIdea(
+        idea.id,
+        { assessmentStatus: "assessed", assessmentScore: humanTotal },
+        "assessmentStatus", idea.assessmentStatus, "assessed"
+      );
+    }
+    // Remove uploaded idea from the queue
+    if (idea._source === "upload") {
+      setQueueItems((prev) => prev.filter((q) => q.id !== idea.id));
+    }
+
+    // Persist to the server-side /api/assess endpoint (non-critical)
+    try {
+      await fetch("/api/assess", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(entry),
+      });
+    } catch (e) {
+      /* fail silently — assessment is already in Convex */
+    }
+
+    setSubmitOk(
+      `✓ Assessment saved · ${humanTotal}/100 · Grade ${getGrade(humanTotal).grade} — ${getGrade(humanTotal).label}`
+    );
+    setAssessing(null);
+    setSubView("log");
+    setSubmitting(false);
+  };
+
+  // ── Build assessment matrix for export ────────────────────────────────────
+  /**
+   * Returns rows for the per-idea × per-assessor score matrix.
+   * Used by both the Log table and the XLSX export.
+   *
+   * @param {"human"|"ai"} scoreType
+   * @returns {Array<Array>}
+   */
+  const buildAssessmentMatrix = (scoreType) => {
+    // Build ordered unique idea list (chronological, oldest first)
+    const ideaOrder = [];
+    const seenIdeas = new Set();
+    [...assessments].reverse().forEach((a) => {
+      if (!seenIdeas.has(a.ideaName)) { seenIdeas.add(a.ideaName); ideaOrder.push(a.ideaName); }
+    });
+
+    // Lookup: ideaName → assessorName → assessment record
+    const lookup = {};
+    assessments.forEach((a) => {
+      if (!lookup[a.ideaName]) lookup[a.ideaName] = {};
+      lookup[a.ideaName][a.assessorName] = a;
+    });
+
+    const rows = [];
+    ideaOrder.forEach((ideaName) => {
+      const byAssessor = lookup[ideaName] || {};
+      // Include all configured assessors; append any ad-hoc assessors from records
+      const assessorSet = [...allAssessorNames];
+      Object.keys(byAssessor).forEach((n) => { if (!assessorSet.includes(n)) assessorSet.push(n); });
+      const list = assessorSet.length ? assessorSet : Object.keys(byAssessor);
+
+      list.forEach((assessorName, idx) => {
+        const a = byAssessor[assessorName];
+        rows.push([
+          idx === 0 ? ideaName : "", // only show idea name on first assessor row
+          assessorName,
+          ...ASSESS_CRITERIA.map((c) =>
+            a ? ((a.criteria || {})[c.key]?.[scoreType === "human" ? "humanScore" : "aiScore"] ?? "") : ""
+          ),
+          a ? (scoreType === "human" ? a.humanTotal : a.aiTotal) : "",
+          a ? (scoreType === "human" ? a.humanGrade : a.aiGrade) : "",
+        ]);
+      });
+    });
+    return rows;
+  };
+
+  // ── XLSX export ────────────────────────────────────────────────────────────
+  const exportXLSX = () => {
+    if (!assessments.length) return;
+    const criteriaLabels = ASSESS_CRITERIA.map((c) => c.label);
+    const humanHdrs = ["Idea Name", "Assessor", ...criteriaLabels, "Human Total", "Grade"];
+    const aiHdrs    = ["Idea Name", "Assessor", ...criteriaLabels, "AI Total",    "AI Grade"];
+    const wb = XLSX.utils.book_new();
+    const wsH = XLSX.utils.aoa_to_sheet([humanHdrs, ...buildAssessmentMatrix("human")]);
+    wsH["!cols"] = humanHdrs.map((h) => ({ wch: Math.max(14, h.length + 4) }));
+    XLSX.utils.book_append_sheet(wb, wsH, "Human Scores");
+    const wsA = XLSX.utils.aoa_to_sheet([aiHdrs, ...buildAssessmentMatrix("ai")]);
+    wsA["!cols"] = aiHdrs.map((h) => ({ wch: Math.max(14, h.length + 4) }));
+    XLSX.utils.book_append_sheet(wb, wsA, "AI Scores");
+    XLSX.writeFile(wb, `Trium_Assessments_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+
+  // ── CSV export ─────────────────────────────────────────────────────────────
+  const exportCSV = () => {
+    if (!assessments.length) return;
+    const hdrs = ["Idea Name","Submitter","Sector","Assessor","Role","Date","AI Total","Human Total","Grade","Overall Comments"];
+    const rows = assessments.map((a) => [
+      `"${(a.ideaName || "").replace(/"/g, '""')}"`,
+      `"${(a.submitter || "").replace(/"/g, '""')}"`,
+      `"${(a.sector || "").replace(/"/g, '""')}"`,
+      `"${(a.assessorName || "").replace(/"/g, '""')}"`,
+      `"${(a.assessorRole || "").replace(/"/g, '""')}"`,
+      a.date, a.aiTotal, a.humanTotal, a.humanGrade,
+      `"${(a.overallComments || "").replace(/"/g, '""')}"`,
+    ]);
+    const csv  = [hdrs.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement("a");
+    a.href = url;
+    a.download = `Trium_Assessments_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // ── Bulk upload handler ────────────────────────────────────────────────────
+  const handleXLSXUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const ideas = await parseIdeaExcel(file);
+      if (!ideas.length) { alert("No valid ideas found in the file."); return; }
+      setQueueItems((prev) => {
+        const existing = new Set(prev.map((q) => q.name.toLowerCase()));
+        return [...prev, ...ideas.filter((i) => !existing.has(i.name.toLowerCase()))];
+      });
+      alert(`✓ ${ideas.length} idea${ideas.length > 1 ? "s" : ""} added to the assessment queue.`);
+    } catch (e) { alert("Excel parse error: " + e.message); }
+    e.target.value = "";
+  };
+
+  // ── Add manual idea ────────────────────────────────────────────────────────
+  const addManual = () => {
+    if (!manual.name.trim()) return;
+    setQueueItems((prev) => [
+      ...prev,
+      { ...manual, id: "manual_" + Date.now(), assessmentStatus: "not_assessed", _source: "upload" },
+    ]);
+    setManual({ name: "", sector: "", submitter: "", description: "", problem: "",
+      solution: "", targetCustomer: "", goToMarket: "", monetization: "", similarSolutions: "" });
+    setShowManual(false);
+  };
+
+  // ── Tab button style helper ────────────────────────────────────────────────
+  const tabStyle = (active) => ({
+    padding: "8px 20px", fontSize: 13, fontWeight: active ? 700 : 400,
+    border: "none", borderBottom: active ? "2px solid var(--accent)" : "2px solid transparent",
+    background: "transparent", color: active ? "var(--accent)" : "var(--textMuted)",
+    cursor: "pointer", fontFamily: "inherit", transition: "color 0.13s",
+  });
+
+  // ── QUEUE SUB-VIEW ─────────────────────────────────────────────────────────
+  const renderQueue = () => (
+    <div>
+      {/* Summary stat cards */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: isMobile ? "repeat(2,1fr)" : "repeat(3,1fr)",
+          gap: 10, marginBottom: 20,
+        }}
+      >
+        {[
+          ["In Queue",  qCount,                            "Pending assessment"],
+          ["Completed", logCount,                          "Assessment records"],
+          ["Avg Score", avgScore != null ? avgScore + "/100" : "—", "Human-adjusted"],
+        ].map(([label, value, sub]) => (
+          <div key={label}
+            style={{
+              background: "var(--card)", border: "1px solid var(--cardBorder)",
+              borderRadius: 10, padding: "14px 16px", textAlign: "center",
+            }}
+          >
+            <div style={{ fontSize: 10, fontWeight: 700, color: "var(--textMuted)", letterSpacing: "0.5px", textTransform: "uppercase", marginBottom: 4 }}>{label}</div>
+            <div style={{ fontSize: 22, fontWeight: 700, color: "var(--text)", lineHeight: 1.1 }}>{value}</div>
+            <div style={{ fontSize: 11, color: "var(--textDim)", marginTop: 2 }}>{sub}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Upload / manual add controls */}
+      <div style={{ display: "flex", gap: 10, marginBottom: 16, flexWrap: "wrap" }}>
+        <button onClick={() => xlsxRef.current?.click()} style={{ ...btn(true), display: "flex", alignItems: "center", gap: 6 }}>
+          ↑ Bulk Upload Excel
+        </button>
+        <input ref={xlsxRef} type="file" accept=".xlsx,.xls" style={{ display: "none" }} onChange={handleXLSXUpload} />
+        <button onClick={() => setShowManual((m) => !m)} style={{ ...btn(false), display: "flex", alignItems: "center", gap: 6 }}>
+          {showManual ? "✕ Cancel" : "+ Add Idea Manually"}
+        </button>
+      </div>
+
+      {/* Manual entry form */}
+      {showManual && (
+        <div style={{ ...card, marginBottom: 18 }}>
+          <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 14 }}>Add Idea Manually</div>
+          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 12 }}>
+            {[
+              ["Idea Name *",                    "name"],
+              ["Submitted By",                   "submitter"],
+              ["Sector / Theme",                 "sector"],
+              ["Description / Overview",         "description"],
+              ["Problem Statement",              "problem"],
+              ["Proposed Solution",              "solution"],
+              ["Target Customers",               "targetCustomer"],
+              ["Go-to-Market",                   "goToMarket"],
+              ["Monetization",                   "monetization"],
+              ["Similar Solutions / Competitors","similarSolutions"],
+            ].map(([label, key]) => (
+              <div key={key}>
+                <div style={lbl}>{label}</div>
+                <input
+                  style={IS} value={manual[key]}
+                  onChange={(e) => setManual((m) => ({ ...m, [key]: e.target.value }))}
+                  placeholder={label.replace(" *", "")}
+                />
+              </div>
+            ))}
+          </div>
+          <button
+            onClick={addManual} disabled={!manual.name.trim()}
+            style={{ ...btn(true), marginTop: 14, opacity: manual.name.trim() ? 1 : 0.5 }}
+          >
+            Add to Queue
+          </button>
+        </div>
+      )}
+
+      {/* Empty state */}
+      {allQueue.length === 0 ? (
+        <div style={{ ...card, textAlign: "center", padding: "44px 24px", color: "var(--textMuted)" }}>
+          <div style={{ fontSize: 32, marginBottom: 10 }}>◈</div>
+          <div style={{ fontWeight: 600, marginBottom: 6 }}>Assessment queue is empty</div>
+          <div style={{ fontSize: 13, lineHeight: 1.6 }}>
+            Ideas in the portfolio with "Not assessed" or "Awaiting" status appear here automatically.<br />
+            You can also bulk upload via Excel or add ideas manually above.
+          </div>
+        </div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {allQueue.map((idea) => (
+            <div key={idea.id}
+              style={{ ...card, padding: "16px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}
+            >
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
+                  <span style={{ fontWeight: 700, fontSize: 15 }}>{idea.name}</span>
+                  {idea._source === "upload" && (
+                    <span style={{ background: "var(--purpleBg)", color: "var(--purple)", fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 12 }}>Uploaded</span>
+                  )}
+                  {idea.assessmentStatus === "awaiting" && (
+                    <span style={{ background: "var(--goldBg)", color: "var(--gold)", fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 12 }}>⏳ Awaiting</span>
+                  )}
+                  {idea.stage && <StageBadge stage={idea.stage} dark={dark} />}
+                </div>
+                <div style={{ fontSize: 13, color: "var(--textMuted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {idea.description || idea.problem || "No description"}
+                </div>
+                {(idea.sector || (idea.lead || idea.submitter)) && (
+                  <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+                    {idea.sector && <span style={{ fontSize: 12, color: "var(--textDim)" }}>{idea.sector}</span>}
+                    {(idea.lead || idea.submitter) && (
+                      <span style={{ fontSize: 12, color: "var(--textDim)" }}>· {idea.lead || idea.submitter}</span>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Action buttons per queue item */}
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexShrink: 0, flexWrap: "wrap" }}>
+                {/* Remove from upload queue */}
+                {idea._source === "upload" && (
+                  <button
+                    onClick={() => setQueueItems((prev) => prev.filter((q) => q.id !== idea.id))}
+                    style={{ ...btn(false), fontSize: 12, padding: "6px 12px", color: "var(--textDim)" }}
+                  >
+                    Remove
+                  </button>
+                )}
+
+                {/* Admin shortcut: mark as assessed with optional score override */}
+                {isAdmin && idea._source === "portfolio" && (
+                  markingAssessed === idea.id ? (
+                    <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                      <input
+                        type="number" min="0" max="100"
+                        placeholder="Score 0–100 (optional)"
+                        value={overrideScore}
+                        onChange={(e) => setOverrideScore(e.target.value)}
+                        style={{ ...IS, width: 160, fontSize: 12, padding: "5px 8px" }}
+                      />
+                      <button
+                        onClick={async () => {
+                          const sc = overrideScore === "" ? null : Number(overrideScore);
+                          if (onUpdateIdea) await onUpdateIdea(
+                            idea.id,
+                            { assessmentStatus: "assessed", assessmentScore: sc },
+                            "assessmentStatus", idea.assessmentStatus, "assessed"
+                          );
+                          setMarkingAssessed(null);
+                          setOverrideScore("");
+                        }}
+                        style={{ ...btn(true), fontSize: 12, padding: "5px 12px" }}
+                      >
+                        ✓ Save
+                      </button>
+                      <button
+                        onClick={() => { setMarkingAssessed(null); setOverrideScore(""); }}
+                        style={{ ...btn(false), fontSize: 12, padding: "5px 10px" }}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => { setMarkingAssessed(idea.id); setOverrideScore(""); }}
+                      style={{ ...btn(false), fontSize: 12, padding: "6px 12px", color: "var(--teal)", border: "1px solid rgba(29,158,117,0.35)" }}
+                    >
+                      ✓ Mark Assessed
+                    </button>
+                  )
+                )}
+
+                <button onClick={() => startAssess(idea)} style={{ ...btn(true), fontSize: 13 }}>
+                  Start Assessment →
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  // ── ASSESS SUB-VIEW ────────────────────────────────────────────────────────
+  const renderAssess = () => {
+    if (!assessing) return (
+      <div style={{ ...card, textAlign: "center", padding: "44px 24px", color: "var(--textMuted)" }}>
+        <div style={{ fontWeight: 600, marginBottom: 8 }}>No idea selected</div>
+        <div style={{ fontSize: 13, marginBottom: 16 }}>Select an idea from the Queue tab to start an assessment.</div>
+        <button onClick={() => setSubView("queue")} style={{ ...btn(false) }}>← Go to Queue</button>
+      </div>
+    );
+
+    const { idea, assessorName, assessorRole, aiResult, humanScores, overallComments } = assessing;
+    const humanTotal = ASSESS_CRITERIA.reduce((s, c) => s + (humanScores[c.key]?.score ?? 0), 0);
+    const gradeInfo  = getGrade(humanTotal);
+    const canSubmit  = assessorName.trim() && aiResult && ASSESS_CRITERIA.every((c) => humanScores[c.key]?.action);
+
+    return (
+      <div>
+        {/* ── Assessment Guide Drawer ── */}
+        {showGuide && (
+          <div
+            style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 1000, display: "flex", alignItems: "flex-start", justifyContent: "flex-end" }}
+            onClick={(e) => { if (e.target === e.currentTarget) { setShowGuide(false); setGuideActive(null); } }}
+          >
+            <div style={{ width: isMobile ? "100%" : "480px", height: "100%", background: "var(--cardBg)", overflowY: "auto", boxShadow: "-4px 0 32px rgba(0,0,0,0.25)", display: "flex", flexDirection: "column" }}>
+              <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--cardBorder)", display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: 0, background: "var(--cardBg)", zIndex: 1 }}>
+                <div>
+                  <div style={{ fontSize: 17, fontWeight: 900 }}>Assessment Guide</div>
+                  <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 2 }}>Scoring criteria &amp; considerations</div>
+                </div>
+                <button onClick={() => { setShowGuide(false); setGuideActive(null); }} style={{ background: "none", border: "none", color: "var(--textMuted)", cursor: "pointer", fontSize: 20, lineHeight: 1, padding: 4 }}>✕</button>
+              </div>
+              <div style={{ padding: "16px 24px", flex: 1 }}>
+                {ASSESS_CRITERIA.map((c, i) => {
+                  const isOpen = guideActive === c.key;
+                  return (
+                    <div key={c.key} style={{ marginBottom: 8, borderRadius: 10, border: "1px solid var(--cardBorder)", overflow: "hidden" }}>
+                      <button
+                        onClick={() => setGuideActive(isOpen ? null : c.key)}
+                        style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", background: isOpen ? "var(--accentBg)" : "var(--inputBg)", border: "none", cursor: "pointer", textAlign: "left" }}
+                      >
+                        <div style={{ width: 24, height: 24, borderRadius: "50%", background: "var(--accent)", color: "#fff", fontSize: 11, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{i + 1}</div>
+                        <div style={{ flex: 1 }}>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text)" }}>{c.label}</div>
+                          <div style={{ fontSize: 11, color: "var(--textMuted)" }}>Weight: {c.weight}/100</div>
+                        </div>
+                        <div style={{ fontSize: 14, color: "var(--textMuted)", transform: isOpen ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>›</div>
+                      </button>
+                      {isOpen && (
+                        <div style={{ padding: "14px 16px 16px", background: "var(--cardBg)", borderTop: "1px solid var(--cardBorder)" }}>
+                          <div style={{ fontSize: 12, color: "var(--textMuted)", marginBottom: 10, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.5px" }}>Key considerations</div>
+                          <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 8 }}>
+                            {c.guide.map((pt, j) => (
+                              <li key={j} style={{ display: "flex", gap: 10, fontSize: 13, color: "var(--text)", lineHeight: 1.55 }}>
+                                <span style={{ color: "var(--accent)", fontWeight: 700, flexShrink: 0, marginTop: 1 }}>•</span>
+                                <span>{pt}</span>
+                              </li>
+                            ))}
+                          </ul>
+                          <div style={{ marginTop: 14, padding: "10px 12px", background: "var(--inputBg)", borderRadius: 8, fontSize: 12, color: "var(--textMuted)", lineHeight: 1.55 }}>
+                            <strong>Scoring tip:</strong> Score 0–{c.weight}. Full marks ({c.weight}) = idea fully satisfies all considerations. Half marks ({Math.round(c.weight / 2)}) = partially meets them. 0 = does not meet this criterion.
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Back + idea title row */}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 20, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <button onClick={() => { setAssessing(null); setSubView("queue"); }} style={{ ...btn(false), padding: "7px 14px", fontSize: 13 }}>← Queue</button>
+            <div>
+              <div style={{ fontSize: 18, fontWeight: 700 }}>{idea.name}</div>
+              <div style={{ fontSize: 13, color: "var(--textMuted)" }}>{[idea.sector, idea.stage].filter(Boolean).join(" · ")}</div>
+            </div>
+          </div>
+          <button
+            onClick={() => { setShowGuide(true); setGuideActive(ASSESS_CRITERIA[0].key); }}
+            style={{ ...btn(false), padding: "7px 16px", fontSize: 13, display: "flex", alignItems: "center", gap: 6, border: "1px solid var(--accent)", color: "var(--accent)" }}
+          >
+            📋 Assessment Guide
+          </button>
+        </div>
+
+        {/* Idea overview */}
+        <div style={{ ...card, marginBottom: 14 }}>
+          <div style={{ fontWeight: 700, marginBottom: 12, fontSize: 14, letterSpacing: "0.2px" }}>Idea Overview</div>
+          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 12 }}>
+            {[
+              ["Problem",                idea.description || idea.problem],
+              ["Solution",               idea.solution],
+              ["Target Customers",       idea.targetCustomer || idea.target],
+              ["Go-to-Market",           idea.goToMarket || idea.gtm],
+              ["Monetization",           idea.monetization || idea.expectedRevenue],
+              ["Competitors / Similar",  idea.similarSolutions || idea.similar],
+            ].filter(([, v]) => v).map(([label, value]) => (
+              <div key={label}>
+                <div style={{ ...lbl, marginBottom: 3 }}>{label}</div>
+                <div style={{ fontSize: 13, color: "var(--text)", lineHeight: 1.55 }}>{value}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Assessor details */}
+        <div style={{ ...card, marginBottom: 14 }}>
+          <div style={{ fontWeight: 700, marginBottom: 12, fontSize: 14 }}>Assessor Details</div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div>
+              <div style={lbl}>Full Name *</div>
+              <input style={IS} value={assessorName} onChange={(e) => setAssessing((p) => ({ ...p, assessorName: e.target.value }))} placeholder="Your full name" />
+            </div>
+            <div>
+              <div style={lbl}>Role / Title</div>
+              <input style={IS} value={assessorRole} onChange={(e) => setAssessing((p) => ({ ...p, assessorRole: e.target.value }))} placeholder="e.g. Venture Analyst" />
+            </div>
+          </div>
+        </div>
+
+        {/* AI pre-score CTA or scoring form */}
+        {!aiResult ? (
+          <div style={{ ...card, marginBottom: 14, textAlign: "center", padding: "32px 24px" }}>
+            <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 6 }}>Generate AI Pre-Score</div>
+            <div style={{ fontSize: 13, color: "var(--textMuted)", marginBottom: 18, lineHeight: 1.6 }}>
+              Claude will evaluate this idea across 7 venture assessment criteria.<br />
+              You can accept, modify, or override each score before submitting.
+            </div>
+            {aiErr && <div style={{ fontSize: 13, color: "var(--red)", marginBottom: 14, background: "var(--redBg)", borderRadius: 8, padding: "8px 14px" }}>{aiErr}</div>}
+            <button onClick={runAI} disabled={aiLoading} style={{ ...btn(true), fontSize: 14, padding: "11px 28px", opacity: aiLoading ? 0.7 : 1 }}>
+              {aiLoading ? "Analysing…" : "◈ Run AI Assessment"}
+            </button>
+          </div>
+        ) : (
+          <div>
+            {/* Running total + grade */}
+            <div style={{ ...card, marginBottom: 12, padding: "14px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <span style={{ fontSize: 20, fontWeight: 900, color: "var(--text)" }}>
+                  {humanTotal}<span style={{ fontSize: 13, fontWeight: 400, color: "var(--textMuted)" }}>/100</span>
+                </span>
+                <span style={{ fontSize: 15, fontWeight: 700, color: gradeInfo.color }}>Grade {gradeInfo.grade} · {gradeInfo.label}</span>
+              </div>
+              <span style={{ fontSize: 12, color: "var(--textMuted)" }}>AI baseline: {assessing.aiTotal}/100 · {getGrade(assessing.aiTotal).grade}</span>
+            </div>
+
+            {/* Per-criterion scoring rows */}
+            {ASSESS_CRITERIA.map((c) => {
+              const hs  = humanScores[c.key] || {};
+              const aiS = assessing.aiResult?.criteria?.[c.key]?.score ?? 0;
+              return (
+                <div key={c.key} style={{ ...card, marginBottom: 8, padding: "16px 20px" }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8, flexWrap: "wrap", gap: 8 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <span style={{ fontWeight: 700, fontSize: 14 }}>{c.label}</span>
+                      <button
+                        onClick={() => { setShowGuide(true); setGuideActive(c.key); }}
+                        title="View scoring guide for this criterion"
+                        style={{ background: "none", border: "1px solid var(--cardBorder)", borderRadius: 5, padding: "2px 8px", fontSize: 11, color: "var(--textMuted)", cursor: "pointer", fontFamily: "inherit" }}
+                      >
+                        Guide
+                      </button>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <span style={{ fontSize: 12, color: "var(--textMuted)" }}>max {c.weight}</span>
+                      <span style={{ fontSize: 16, fontWeight: 900, color: "var(--accent)" }}>
+                        {hs.score ?? aiS}<span style={{ fontSize: 12, fontWeight: 400, color: "var(--textMuted)" }}>/{c.weight}</span>
+                      </span>
+                    </div>
+                  </div>
+                  {hs.rationale && (
+                    <div style={{ fontSize: 13, color: "var(--textMuted)", lineHeight: 1.55, background: "var(--inputBg)", borderRadius: 6, padding: "8px 12px", marginBottom: 10 }}>
+                      {hs.rationale}
+                    </div>
+                  )}
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <button
+                      onClick={() => { updScore(c.key, "action", "accepted"); updScore(c.key, "score", aiS); }}
+                      style={{ background: hs.action === "accepted" ? "var(--tealBg)" : "var(--inputBg)", color: hs.action === "accepted" ? "var(--teal)" : "var(--textMuted)", border: "none", borderRadius: 7, padding: "6px 14px", fontSize: 12, fontWeight: hs.action === "accepted" ? 700 : 400, cursor: "pointer", fontFamily: "inherit", transition: "all 0.13s" }}
+                    >
+                      ✓ Accept ({aiS})
+                    </button>
+                    <button
+                      onClick={() => updScore(c.key, "action", "modified")}
+                      style={{ background: hs.action === "modified" ? "var(--goldBg)" : "var(--inputBg)", color: hs.action === "modified" ? "var(--gold)" : "var(--textMuted)", border: "none", borderRadius: 7, padding: "6px 14px", fontSize: 12, fontWeight: hs.action === "modified" ? 700 : 400, cursor: "pointer", fontFamily: "inherit", transition: "all 0.13s" }}
+                    >
+                      ✎ Modify
+                    </button>
+                  </div>
+                  {hs.action === "modified" && (
+                    <div style={{ marginTop: 10, display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
+                      <div style={{ width: 100 }}>
+                        <div style={{ ...lbl, marginBottom: 4 }}>Score (0–{c.weight})</div>
+                        <input
+                          type="number" min={0} max={c.weight}
+                          style={{ ...IS, padding: "8px 10px" }}
+                          value={hs.score ?? aiS}
+                          onChange={(e) => updScore(c.key, "score", Math.min(c.weight, Math.max(0, parseInt(e.target.value) || 0)))}
+                        />
+                      </div>
+                      <div style={{ flex: 1, minWidth: 160 }}>
+                        <div style={{ ...lbl, marginBottom: 4 }}>Reason for change</div>
+                        <input
+                          style={IS} value={hs.reason || ""}
+                          onChange={(e) => updScore(c.key, "reason", e.target.value)}
+                          placeholder="Brief reason…"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* Overall comments */}
+            <div style={{ ...card, marginBottom: 14 }}>
+              <div style={lbl}>Overall Assessment Comments</div>
+              <textarea
+                rows={4} style={{ ...IS, minHeight: 90 }}
+                value={overallComments}
+                onChange={(e) => setAssessing((p) => ({ ...p, overallComments: e.target.value }))}
+                placeholder="Overall observations, recommendations, and key takeaways…"
+              />
+            </div>
+
+            {/* Submit */}
+            {submitOk && (
+              <div style={{ background: "var(--tealBg)", color: "var(--teal)", borderRadius: 8, padding: "10px 16px", fontSize: 13, fontWeight: 600, marginBottom: 14 }}>
+                {submitOk}
+              </div>
+            )}
+            <button
+              onClick={submitAssessment}
+              disabled={!canSubmit || submitting}
+              style={{ ...btn(true), fontSize: 15, padding: "12px 28px", opacity: (!canSubmit || submitting) ? 0.55 : 1 }}
+            >
+              {submitting ? "Saving…" : "Submit Assessment"}
+            </button>
+            {!assessorName.trim() && (
+              <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 6 }}>Enter your name above to submit.</div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // ── LOG SUB-VIEW ───────────────────────────────────────────────────────────
+  const renderLog = () => {
+    // Build ordered idea list for the matrix
+    const ideaOrder = [];
+    const seenIdeas = new Set();
+    [...assessments].reverse().forEach((a) => {
+      if (!seenIdeas.has(a.ideaName)) { seenIdeas.add(a.ideaName); ideaOrder.push(a.ideaName); }
+    });
+
+    const filteredIdeas = logSearch
+      ? ideaOrder.filter((name) => name.toLowerCase().includes(logSearch.toLowerCase()))
+      : ideaOrder;
+
+    // Lookup: ideaName → assessorName → record
+    const lookup = {};
+    assessments.forEach((a) => {
+      if (!lookup[a.ideaName]) lookup[a.ideaName] = {};
+      lookup[a.ideaName][a.assessorName] = a;
+    });
+
+    const thStyle = { padding: "8px 10px", fontSize: 11, fontWeight: 700, color: "var(--textMuted)", textAlign: "center", whiteSpace: "nowrap", borderBottom: "2px solid var(--cardBorder)", background: "var(--inputBg)" };
+    const tdStyle = { padding: "7px 10px", fontSize: 12, borderBottom: "1px solid var(--cardBorder)", textAlign: "center", color: "var(--text)" };
+    const tdIdeaStyle = { padding: "10px 12px", fontSize: 13, fontWeight: 700, color: "var(--text)", borderBottom: "1px solid var(--cardBorder)", background: "var(--cardBg)", verticalAlign: "top", whiteSpace: "nowrap", maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis" };
+    const tdAssessorStyle = { ...tdStyle, textAlign: "left", paddingLeft: 14, color: "var(--textMuted)", fontStyle: "italic" };
+
+    return (
+      <div>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <input style={{ ...IS, maxWidth: 240 }} value={logSearch} onChange={(e) => setLogSearch(e.target.value)} placeholder="Search by idea…" />
+            {/* Toggle between human and AI score views */}
+            <div style={{ display: "inline-flex", gap: 2, background: "var(--inputBg)", borderRadius: 8, padding: 3, border: "1px solid var(--cardBorder)" }}>
+              {[["human", "Human Scores"], ["ai", "AI Scores"]].map(([id, lbl]) => (
+                <button key={id} onClick={() => setLogScoreType(id)} style={{ ...btn(logScoreType === id), padding: "5px 14px", fontSize: 12, borderRadius: 6, border: "none" }}>{lbl}</button>
+              ))}
+            </div>
+          </div>
+          <button onClick={exportXLSX} disabled={!assessments.length} style={{ ...btn(true), opacity: assessments.length ? 1 : 0.4 }}>↓ Export Excel</button>
+        </div>
+
+        {filteredIdeas.length === 0 ? (
+          <div style={{ ...card, textAlign: "center", padding: "44px 24px", color: "var(--textMuted)" }}>
+            {assessments.length ? "No ideas match your search." : "No completed assessments yet. Start from the Queue tab."}
+          </div>
+        ) : (
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+              <thead>
+                <tr>
+                  <th style={{ ...thStyle, textAlign: "left", minWidth: 160 }}>Idea Name</th>
+                  <th style={{ ...thStyle, textAlign: "left", minWidth: 140 }}>Assessor</th>
+                  {ASSESS_CRITERIA.map((c) => (
+                    <th key={c.key} style={{ ...thStyle, minWidth: 80 }}>
+                      {c.label}<br />
+                      <span style={{ fontWeight: 400, color: "var(--textDim)" }}>/{c.weight}</span>
+                    </th>
+                  ))}
+                  <th style={{ ...thStyle, minWidth: 60 }}>Total</th>
+                  <th style={{ ...thStyle, minWidth: 50 }}>Grade</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredIdeas.map((ideaName) => {
+                  const byAssessor = lookup[ideaName] || {};
+                  const assessorSet = [...allAssessorNames];
+                  Object.keys(byAssessor).forEach((n) => { if (!assessorSet.includes(n)) assessorSet.push(n); });
+                  const list = assessorSet.length ? assessorSet : Object.keys(byAssessor);
+
+                  return list.map((assessorName, idx) => {
+                    const a     = byAssessor[assessorName];
+                    const total = a ? (logScoreType === "human" ? a.humanTotal : a.aiTotal) : null;
+                    const grade = a ? (logScoreType === "human" ? a.humanGrade : a.aiGrade) : null;
+                    const g     = total != null ? getGrade(total) : null;
+
+                    return (
+                      <tr key={`${ideaName}-${assessorName}`} style={{ background: idx % 2 === 0 ? "var(--cardBg)" : "var(--pageBg)" }}>
+                        {/* Idea name cell spans all assessor rows for that idea */}
+                        {idx === 0 ? (
+                          <td style={tdIdeaStyle} rowSpan={list.length} title={ideaName}>{ideaName}</td>
+                        ) : null}
+                        <td style={tdAssessorStyle}>{assessorName}</td>
+                        {ASSESS_CRITERIA.map((c) => {
+                          const cr    = a ? ((a.criteria || {})[c.key] || {}) : null;
+                          const score = cr ? (logScoreType === "human" ? cr.humanScore : cr.aiScore) : null;
+                          return (
+                            <td key={c.key} style={tdStyle}>
+                              {score != null ? score : <span style={{ color: "var(--textDim)" }}>—</span>}
+                            </td>
+                          );
+                        })}
+                        <td style={{ ...tdStyle, fontWeight: 700, color: g ? g.color : "var(--textDim)" }}>
+                          {total != null ? total : "—"}
+                        </td>
+                        <td style={{ ...tdStyle, fontWeight: 700, color: g ? g.color : "var(--textDim)" }}>
+                          {grade || "—"}
+                        </td>
+                      </tr>
+                    );
+                  });
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // ── TOP-LEVEL RENDER ───────────────────────────────────────────────────────
+  return (
+    <div>
+      {/* Header */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16, flexWrap: "wrap", gap: 12 }}>
+        <div>
+          <div style={{ fontSize: 26, fontWeight: 900, letterSpacing: "-0.5px" }}>TriumAssess</div>
+          <div style={{ fontSize: 13, color: "var(--textMuted)", marginTop: 2 }}>Idea Assessment Centre · Trium Venture Studio</div>
+        </div>
+      </div>
+
+      {/* Tab navigation */}
+      <div style={{ borderBottom: "1px solid var(--cardBorder)", marginBottom: 20, display: "flex" }}>
+        {[
+          ["queue",  "Queue",  qCount   > 0 ? qCount   : null, "var(--accentBg)", "var(--accent)"],
+          ["assess", "Assess", null, null, null],
+          ["log",    "Log",    logCount > 0 ? logCount : null, "var(--tealBg)",   "var(--teal)"],
+        ].map(([id, label, badge, badgeBg, badgeColor]) => (
+          <button key={id} onClick={() => setSubView(id)} style={tabStyle(subView === id)}>
+            {label}
+            {badge != null && (
+              <span style={{ background: badgeBg, color: badgeColor, fontSize: 10, fontWeight: 700, padding: "1px 7px", borderRadius: 10, marginLeft: 5 }}>
+                {badge}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {/* Sub-view rendering */}
+      {subView === "queue"  && renderQueue()}
+      {subView === "assess" && renderAssess()}
+      {subView === "log"    && renderLog()}
+    </div>
+  );
+}

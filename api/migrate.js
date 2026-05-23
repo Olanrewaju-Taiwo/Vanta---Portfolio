@@ -30,7 +30,7 @@ const SERVICES_COLS = {
 };
 const PORTFOLIO_IDS = ["Entries","Initiatives","Initiative Name"];
 const SERVICES_IDS  = ["Initiative Name","Initiatives","Entries"];
-const NUMBER_FIELDS = new Set(["rating","capitalNeeded","capitalDeployed","inceptionYear"]);
+const NUMBER_FIELDS = new Set(["rating","capitalNeeded","capitalDeployed","inceptionYear","dealValue"]);
 const SKIP_FIELDS   = new Set(["rowNum"]);
 
 // ── Shared Sheet helpers (same as original state.js) ─────────────────────────

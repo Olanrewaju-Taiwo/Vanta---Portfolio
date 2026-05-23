@@ -1,0 +1,264 @@
+/**
+ * components/ServicesView.jsx
+ *
+ * Services Portfolio view — shows all client engagements and co-build
+ * partnerships imported from the Google Sheets "services" tab.
+ *
+ * Features:
+ *   - Summary stat cards (total engagements, total deal value, active count)
+ *   - Search by name, client, or description
+ *   - Filter by engagement type and stage
+ *   - Expandable service cards with a visible summary and hidden detail section
+ *   - ImportButton to refresh the services list from Sheets
+ *
+ * Props:
+ *   services  {Array}    — array of service/engagement objects
+ *   dark      {boolean}  — dark mode flag (passed through but not currently used in style)
+ *   isAdmin   {boolean}  — whether current user is admin
+ *   onImport  {Function} — called with imported data when the refresh button succeeds
+ */
+
+import React, { useState } from "react";
+import { card, IS, lbl, btn } from "../styles.js";
+import ImportButton from "./ui/ImportButton.jsx";
+
+// ── COMPONENT ──────────────────────────────────────────────────────────────────
+
+export default function ServicesView({ services, dark, isAdmin, onImport }) {
+  // ── Filter/search state ────────────────────────────────────────────────────
+  const [search,   setSearch]   = useState("");
+  const [fType,    setFType]    = useState("All"); // engagement type filter
+  const [fStage,   setFStage]   = useState("All"); // stage filter
+  const [expanded, setExpanded] = useState(null);  // id of the currently expanded card
+
+  // ── Derived filter options (built from live data) ──────────────────────────
+  const types  = ["All", ...new Set(services.map((s) => s.engagementType).filter(Boolean))];
+  const stages = ["All", ...new Set(services.map((s) => s.stage).filter(Boolean))];
+
+  // Sum deal values — values may include commas/spaces, strip them before parsing
+  const totalDeal = services.reduce(
+    (t, s) => t + (parseFloat((s.dealValue || "").replace(/[,\s]/g, "")) || 0),
+    0
+  );
+
+  // ── Filtered services ──────────────────────────────────────────────────────
+  const filtered = services.filter((s) => {
+    const q = search.toLowerCase();
+    return (
+      (!q ||
+        s.name.toLowerCase().includes(q) ||
+        (s.client || "").toLowerCase().includes(q) ||
+        (s.description || "").toLowerCase().includes(q)) &&
+      (fType  === "All" || s.engagementType === fType) &&
+      (fStage === "All" || s.stage === fStage)
+    );
+  });
+
+  return (
+    <div>
+      {/* ── Header + Import button ── */}
+      <div
+        style={{
+          display: "flex", justifyContent: "space-between",
+          alignItems: "flex-start", marginBottom: 18, flexWrap: "wrap", gap: 12,
+        }}
+      >
+        <div>
+          <div style={{ fontSize: 26, fontWeight: 900, letterSpacing: "-0.5px" }}>
+            Services Portfolio
+          </div>
+          <div style={{ fontSize: 13, color: "var(--textMuted)", marginTop: 3 }}>
+            Client engagements and co-build partnerships
+          </div>
+        </div>
+        {onImport && (
+          <ImportButton tab="services" onImport={onImport} label="Refresh Services" />
+        )}
+      </div>
+
+      {/* ── Summary stat cards ── */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, marginBottom: 16 }}>
+        {[
+          ["Total Engagements", services.length, ""],
+          ["Total Deal Value",  "₦" + totalDeal.toLocaleString() + "k", "Combined"],
+          ["Active", services.filter((s) => s.stage && s.stage !== "Completed" && s.stage !== "Closed").length, "engagements"],
+        ].map(([l, v, s]) => (
+          <div
+            key={l}
+            style={{
+              background: "var(--card)", border: "1px solid var(--cardBorder)",
+              borderRadius: 10, padding: "12px 14px", textAlign: "center",
+            }}
+          >
+            <div style={{ fontSize: 10, fontWeight: 700, color: "var(--textMuted)", letterSpacing: "0.5px", textTransform: "uppercase", marginBottom: 5 }}>{l}</div>
+            <div style={{ fontSize: 20, fontWeight: 700, color: "var(--accent)" }}>{v}</div>
+            {s && <div style={{ fontSize: 11, color: "var(--textDim)", marginTop: 3 }}>{s}</div>}
+          </div>
+        ))}
+      </div>
+
+      {/* ── Filters ── */}
+      <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
+        <input
+          style={{ ...IS, width: 200, resize: "none", padding: "6px 10px", fontSize: 12 }}
+          placeholder="Search…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <select
+          value={fType}
+          onChange={(e) => setFType(e.target.value)}
+          style={{ ...IS, width: "auto", fontSize: 12, cursor: "pointer", resize: "none", padding: "6px 10px" }}
+        >
+          {types.map((t) => (
+            <option key={t} value={t}>{t === "All" ? "All types" : t}</option>
+          ))}
+        </select>
+        <select
+          value={fStage}
+          onChange={(e) => setFStage(e.target.value)}
+          style={{ ...IS, width: "auto", fontSize: 12, cursor: "pointer", resize: "none", padding: "6px 10px" }}
+        >
+          {stages.map((t) => (
+            <option key={t} value={t}>{t === "All" ? "All stages" : t}</option>
+          ))}
+        </select>
+        <div style={{ fontSize: 12, color: "var(--textMuted)", alignSelf: "center", marginLeft: "auto" }}>
+          {filtered.length} results
+        </div>
+      </div>
+
+      {/* ── Service cards ── */}
+      <div style={{ display: "grid", gap: 14 }}>
+        {filtered.map((s) => {
+          const isExp = expanded === s.id;
+          return (
+            <div
+              key={s.id}
+              style={{ ...card, cursor: "pointer" }}
+              onClick={() => setExpanded(isExp ? null : s.id)}
+            >
+              {/* Card header — name, type, stage, deal value */}
+              <div
+                style={{
+                  display: "flex", justifyContent: "space-between",
+                  alignItems: "flex-start", marginBottom: 12, flexWrap: "wrap", gap: 10,
+                }}
+              >
+                <div>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 5, flexWrap: "wrap" }}>
+                    {s.stage && (
+                      <span style={{ fontSize: 11, fontWeight: 700, background: "var(--accentBg)", color: "var(--accent)", padding: "2px 9px", borderRadius: 20 }}>
+                        {s.stage}
+                      </span>
+                    )}
+                    {s.engagementType && (
+                      <span style={{ fontSize: 11, color: "var(--textMuted)", background: "var(--inputBg)", padding: "2px 9px", borderRadius: 20 }}>
+                        {s.engagementType}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 18, fontWeight: 700 }}>{s.name}</div>
+                  {s.client && (
+                    <div style={{ fontSize: 13, color: "var(--textMuted)", marginTop: 3 }}>
+                      Client: <span style={{ fontWeight: 600, color: "var(--text)" }}>{s.client}</span>
+                    </div>
+                  )}
+                </div>
+                <div style={{ textAlign: "right" }}>
+                  {s.dealValue && (
+                    <>
+                      <span style={lbl}>Deal Value</span>
+                      <div style={{ fontSize: 18, fontWeight: 700, color: "var(--accent)" }}>₦{s.dealValue}k</div>
+                    </>
+                  )}
+                  <div style={{ fontSize: 11, color: "var(--textMuted)", marginTop: 4 }}>
+                    {isExp ? "▲ Collapse" : "▼ Expand"}
+                  </div>
+                </div>
+              </div>
+
+              {/* Always visible: lead, fee structure, phase */}
+              <div
+                style={{
+                  display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12,
+                  marginBottom: s.monthlyUpdate || s.milestones ? 12 : 0,
+                }}
+              >
+                {[["Trium Lead", s.triumLead || s.lead], ["Fee Structure", s.feeStructure], ["Phase", s.phase]].map(
+                  ([l, v]) => (
+                    <div key={l}>
+                      <span style={lbl}>{l}</span>
+                      <div style={{ fontSize: 13 }}>{v || "—"}</div>
+                    </div>
+                  )
+                )}
+              </div>
+
+              {/* Monthly update — truncated unless expanded */}
+              {s.monthlyUpdate && (
+                <div style={{ borderTop: "1px solid var(--cardBorder)", paddingTop: 10, marginBottom: 8 }}>
+                  <span style={lbl}>Monthly Update</span>
+                  <div style={{ fontSize: 13, color: "var(--textMuted)", lineHeight: 1.6 }}>
+                    {isExp
+                      ? s.monthlyUpdate
+                      : (s.monthlyUpdate || "").slice(0, 120) + (s.monthlyUpdate?.length > 120 ? "…" : "")}
+                  </div>
+                </div>
+              )}
+
+              {/* Expanded detail section */}
+              {isExp && (
+                <div style={{ borderTop: "1px solid var(--cardBorder)", paddingTop: 12, marginTop: 4 }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, marginBottom: 12 }}>
+                    {[
+                      ["Client Contact", s.clientContact],
+                      ["Origination",    s.origination],
+                      ["Engagement Type", s.engagementType],
+                    ].map(([l, v]) => (
+                      <div key={l}>
+                        <span style={lbl}>{l}</span>
+                        <div style={{ fontSize: 13 }}>{v || "—"}</div>
+                      </div>
+                    ))}
+                  </div>
+                  {s.description && (
+                    <div style={{ marginBottom: 10 }}>
+                      <span style={lbl}>Scope Summary</span>
+                      <div style={{ fontSize: 13, color: "var(--textMuted)", lineHeight: 1.6 }}>{s.description}</div>
+                    </div>
+                  )}
+                  {s.milestones && (
+                    <div style={{ marginBottom: 10 }}>
+                      <span style={lbl}>Key Deliverables Achieved</span>
+                      <div style={{ fontSize: 13, color: "var(--textMuted)", lineHeight: 1.6 }}>{s.milestones}</div>
+                    </div>
+                  )}
+                  {s.nextStep && (
+                    <div style={{ marginBottom: 10 }}>
+                      <span style={lbl}>Next Deliverables</span>
+                      <div style={{ fontSize: 13, color: "var(--accent)", lineHeight: 1.6 }}>{s.nextStep}</div>
+                    </div>
+                  )}
+                  {s.blockers && (
+                    <div style={{ padding: "8px 12px", background: "var(--redBg)", borderRadius: 7 }}>
+                      <span style={{ ...lbl, color: "var(--red)" }}>Blockers / Dependencies</span>
+                      <div style={{ fontSize: 13, color: "var(--red)", lineHeight: 1.6 }}>{s.blockers}</div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+        {/* Empty state */}
+        {filtered.length === 0 && (
+          <div style={{ textAlign: "center", padding: "32px", color: "var(--textMuted)", fontSize: 13 }}>
+            No services match your filters
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
