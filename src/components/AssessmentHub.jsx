@@ -179,9 +179,11 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   const cvxAssessments    = useQuery(api.assessments.list);
   const cvxUsers          = useQuery(api.userRoles.list);
   const cvxQueueItems     = useQuery(api.assessQueue.list) ?? [];
-  const saveAssessmentMut = useMutation(api.assessments.save);
-  const addToQueueMut     = useMutation(api.assessQueue.add);
-  const removeFromQueueMut = useMutation(api.assessQueue.remove);
+  const saveAssessmentMut    = useMutation(api.assessments.save);
+  const clearByIdeaMut       = useMutation(api.assessments.clearByIdea);
+  const clearAllAssessments  = useMutation(api.assessments.clearAll);
+  const addToQueueMut        = useMutation(api.assessQueue.add);
+  const removeFromQueueMut   = useMutation(api.assessQueue.remove);
 
   const assessments       = cvxAssessments ?? [];
   const allAssessorNames  = (cvxUsers ?? []).filter((u) => u.isAssessor).map((u) => u.name || u.email).filter(Boolean);
@@ -257,8 +259,11 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   // Queue filtered to show only ideas the current assessor hasn't yet scored
   const myQueue = allQueue.filter((q) => !myAssessedIdeas.has(q.name));
 
+  // Admin always sees the full unfiltered queue; assessors see their personal queue
+  const displayQueue = isAdmin ? allQueue : myQueue;
+
   // Aggregate stats for the Queue tab header
-  const qCount   = sessionAssessorName ? myQueue.length : allQueue.length;
+  const qCount = isAdmin ? allQueue.length : (sessionAssessorName ? myQueue.length : allQueue.length);
   const logCount = assessments.length;
   const avgScore = logCount > 0
     ? Math.round(assessments.reduce((s, a) => s + a.humanTotal, 0) / logCount)
@@ -737,18 +742,18 @@ Reply ONLY with valid JSON (no markdown):
       )}
 
       {/* Empty state */}
-      {myQueue.length === 0 ? (
+      {displayQueue.length === 0 ? (
         <div style={{ ...card, textAlign: "center", padding: "44px 24px", color: "var(--textMuted)" }}>
           <div style={{ fontSize: 32, marginBottom: 10 }}>◈</div>
           <div style={{ fontWeight: 600, marginBottom: 6 }}>
-            {sessionAssessorName && myAssessedIdeas.size > 0
+            {!isAdmin && sessionAssessorName && myAssessedIdeas.size > 0
               ? `All done, ${sessionAssessorName.split(" ")[0]}! You've assessed all ${myAssessedIdeas.size} idea${myAssessedIdeas.size > 1 ? "s" : ""}.`
               : "Assessment queue is empty"}
           </div>
           <div style={{ fontSize: 13, lineHeight: 1.6 }}>
-            {!sessionAssessorName
+            {!isAdmin && !sessionAssessorName
               ? <>Ideas in the portfolio with "Not assessed" or "Awaiting" status appear here automatically.<br />Enter your name above to track your personal queue.</>
-              : allQueue.length > myQueue.length
+              : !isAdmin && allQueue.length > myQueue.length
                 ? `${allQueue.length - myQueue.length} idea${allQueue.length - myQueue.length > 1 ? "s" : ""} in the full queue — all assessed by you.`
                 : <>Ideas in the portfolio with "Not assessed" or "Awaiting" status appear here automatically.<br />You can also bulk upload via Excel or add ideas manually above.</>
             }
@@ -756,7 +761,7 @@ Reply ONLY with valid JSON (no markdown):
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {myQueue.map((idea) => (
+          {displayQueue.map((idea) => (
             <div key={idea._id ?? idea.id}
               style={{ ...card, padding: "16px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}
             >
@@ -786,8 +791,20 @@ Reply ONLY with valid JSON (no markdown):
 
               {/* Action buttons per queue item */}
               <div style={{ display: "flex", gap: 8, alignItems: "center", flexShrink: 0, flexWrap: "wrap" }}>
-                {/* Remove from Convex queue */}
-                {idea._source === "queue" && (
+                {/* Admin: remove any uploaded idea */}
+                {isAdmin && idea._source === "queue" && (
+                  <button
+                    onClick={() => {
+                      if (window.confirm(`Remove "${idea.name}" from the queue?`))
+                        removeFromQueueMut({ id: idea._id });
+                    }}
+                    style={{ ...btn(false), fontSize: 12, padding: "6px 12px", color: "var(--red)", border: "1px solid rgba(226,75,74,0.3)" }}
+                  >
+                    Remove
+                  </button>
+                )}
+                {/* Non-admin: remove their own uploaded ideas without confirm */}
+                {!isAdmin && idea._source === "queue" && (
                   <button
                     onClick={() => removeFromQueueMut({ id: idea._id })}
                     style={{ ...btn(false), fontSize: 12, padding: "6px 12px", color: "var(--textDim)" }}
@@ -796,7 +813,7 @@ Reply ONLY with valid JSON (no markdown):
                   </button>
                 )}
 
-                {/* Admin shortcut: mark as assessed with optional score override */}
+                {/* Admin: mark portfolio idea as assessed (removes from queue) */}
                 {isAdmin && idea._source === "portfolio" && (
                   markingAssessed === idea.id ? (
                     <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
@@ -1359,7 +1376,21 @@ Reply ONLY with valid JSON (no markdown):
               ))}
             </div>
           </div>
-          <button onClick={exportXLSX} disabled={!assessments.length} style={{ ...btn(true), opacity: assessments.length ? 1 : 0.4 }}>↓ Export Excel</button>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <button onClick={exportXLSX} disabled={!assessments.length} style={{ ...btn(true), opacity: assessments.length ? 1 : 0.4 }}>↓ Export Excel</button>
+            {isAdmin && assessments.length > 0 && (
+              <button
+                onClick={async () => {
+                  if (!window.confirm(`Clear ALL ${assessments.length} assessment record${assessments.length > 1 ? "s" : ""}? This cannot be undone.`)) return;
+                  await clearAllAssessments();
+                  setSubmitOk("");
+                }}
+                style={{ ...btn(false), fontSize: 13, padding: "7px 16px", color: "var(--red)", border: "1px solid rgba(226,75,74,0.35)" }}
+              >
+                ✕ Clear All Assessments
+              </button>
+            )}
+          </div>
         </div>
 
         {filteredIdeas.length === 0 ? (
@@ -1398,9 +1429,24 @@ Reply ONLY with valid JSON (no markdown):
 
                     return (
                       <tr key={`${ideaName}-${assessorName}`} style={{ background: idx % 2 === 0 ? "var(--cardBg)" : "var(--pageBg)" }}>
-                        {/* Idea name cell spans all assessor rows for that idea */}
+                        {/* Idea name cell spans all assessor rows; admin gets a clear button */}
                         {idx === 0 ? (
-                          <td style={tdIdeaStyle} rowSpan={list.length} title={ideaName}>{ideaName}</td>
+                          <td style={{ ...tdIdeaStyle, verticalAlign: "middle" }} rowSpan={list.length} title={ideaName}>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                              <span>{ideaName}</span>
+                              {isAdmin && (
+                                <button
+                                  onClick={async () => {
+                                    if (!window.confirm(`Clear all assessments for "${ideaName}"?`)) return;
+                                    await clearByIdeaMut({ ideaName });
+                                  }}
+                                  style={{ background: "none", border: "1px solid rgba(226,75,74,0.3)", borderRadius: 5, padding: "2px 8px", fontSize: 10, color: "var(--red)", cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
+                                >
+                                  ✕ Clear
+                                </button>
+                              )}
+                            </div>
+                          </td>
                         ) : null}
                         <td style={tdAssessorStyle}>
                           {assessorName}

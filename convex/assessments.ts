@@ -52,3 +52,24 @@ export const remove = mutation({
     await ctx.db.delete(args.id);
   },
 });
+
+export const clearByIdea = mutation({
+  args: { ideaName: v.string() },
+  handler: async (ctx, args) => {
+    await requireAuth(ctx);
+    const records = await ctx.db
+      .query("assessments")
+      .withIndex("by_idea", (q) => q.eq("ideaName", args.ideaName))
+      .collect();
+    await Promise.all(records.map((r) => ctx.db.delete(r._id)));
+  },
+});
+
+export const clearAll = mutation({
+  args: {},
+  handler: async (ctx) => {
+    await requireAuth(ctx);
+    const all = await ctx.db.query("assessments").collect();
+    await Promise.all(all.map((a) => ctx.db.delete(a._id)));
+  },
+});
