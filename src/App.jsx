@@ -259,10 +259,11 @@ export default function App() {
     hasLoaded.current = false;
     setSyncStatus("loading");
     try {
-      const res  = await authFetch("/api/state");
-      const data = await res.json();
+      const res = await authFetch("/api/state");
       if (res.status === 401) throw new Error("Session expired — please sign out and sign back in.");
       if (res.status === 503) throw new Error("Server misconfiguration — CONVEX_SITE_URL not set in Vercel.");
+      let data;
+      try { data = await res.json(); } catch { throw new Error(`Server error (HTTP ${res.status}) — check Vercel logs.`); }
       if (!res.ok) throw new Error(data.error || "Load failed");
       setServices(data.services?.length  > 0 ? data.services  : []);
       setDecisions(data.decisions   || []);
@@ -288,10 +289,11 @@ export default function App() {
     setImportingSheets(true);
     setImportMsg("");
     try {
-      const res  = await authFetch("/api/state");
-      const data = await res.json();
+      const res = await authFetch("/api/state");
       if (res.status === 401) throw new Error("Session expired — please sign out and sign back in.");
       if (res.status === 503) throw new Error("Server misconfiguration — CONVEX_SITE_URL not set in Vercel.");
+      let data;
+      try { data = await res.json(); } catch { throw new Error(`Server error (HTTP ${res.status}) — check Vercel logs.`); }
       if (!res.ok) throw new Error(data.error || "Fetch failed");
 
       const activeItems = (data.portfolio || []).map((p) => ({ ...p, portfolioTab: "active" }));
