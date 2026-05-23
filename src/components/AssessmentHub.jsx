@@ -416,19 +416,9 @@ Reply ONLY with valid JSON (no markdown):
 
     setSubmitting(true);
     await saveAssessmentMut(entry);
-
-    // Update portfolio item status
-    if (idea._source === "portfolio" && onUpdateIdea) {
-      onUpdateIdea(
-        idea._id ?? idea.id,
-        { assessmentStatus: "assessed", assessmentScore: humanTotal },
-        "assessmentStatus", idea.assessmentStatus, "assessed"
-      );
-    }
-    // Remove Convex-queued idea after assessment
-    if (idea._source === "queue") {
-      await removeFromQueueMut({ id: idea._id });
-    }
+    // Idea stays in the queue — other assessors still need to score it.
+    // Admin uses "Mark Assessed" (portfolio items) or "Remove" (uploaded items)
+    // to close it out once all assessors are done.
 
     setSubmitOk(
       `✓ Assessment saved · ${humanTotal}/100 · Grade ${getGrade(humanTotal).grade} — ${getGrade(humanTotal).label}`
