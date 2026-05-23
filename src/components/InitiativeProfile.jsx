@@ -66,26 +66,19 @@ export default function InitiativeProfile({
   const upd = (field) => (val) => onUpdate(ideaId, { [field]: val }, field, idea[field], val);
 
   // ── Send to TriumAssess ────────────────────────────────────────────────────
-  // Posts the idea to /api/sheets and marks assessment status as "awaiting"
+  // Marks the initiative as awaiting assessment in Convex — no Sheet dependency
   const sendToTriumAssess = async () => {
     setSending(true);
     setSendStatus({ err: "", ok: "" });
     try {
-      const res = await authFetch("/api/sheets", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idea }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed");
-      onUpdate(
+      await onUpdate(
         ideaId,
         { assessmentStatus: "awaiting" },
         "assessmentStatus",
         idea.assessmentStatus,
         "awaiting"
       );
-      setSendStatus({ err: "", ok: "✓ Sent to TriumAssess — assessors will see it in the dropdown." });
+      setSendStatus({ err: "", ok: "✓ Queued for TriumAssess — assessors will see it in the Assessment Hub." });
     } catch (e) {
       setSendStatus({ err: "Failed: " + e.message, ok: "" });
     }

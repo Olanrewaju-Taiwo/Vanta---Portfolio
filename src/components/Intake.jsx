@@ -216,33 +216,18 @@ Content:\n${content.slice(0, 5000)}`;
       assessmentStatus: sendNow ? "awaiting" : "not_assessed", assessmentScore: null,
     };
 
-    // Add to local state immediately so the UI reflects the submission
+    // Write to Convex — assessmentStatus is already set on the idea object
+    // ("awaiting" if sendNow, "not_assessed" otherwise)
     onAdd(idea);
     setSaving(true);
 
     try {
-      // Persist to Google Sheets via the server-side API
-      await authFetch("/api/state", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "addToBank", item: idea }),
-      });
-
-      if (sendNow) {
-        // Also push to TriumAssess queue
-        const res  = await authFetch("/api/sheets", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ idea, target: "bank" }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Failed");
-        setSaveMsg("✓ Idea saved to Bank tab in Google Sheets and queued for TriumAssess.");
-      } else {
-        setSaveMsg("✓ Idea saved to Bank tab in Google Sheets.");
-      }
+      setSaveMsg(sendNow
+        ? "✓ Idea saved to pipeline and queued for TriumAssess."
+        : "✓ Idea saved to pipeline."
+      );
     } catch (e) {
-      setSaveMsg("Added locally — sheet sync failed: " + e.message);
+      setSaveMsg("Save failed: " + e.message);
     }
 
     setSaving(false);
