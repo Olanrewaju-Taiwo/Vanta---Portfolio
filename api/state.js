@@ -130,15 +130,17 @@ async function writeVantaState(token, state) {
 const { verifyAuth } = require("./_verifyAuth");
 
 // ── CORS helper ───────────────────────────────────────────────────────────────
-function cors(res) {
-  res.setHeader("Access-Control-Allow-Origin","*");
+function cors(req, res) {
+  const origin = req.headers.origin;
+  const allowed = process.env.ALLOWED_ORIGIN || "https://vanta.trium.ng";
+  res.setHeader("Access-Control-Allow-Origin", origin === allowed ? origin : allowed);
   res.setHeader("Access-Control-Allow-Methods","GET,POST,OPTIONS");
   res.setHeader("Access-Control-Allow-Headers","Content-Type,Authorization");
 }
 
 // ── Handler ───────────────────────────────────────────────────────────────────
 module.exports = async function handler(req, res) {
-  cors(res);
+  cors(req, res);
   if (req.method==="OPTIONS") return res.status(204).end();
 
   const user = await verifyAuth(req);
@@ -214,8 +216,8 @@ module.exports = async function handler(req, res) {
         debug: { portfolioCount:portfolio.length, servicesCount:services.length, bankCount:bank.length },
       });
     } catch(err) {
-      console.error("State error:", err.message);
-      return res.status(500).json({error:err.message});
+      console.error("State GET error:", err.message);
+      return res.status(500).json({error:"Failed to load data. Check server logs."});
     }
   }
 
@@ -245,7 +247,7 @@ module.exports = async function handler(req, res) {
       return res.status(400).json({error:`Unknown action: ${action}`});
     } catch(err) {
       console.error("State POST error:", err.message);
-      return res.status(500).json({error:err.message});
+      return res.status(500).json({error:"Failed to save data. Check server logs."});
     }
   }
 

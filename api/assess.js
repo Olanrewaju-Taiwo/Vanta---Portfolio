@@ -51,7 +51,8 @@ const CRITERIA_LABELS = [
 const { verifyAuth } = require("./_verifyAuth");
 
 module.exports = async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin","*");
+  const allowedOrigin = process.env.ALLOWED_ORIGIN || "https://vanta.trium.ng";
+  res.setHeader("Access-Control-Allow-Origin", req.headers.origin === allowedOrigin ? req.headers.origin : allowedOrigin);
   res.setHeader("Access-Control-Allow-Methods","POST,OPTIONS");
   res.setHeader("Access-Control-Allow-Headers","Content-Type,Authorization");
   if (req.method==="OPTIONS") return res.status(204).end();
@@ -94,6 +95,6 @@ module.exports = async function handler(req, res) {
     return res.status(200).json({status:"ok"});
   } catch(err) {
     console.error("Assess write error:", err.message);
-    return res.status(500).json({error:err.message});
+    return res.status(500).json({error:"Failed to write assessment. Check server logs."});
   }
 };
