@@ -31,6 +31,7 @@ export const save = mutation({
     keyStrengths:    v.optional(v.array(v.string())),
     keyRisks:        v.optional(v.array(v.string())),
     criteria:        v.any(),
+    assessmentType:  v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     await requireAuth(ctx);

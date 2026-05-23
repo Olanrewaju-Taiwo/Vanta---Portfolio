@@ -242,14 +242,26 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
    */
   const startAssess = (idea) => {
     setAssessing({
-      idea,
+      idea, manualMode: false,
       assessorName: "", assessorRole: "",
       aiResult: null, aiTotal: 0,
       humanScores: Object.fromEntries(
-        ASSESS_CRITERIA.map((c) => [
-          c.key,
-          { score: (c.weight * 0.5) | 0, action: null, reason: "", rationale: "" },
-        ])
+        ASSESS_CRITERIA.map((c) => [c.key, { score: (c.weight * 0.5) | 0, action: null, reason: "", rationale: "" }])
+      ),
+      overallComments: "", keyStrengths: [], keyRisks: [],
+    });
+    setAiErr("");
+    setSubmitOk("");
+    setSubView("assess");
+  };
+
+  const startManualAssess = (idea) => {
+    setAssessing({
+      idea, manualMode: true,
+      assessorName: "", assessorRole: "",
+      aiResult: null, aiTotal: 0,
+      humanScores: Object.fromEntries(
+        ASSESS_CRITERIA.map((c) => [c.key, { score: 0, action: "manual", reason: "", rationale: "" }])
       ),
       overallComments: "", keyStrengths: [], keyRisks: [],
     });
@@ -351,12 +363,11 @@ Reply ONLY with valid JSON (no markdown):
    * and updates the portfolio item's assessment status.
    */
   const submitAssessment = async () => {
-    if (!assessing || !assessing.assessorName.trim() || !assessing.aiResult) return;
+    if (!assessing || !assessing.assessorName.trim()) return;
+    if (!assessing.manualMode && !assessing.aiResult) return;
 
-    const { idea, assessorName, assessorRole, humanScores, aiTotal, overallComments, keyStrengths, keyRisks } = assessing;
-    const humanTotal = ASSESS_CRITERIA.reduce(
-      (s, c) => s + (humanScores[c.key]?.score ?? 0), 0
-    );
+    const { idea, manualMode, assessorName, assessorRole, humanScores, aiTotal, overallComments, keyStrengths, keyRisks } = assessing;
+    const humanTotal = ASSESS_CRITERIA.reduce((s, c) => s + (humanScores[c.key]?.score ?? 0), 0);
 
     const entry = {
       key:       "asmnt_" + Date.now(),
@@ -364,12 +375,12 @@ Reply ONLY with valid JSON (no markdown):
       submitter: idea.submitter || idea.lead || "—",
       sector:    idea.sector || "—",
       assessorName, assessorRole,
-      date:      new Date().toLocaleDateString("en-GB", {
-        day: "2-digit", month: "short", year: "numeric",
-      }),
-      aiTotal, humanTotal,
-      aiGrade:    getGrade(aiTotal).grade,
+      date:      new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
+      aiTotal:    manualMode ? 0 : aiTotal,
+      humanTotal,
+      aiGrade:    manualMode ? "N/A" : getGrade(aiTotal).grade,
       humanGrade: getGrade(humanTotal).grade,
+      assessmentType: manualMode ? "manual" : "ai_assisted",
       overallComments: overallComments || "",
       keyStrengths:    keyStrengths || [],
       keyRisks:        keyRisks || [],
@@ -379,9 +390,9 @@ Reply ONLY with valid JSON (no markdown):
           {
             label:      c.label,
             weight:     c.weight,
-            aiScore:    assessing.aiResult?.criteria?.[c.key]?.score ?? 0,
+            aiScore:    manualMode ? null : (assessing.aiResult?.criteria?.[c.key]?.score ?? 0),
             humanScore: humanScores[c.key]?.score ?? 0,
-            action:     humanScores[c.key]?.action || "accepted",
+            action:     humanScores[c.key]?.action || (manualMode ? "manual" : "accepted"),
             reason:     humanScores[c.key]?.reason || "",
             rationale:  humanScores[c.key]?.rationale || "",
           },
@@ -706,8 +717,11 @@ Reply ONLY with valid JSON (no markdown):
                   )
                 )}
 
+                <button onClick={() => startManualAssess(idea)} style={{ ...btn(false), fontSize: 13, border: "1px solid var(--cardBorder)" }}>
+                  Manual →
+                </button>
                 <button onClick={() => startAssess(idea)} style={{ ...btn(true), fontSize: 13 }}>
-                  Start Assessment →
+                  AI + Human →
                 </button>
               </div>
             </div>
@@ -727,10 +741,12 @@ Reply ONLY with valid JSON (no markdown):
       </div>
     );
 
-    const { idea, assessorName, assessorRole, aiResult, humanScores, overallComments } = assessing;
+    const { idea, assessorName, assessorRole, aiResult, humanScores, overallComments, manualMode } = assessing;
     const humanTotal = ASSESS_CRITERIA.reduce((s, c) => s + (humanScores[c.key]?.score ?? 0), 0);
     const gradeInfo  = getGrade(humanTotal);
-    const canSubmit  = assessorName.trim() && aiResult && ASSESS_CRITERIA.every((c) => humanScores[c.key]?.action);
+    const canSubmit  = manualMode
+      ? assessorName.trim() && overallComments?.trim()
+      : assessorName.trim() && aiResult && ASSESS_CRITERIA.every((c) => humanScores[c.key]?.action);
 
     return (
       <div>
@@ -793,7 +809,12 @@ Reply ONLY with valid JSON (no markdown):
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <button onClick={() => { setAssessing(null); setSubView("queue"); }} style={{ ...btn(false), padding: "7px 14px", fontSize: 13 }}>← Queue</button>
             <div>
-              <div style={{ fontSize: 18, fontWeight: 700 }}>{idea.name}</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 18, fontWeight: 700 }}>{idea.name}</span>
+                {manualMode && (
+                  <span style={{ fontSize: 11, fontWeight: 700, background: "var(--goldBg)", color: "var(--gold)", padding: "2px 8px", borderRadius: 10 }}>Manual</span>
+                )}
+              </div>
               <div style={{ fontSize: 13, color: "var(--textMuted)" }}>{[idea.sector, idea.stage].filter(Boolean).join(" · ")}</div>
             </div>
           </div>
@@ -840,8 +861,109 @@ Reply ONLY with valid JSON (no markdown):
           </div>
         </div>
 
-        {/* AI pre-score CTA or scoring form */}
-        {!aiResult ? (
+        {/* ── Manual scoring form ── */}
+        {manualMode && (
+          <div>
+            {/* Running total */}
+            <div style={{ ...card, marginBottom: 12, padding: "14px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <span style={{ fontSize: 20, fontWeight: 900, color: "var(--text)" }}>
+                  {humanTotal}<span style={{ fontSize: 13, fontWeight: 400, color: "var(--textMuted)" }}>/100</span>
+                </span>
+                <span style={{ fontSize: 15, fontWeight: 700, color: gradeInfo.color }}>Grade {gradeInfo.grade} · {gradeInfo.label}</span>
+              </div>
+              <span style={{ fontSize: 12, color: "var(--textMuted)" }}>Human-only assessment · no AI baseline</span>
+            </div>
+
+            {/* Per-criterion manual scoring */}
+            {ASSESS_CRITERIA.map((c, ci) => {
+              const hs = humanScores[c.key] || {};
+              const [guideOpen, setGuideOpen_] = [guideActive === c.key + "_manual", (v) => setGuideActive(v ? c.key + "_manual" : null)];
+              return (
+                <div key={c.key} style={{ ...card, marginBottom: 8, padding: "16px 20px" }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <div style={{ width: 22, height: 22, borderRadius: "50%", background: "var(--accent)", color: "#fff", fontSize: 11, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{ci + 1}</div>
+                      <span style={{ fontWeight: 700, fontSize: 14 }}>{c.label}</span>
+                      <span style={{ fontSize: 12, color: "var(--textMuted)" }}>max {c.weight}</span>
+                    </div>
+                    <button
+                      onClick={() => setGuideOpen_(!guideOpen)}
+                      style={{ background: guideOpen ? "var(--accentBg)" : "var(--inputBg)", color: guideOpen ? "var(--accent)" : "var(--textMuted)", border: "1px solid var(--cardBorder)", borderRadius: 6, padding: "3px 10px", fontSize: 11, cursor: "pointer", fontFamily: "inherit" }}
+                    >
+                      {guideOpen ? "▲ Hide guide" : "▼ Show guide"}
+                    </button>
+                  </div>
+
+                  {/* Inline guide questions */}
+                  {guideOpen && (
+                    <div style={{ background: "var(--inputBg)", borderRadius: 8, padding: "10px 14px", marginBottom: 12, borderLeft: "3px solid var(--accent)" }}>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: "var(--textMuted)", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: 8 }}>Scoring considerations</div>
+                      <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 6 }}>
+                        {c.guide.map((pt, j) => (
+                          <li key={j} style={{ display: "flex", gap: 8, fontSize: 13, color: "var(--text)", lineHeight: 1.55 }}>
+                            <span style={{ color: "var(--accent)", fontWeight: 700, flexShrink: 0 }}>•</span>
+                            <span>{pt}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <div style={{ marginTop: 10, fontSize: 12, color: "var(--textMuted)", lineHeight: 1.5 }}>
+                        <strong>Tip:</strong> Full marks ({c.weight}) = satisfies all considerations. Half ({Math.round(c.weight / 2)}) = partially meets them. 0 = does not meet criterion.
+                      </div>
+                    </div>
+                  )}
+
+                  <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
+                    <div style={{ width: 110 }}>
+                      <div style={{ ...lbl, marginBottom: 4 }}>Score (0–{c.weight})</div>
+                      <input
+                        type="number" min={0} max={c.weight}
+                        style={{ ...IS, padding: "8px 10px", fontWeight: 700, fontSize: 15 }}
+                        value={hs.score ?? 0}
+                        onChange={(e) => updScore(c.key, "score", Math.min(c.weight, Math.max(0, parseInt(e.target.value) || 0)))}
+                      />
+                    </div>
+                    <div style={{ flex: 1, minWidth: 180 }}>
+                      <div style={{ ...lbl, marginBottom: 4 }}>Rationale / Notes (optional)</div>
+                      <input
+                        style={IS} value={hs.rationale || ""}
+                        onChange={(e) => updScore(c.key, "rationale", e.target.value)}
+                        placeholder="Brief justification for this score…"
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Overall comments */}
+            <div style={{ ...card, marginBottom: 14 }}>
+              <div style={{ ...lbl, marginBottom: 4 }}>Overall Assessment Comments <span style={{ color: "var(--red)" }}>*</span></div>
+              <textarea
+                rows={4} style={{ ...IS, minHeight: 90 }}
+                value={overallComments}
+                onChange={(e) => setAssessing((p) => ({ ...p, overallComments: e.target.value }))}
+                placeholder="Overall verdict, key observations, and recommendation (required)…"
+              />
+            </div>
+
+            {submitOk && (
+              <div style={{ background: "var(--tealBg)", color: "var(--teal)", borderRadius: 8, padding: "10px 16px", fontSize: 13, fontWeight: 600, marginBottom: 14 }}>{submitOk}</div>
+            )}
+            <button
+              onClick={submitAssessment}
+              disabled={!canSubmit || submitting}
+              style={{ ...btn(true), fontSize: 15, padding: "12px 28px", opacity: (!canSubmit || submitting) ? 0.55 : 1 }}
+            >
+              {submitting ? "Saving…" : "Submit Manual Assessment"}
+            </button>
+            {!assessorName.trim() && <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 6 }}>Enter your name above to submit.</div>}
+            {assessorName.trim() && !overallComments?.trim() && <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 6 }}>Overall comments are required.</div>}
+          </div>
+        )}
+
+        {/* ── AI-assisted scoring form ── */}
+        {!manualMode && !aiResult && (
           <div style={{ ...card, marginBottom: 14, textAlign: "center", padding: "32px 24px" }}>
             <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 6 }}>Generate AI Pre-Score</div>
             <div style={{ fontSize: 13, color: "var(--textMuted)", marginBottom: 18, lineHeight: 1.6 }}>
@@ -852,8 +974,23 @@ Reply ONLY with valid JSON (no markdown):
             <button onClick={runAI} disabled={aiLoading} style={{ ...btn(true), fontSize: 14, padding: "11px 28px", opacity: aiLoading ? 0.7 : 1 }}>
               {aiLoading ? "Analysing…" : "◈ Run AI Assessment"}
             </button>
+            <div style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid var(--cardBorder)" }}>
+              <div style={{ fontSize: 12, color: "var(--textMuted)", marginBottom: 10 }}>AI unavailable or prefer to score without it?</div>
+              <button
+                onClick={() => setAssessing((p) => ({
+                  ...p, manualMode: true,
+                  humanScores: Object.fromEntries(
+                    ASSESS_CRITERIA.map((c) => [c.key, { score: 0, action: "manual", reason: "", rationale: "" }])
+                  ),
+                }))}
+                style={{ ...btn(false), fontSize: 13 }}
+              >
+                Assess Manually Instead
+              </button>
+            </div>
           </div>
-        ) : (
+        )}
+        {!manualMode && aiResult && (
           <div>
             {/* Running total + grade */}
             <div style={{ ...card, marginBottom: 12, padding: "14px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
@@ -1047,7 +1184,12 @@ Reply ONLY with valid JSON (no markdown):
                         {idx === 0 ? (
                           <td style={tdIdeaStyle} rowSpan={list.length} title={ideaName}>{ideaName}</td>
                         ) : null}
-                        <td style={tdAssessorStyle}>{assessorName}</td>
+                        <td style={tdAssessorStyle}>
+                          {assessorName}
+                          {a?.assessmentType === "manual" && (
+                            <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, background: "var(--goldBg)", color: "var(--gold)", padding: "1px 6px", borderRadius: 8 }}>Manual</span>
+                          )}
+                        </td>
                         {ASSESS_CRITERIA.map((c) => {
                           const cr    = a ? ((a.criteria || {})[c.key] || {}) : null;
                           const score = cr ? (logScoreType === "human" ? cr.humanScore : cr.aiScore) : null;

@@ -17,10 +17,11 @@ export default defineSchema({
     humanTotal:      v.number(),
     aiGrade:         v.string(),
     humanGrade:      v.string(),
-    overallComments: v.optional(v.string()),
-    keyStrengths:    v.optional(v.array(v.string())),
-    keyRisks:        v.optional(v.array(v.string())),
-    criteria:        v.any(),
+    overallComments:  v.optional(v.string()),
+    keyStrengths:     v.optional(v.array(v.string())),
+    keyRisks:         v.optional(v.array(v.string())),
+    criteria:         v.any(),
+    assessmentType:   v.optional(v.string()), // "ai_assisted" | "manual"
   })
     .index("by_key",  ["key"])
     .index("by_idea", ["ideaName"]),
