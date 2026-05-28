@@ -60,8 +60,8 @@ export default function TeamAccess() {
       setNewName("");
       setNewIsAssessor(false);
       setSuccess("Access granted.");
-    } catch (e) {
-      setErr(e.message);
+    } catch {
+      setErr("Could not grant access. Please try again.");
     }
     setSaving(false);
   }
@@ -73,8 +73,8 @@ export default function TeamAccess() {
     if (!window.confirm(`Remove access for ${email}?`)) return;
     try {
       await removeRoleMut({ email });
-    } catch (e) {
-      setErr(e.message);
+    } catch {
+      setErr("Could not remove user. Please try again.");
     }
   }
 
@@ -89,8 +89,8 @@ export default function TeamAccess() {
         role: newRoleVal,
         isAssessor: newRoleVal === "viewer" ? false : (currentIsAssessor ?? false),
       });
-    } catch (e) {
-      setErr(String(e.message || e));
+    } catch {
+      setErr("Could not update role. Please try again.");
     }
   }
 
@@ -100,8 +100,8 @@ export default function TeamAccess() {
   async function changeAssessor(email, role, isAssessor) {
     try {
       await setRoleMut({ email, role, isAssessor });
-    } catch (e) {
-      setErr(e.message);
+    } catch {
+      setErr("Could not update assessor status. Please try again.");
     }
   }
 

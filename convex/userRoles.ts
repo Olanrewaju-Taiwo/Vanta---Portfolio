@@ -8,11 +8,22 @@ async function requireAuth(ctx: { auth: { getUserIdentity: () => Promise<unknown
 }
 
 // Only superAdmin users may manage user roles.
+// Bootstrap exception: if no superAdmin exists yet, any authenticated user may
+// create the first one so the system isn't permanently locked out.
 async function requireSuperAdmin(ctx: any) {
   const userId = await getAuthUserId(ctx);
   if (!userId) throw new Error("Unauthenticated");
   const user = await ctx.db.get(userId);
   if (!user?.email) throw new Error("Caller has no email on record");
+
+  const anySuperAdmin = await ctx.db
+    .query("userRoles")
+    .filter((q: any) => q.eq(q.field("role"), "superAdmin"))
+    .first();
+
+  // No super admin exists yet — allow bootstrap
+  if (!anySuperAdmin) return;
+
   const caller = await ctx.db
     .query("userRoles")
     .withIndex("by_email", (q: any) => q.eq("email", user.email))
