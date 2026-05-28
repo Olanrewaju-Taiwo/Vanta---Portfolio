@@ -535,7 +535,10 @@ export default function App() {
    */
   const handleMoveToDashboard = useCallback(async (item) => {
     navTo("dashboard");
-    await updPortfolioMut({ id: item._id || item.id, fields: { portfolioTab: "active", source: "internal" } });
+    await updPortfolioMut({
+      id: item._id || item.id,
+      fields: { portfolioTab: "active", source: "internal", stage: "Idea", phase: "IC" },
+    });
   }, [navTo, updPortfolioMut]);
 
   /**

@@ -211,6 +211,7 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   // Admin shortcut: mark an idea as assessed without running the full flow
   const [markingAssessed, setMarkingAssessed] = useState(null);
   const [overrideScore,   setOverrideScore]   = useState("");
+  const [overrideResult,  setOverrideResult]  = useState("passed");
 
   // Log tab state
   const [logSearch,    setLogSearch]    = useState("");
@@ -817,30 +818,40 @@ Reply ONLY with valid JSON (no markdown):
                 {isAdmin && idea._source === "portfolio" && (
                   markingAssessed === idea.id ? (
                     <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                      <select
+                        value={overrideResult}
+                        onChange={(e) => setOverrideResult(e.target.value)}
+                        style={{ ...IS, fontSize: 12, padding: "5px 8px", cursor: "pointer" }}
+                      >
+                        <option value="passed">Passed</option>
+                        <option value="reserved">Reserved</option>
+                        <option value="declined">Declined</option>
+                      </select>
                       <input
                         type="number" min="0" max="100"
                         placeholder="Score 0–100 (optional)"
                         value={overrideScore}
                         onChange={(e) => setOverrideScore(e.target.value)}
-                        style={{ ...IS, width: 160, fontSize: 12, padding: "5px 8px" }}
+                        style={{ ...IS, width: 140, fontSize: 12, padding: "5px 8px" }}
                       />
                       <button
                         onClick={async () => {
                           const sc = overrideScore === "" ? null : Number(overrideScore);
                           if (onUpdateIdea) await onUpdateIdea(
                             idea._id ?? idea.id,
-                            { assessmentStatus: "assessed", assessmentScore: sc },
+                            { assessmentStatus: "assessed", assessmentScore: sc, assessmentResult: overrideResult },
                             "assessmentStatus", idea.assessmentStatus, "assessed"
                           );
                           setMarkingAssessed(null);
                           setOverrideScore("");
+                          setOverrideResult("passed");
                         }}
                         style={{ ...btn(true), fontSize: 12, padding: "5px 12px" }}
                       >
                         ✓ Save
                       </button>
                       <button
-                        onClick={() => { setMarkingAssessed(null); setOverrideScore(""); }}
+                        onClick={() => { setMarkingAssessed(null); setOverrideScore(""); setOverrideResult("passed"); }}
                         style={{ ...btn(false), fontSize: 12, padding: "5px 10px" }}
                       >
                         ✕
@@ -848,7 +859,7 @@ Reply ONLY with valid JSON (no markdown):
                     </div>
                   ) : (
                     <button
-                      onClick={() => { setMarkingAssessed(idea.id); setOverrideScore(""); }}
+                      onClick={() => { setMarkingAssessed(idea.id); setOverrideScore(""); setOverrideResult("passed"); }}
                       style={{ ...btn(false), fontSize: 12, padding: "6px 12px", color: "var(--teal)", border: "1px solid rgba(29,158,117,0.35)" }}
                     >
                       ✓ Mark Assessed

@@ -111,6 +111,7 @@ export default defineSchema({
     // Assessment
     assessmentStatus: v.optional(v.string()),
     assessmentScore:  v.optional(v.number()),
+    assessmentResult: v.optional(v.string()), // "passed" | "reserved" | "declined"
 
     // Risk & compliance
     strategicPartnerDependency: v.optional(v.string()),

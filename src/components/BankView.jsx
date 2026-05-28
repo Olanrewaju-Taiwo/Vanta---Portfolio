@@ -25,6 +25,12 @@ import ImportButton from "./ui/ImportButton.jsx";
 
 // ── COMPONENT ────────────────────────���─────────────────────────────────────────
 
+const RESULT_STYLE = {
+  passed:   { bg: "#E1F5EE", color: "#0F6E56", label: "Passed" },
+  reserved: { bg: "#FAEEDA", color: "#854F0B", label: "Reserved" },
+  declined: { bg: "#FDECEA", color: "#9B2020", label: "Declined" },
+};
+
 export default function BankView({ bank, isAdmin, onMoveToDashboard, onImport }) {
   const [search,  setSearch]  = useState("");
   const [fSector, setFSector] = useState("All");
@@ -137,6 +143,7 @@ export default function BankView({ bank, isAdmin, onMoveToDashboard, onImport })
                       alignItems: "center",
                       gap: 8,
                       marginBottom: 3,
+                      flexWrap: "wrap",
                     }}
                   >
                     <span style={{ fontWeight: 700, fontSize: 15 }}>{b.name}</span>
@@ -149,6 +156,16 @@ export default function BankView({ bank, isAdmin, onMoveToDashboard, onImport })
                         }}
                       >
                         {b.phase}
+                      </span>
+                    )}
+                    {b.assessmentResult && RESULT_STYLE[b.assessmentResult] && (
+                      <span style={{
+                        fontSize: 10, fontWeight: 700,
+                        background: RESULT_STYLE[b.assessmentResult].bg,
+                        color: RESULT_STYLE[b.assessmentResult].color,
+                        padding: "1px 9px", borderRadius: 20,
+                      }}>
+                        {RESULT_STYLE[b.assessmentResult].label}
                       </span>
                     )}
                   </div>
@@ -306,17 +323,25 @@ export default function BankView({ bank, isAdmin, onMoveToDashboard, onImport })
                     </div>
                   )}
 
-                  {/* Admin action: promote to portfolio */}
+                  {/* Admin actions */}
                   {isAdmin && (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation(); // prevent card collapse toggle
-                        onMoveToDashboard(b);
-                      }}
-                      style={{ ...btn(true), fontSize: 13, padding: "7px 18px", marginTop: 6 }}
-                    >
-                      Move to Portfolio →
-                    </button>
+                    <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
+                      {b.assessmentResult === "passed" || b.assessmentResult === "reserved" ? (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); onMoveToDashboard(b); }}
+                          style={{ ...btn(true), fontSize: 13, padding: "7px 18px" }}
+                        >
+                          Send to IC →
+                        </button>
+                      ) : (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); onMoveToDashboard(b); }}
+                          style={{ ...btn(false), fontSize: 13, padding: "7px 18px", border: "1px solid var(--cardBorder)" }}
+                        >
+                          Move to Portfolio →
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               )}
