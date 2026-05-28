@@ -186,8 +186,6 @@ export default function App() {
   useEffect(() => {
     if (myRole?.role === "superAdmin") setIsAdmin(true);
   }, [myRole]);
-  // isEditor: true for admin, superAdmin, or PIN-based admin
-  const isEditor = isAdmin || myRole?.role === "admin" || myRole?.role === "superAdmin";
 
   // ── Convex portfolio mutations ─────────────────────────────────────────────
   const cvxPortfolio      = useQuery(api.portfolio.list);
@@ -236,6 +234,8 @@ export default function App() {
 
   // ── UI state ───────────────────────────────────────────────────────────────
   const [isAdmin,  setIsAdmin]  = useState(false);
+  // isEditor: true for admin, superAdmin, or PIN-based admin
+  const isEditor = isAdmin || myRole?.role === "admin" || myRole?.role === "superAdmin";
   const [showPin,  setShowPin]  = useState(false);
   const [pin,      setPin]      = useState("");
   const [pinErr,   setPinErr]   = useState("");
