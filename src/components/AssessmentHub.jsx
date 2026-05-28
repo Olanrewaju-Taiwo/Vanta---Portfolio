@@ -1359,6 +1359,24 @@ Reply ONLY with valid JSON (no markdown):
       if (!seenIdeas.has(a.ideaName)) { seenIdeas.add(a.ideaName); ideaOrder.push(a.ideaName); }
     });
 
+    // ── Assessment outcome summary ─────────────────────────────────────────
+    // Derive per-idea avg human score → grade → outcome bucket
+    // (A* / A = Passed, B / C = Reserved, D = Declined)
+    const ideaAvgScores = {};
+    assessments.forEach((a) => {
+      if (!ideaAvgScores[a.ideaName]) ideaAvgScores[a.ideaName] = [];
+      ideaAvgScores[a.ideaName].push(a.humanTotal);
+    });
+    let passed = 0, reserved = 0, declined = 0;
+    Object.values(ideaAvgScores).forEach((scores) => {
+      const avg = scores.reduce((s, v) => s + v, 0) / scores.length;
+      const g = getGrade(avg).grade;
+      if (g === "A*" || g === "A") passed++;
+      else if (g === "B" || g === "C") reserved++;
+      else declined++;
+    });
+    const totalIdeas = passed + reserved + declined;
+
     const filteredIdeas = logSearch
       ? ideaOrder.filter((name) => name.toLowerCase().includes(logSearch.toLowerCase()))
       : ideaOrder;
@@ -1377,6 +1395,37 @@ Reply ONLY with valid JSON (no markdown):
 
     return (
       <div>
+        {/* ── Outcome summary cards ── */}
+        {totalIdeas > 0 && (
+          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2,1fr)" : "repeat(4,1fr)", gap: 10, marginBottom: 20 }}>
+            {[
+              { label: "Ideas Assessed", value: totalIdeas,  color: "var(--text)",   bg: "var(--card)" },
+              { label: "Passed",         value: passed,      color: "#0F6E56",       bg: "#E1F5EE" },
+              { label: "Reserved",       value: reserved,    color: "#854F0B",       bg: "#FAEEDA" },
+              { label: "Declined",       value: declined,    color: "#9B2020",       bg: "#FDECEA" },
+            ].map(({ label, value, color, bg }) => (
+              <div key={label} style={{ background: bg, border: "1px solid var(--cardBorder)", borderRadius: 10, padding: "14px 16px", textAlign: "center" }}>
+                <div style={{ fontSize: 10, fontWeight: 700, color, letterSpacing: "0.5px", textTransform: "uppercase", marginBottom: 4 }}>{label}</div>
+                <div style={{ fontSize: 26, fontWeight: 900, color, lineHeight: 1.1 }}>{value}</div>
+                {totalIdeas > 0 && label !== "Ideas Assessed" && (
+                  <div style={{ fontSize: 11, color, opacity: 0.7, marginTop: 2 }}>
+                    {Math.round((value / totalIdeas) * 100)}%
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        {/* Grade key */}
+        {totalIdeas > 0 && (
+          <div style={{ fontSize: 11, color: "var(--textMuted)", marginBottom: 16, display: "flex", gap: 14, flexWrap: "wrap" }}>
+            <span>Grade key:</span>
+            <span style={{ color: "#0F6E56" }}>A* ≥86, A ≥76 → <strong>Passed</strong></span>
+            <span style={{ color: "#854F0B" }}>B ≥66, C ≥57 → <strong>Reserved</strong></span>
+            <span style={{ color: "#9B2020" }}>D &lt;57 → <strong>Declined</strong></span>
+          </div>
+        )}
+
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <input style={{ ...IS, maxWidth: 240 }} value={logSearch} onChange={(e) => setLogSearch(e.target.value)} placeholder="Search by idea…" />
