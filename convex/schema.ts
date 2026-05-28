@@ -49,6 +49,11 @@ export default defineSchema({
     assessmentStatus: v.optional(v.string()),
   }).index("by_name", ["name"]),
 
+  appConfig: defineTable({
+    key:   v.string(),
+    value: v.string(), // JSON-encoded value
+  }).index("by_key", ["key"]),
+
   portfolio: defineTable({
     // Core identity
     name:             v.string(),

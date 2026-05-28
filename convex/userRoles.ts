@@ -21,6 +21,20 @@ async function requireAdmin(ctx: any) {
   if (caller?.role !== "admin") throw new Error("Forbidden: admin only");
 }
 
+export const getCurrentRole = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return null;
+    const user = await ctx.db.get(userId);
+    if (!user?.email) return null;
+    return await ctx.db
+      .query("userRoles")
+      .withIndex("by_email", (q: any) => q.eq("email", user.email))
+      .first();
+  },
+});
+
 export const list = query({
   args: {},
   handler: async (ctx) => {

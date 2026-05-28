@@ -23,12 +23,29 @@
  */
 
 import React, { useState } from "react";
+import { useQuery } from "convex/react";
+import { api } from "../../convex/_generated/api";
 import { STAGES, STAGE_META, RAG_META } from "../constants.js";
 import { fmt } from "../utils.js";
+import { DEFAULT_STAGE_CONFIG, DEFAULT_PHASE_CONFIG } from "../../convex/appConfig";
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
 export default function MPRView({ portfolio, decisions, actions, isAdmin, onExitMPR }) {
+  // ── App config from Convex (stage labels, phase colors) ───────────────────
+  const configRows = useQuery(api.appConfig.list);
+  const getConfig = (key, fallback) => {
+    if (!configRows) return fallback;
+    const row = configRows.find((r) => r.key === key);
+    if (!row) return fallback;
+    try { return JSON.parse(row.value); } catch { return fallback; }
+  };
+  const stageConfig = getConfig("stageConfig", DEFAULT_STAGE_CONFIG);
+  const phaseConfig = getConfig("phaseConfig", DEFAULT_PHASE_CONFIG);
+
+  const stageById = (id) => stageConfig.find((s) => s.id === id) || DEFAULT_STAGE_CONFIG.find((s) => s.id === id) || {};
+  const phaseById = (id) => phaseConfig.find((p) => p.id === id) || DEFAULT_PHASE_CONFIG.find((p) => p.id === id) || {};
+
   // ── Presentation state ─────────────────────────────────────────────────────
   const [mprDark,       setMprDark]       = useState(false);          // local dark/light toggle
   const [presentStyle,  setPresentStyle]  = useState("table");        // "table" | "cards"
@@ -105,39 +122,21 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
         btn: "rgba(0,0,0,0.06)",
       };
 
-  // ── Helpers for stage/phase display ───────────────────────────────────────
+  // ── Helpers for stage/phase display (config-driven) ──────────────────────
 
-  /** Returns a short description label for a stage column. */
-  const stageSubLabel = (s) => {
-    if (s === "Idea")                           return "IC stage";
-    if (s === "Pretotype")                      return "Active validation";
-    if (s === "MVP")                            return "Min. viable product";
-    if (s === "Venture/Platform (Built)")       return "Built";
-    if (s === "Venture/Platform (Invested)")    return "Invested";
-    return "";
-  };
+  /** Returns the sub-label shown below the column header — from config. */
+  const stageSubLabel = (s) => stageById(s).sub || "";
 
-  /** Returns a short column header for a stage (both venture types collapse to "Venture"). */
-  const stageColumnLabel = (s) => {
-    if (s === "Venture/Platform (Built)" || s === "Venture/Platform (Invested)") return "Venture";
-    return STAGE_META[s]?.short || s;
-  };
+  /** Returns the column header label for a stage — from config. */
+  const stageColumnLabel = (s) => stageById(s).label || stageById(s).short || s;
 
-  /**
-   * Returns a background/text colour pair for a phase tag pill.
-   * @param {string} stage - Stage of the initiative.
-   * @param {string} phase - Phase label.
-   */
+  /** Returns background/text/label for a phase tag pill — from config. */
   const phaseTag = (stage, phase) => {
-    if (stage?.includes("Built"))    return { label: "Built",    bg: "#E6F1FB", color: "#185FA5" };
-    if (stage?.includes("Invested")) return { label: "Invested", bg: "#EEEDFE", color: "#534AB7" };
-    const map = {
-      "Live":           { label: "Live",           bg: "#E1F5EE", color: "#0F6E56" },
-      "IC":             { label: "IC",             bg: "#FAEEDA", color: "#854F0B" },
-      "In-development": { label: "In-development", bg: "#E6F1FB", color: "#185FA5" },
-      "Sunsetted":      { label: "Sunsetted",      bg: "#F1EFE8", color: "#888780" },
-    };
-    return map[phase] || { label: phase || "—", bg: "#F1EFE8", color: "#5F5E5A" };
+    if (stage?.includes("Built"))    return phaseById("Built");
+    if (stage?.includes("Invested")) return phaseById("Invested");
+    const p = phaseById(phase);
+    if (p?.bg) return { ...p, label: p.label || phase || "—" };
+    return { label: phase || "—", bg: "#F1EFE8", color: "#5F5E5A" };
   };
 
   /** Returns the card title — prefers fullName over name. */
@@ -153,7 +152,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
       key:   s,
       label: stageColumnLabel(s),
       sub:   stageSubLabel(s),
-      color: STAGE_META[s]?.color || "#888780",
+      color: stageById(s).color || STAGE_META[s]?.color || "#888780",
       ideas: displayPortfolio.filter((p) => p.stage === s),
     }))
     .filter((c) => c.ideas.length > 0);

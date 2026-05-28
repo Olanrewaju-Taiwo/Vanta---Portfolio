@@ -82,8 +82,9 @@ function buildSections(stats, isAdmin) {
       label: "Admin",
       color: "#64748B",
       items: [
-        { id:"team", icon:"⊹", label:"Team Access",    desc:"Add users and manage admin permissions",           stat: null, alert: false },
-        { id:"crm",  icon:"⊛", label:"CRM Framework",  desc:"CRM evaluation scorecard for platform assessment", stat: null, alert: false },
+        { id:"team",   icon:"⊹", label:"Team Access",       desc:"Add users and manage admin permissions",           stat: null, alert: false },
+        { id:"config", icon:"⚙", label:"Display Settings",  desc:"Edit stage labels, phase colors, and all UI text", stat: null, alert: false },
+        { id:"crm",    icon:"⊛", label:"CRM Framework",     desc:"CRM evaluation scorecard for platform assessment", stat: null, alert: false },
       ],
     }] : []),
   ];

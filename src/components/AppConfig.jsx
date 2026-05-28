@@ -1,0 +1,323 @@
+/**
+ * AppConfig.jsx — Super-admin display configuration panel
+ *
+ * Allows super admins to edit:
+ *   - Stage labels, short labels, sub-labels, and colors used throughout the app
+ *   - Phase tag labels and colors shown on initiative cards
+ *
+ * Changes are saved to Convex appConfig table and take effect immediately
+ * across the app (MPRView, Dashboard, etc.) without a redeploy.
+ */
+
+import React, { useState, useEffect } from "react";
+import { useQuery, useMutation } from "convex/react";
+import { api } from "../../convex/_generated/api";
+import { DEFAULT_STAGE_CONFIG, DEFAULT_PHASE_CONFIG } from "../../convex/appConfig";
+
+const O = "#F97316";
+
+// ── Helpers ────────────────────────────────────────────────────────────────────
+
+function useAppConfig() {
+  const rows = useQuery(api.appConfig.list);
+  const setMut = useMutation(api.appConfig.set);
+
+  const get = (key, fallback) => {
+    if (!rows) return fallback;
+    const row = rows.find((r) => r.key === key);
+    if (!row) return fallback;
+    try { return JSON.parse(row.value); } catch { return fallback; }
+  };
+
+  const save = async (key, value) => {
+    await setMut({ key, value: JSON.stringify(value) });
+  };
+
+  return { get, save, loading: rows === undefined };
+}
+
+// ── Sub-components ─────────────────────────────────────────────────────────────
+
+function ColorSwatch({ value, onChange }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+      <input
+        type="color"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        style={{ width: 32, height: 28, border: "1px solid var(--cardBorder)", borderRadius: 6, cursor: "pointer", padding: 2 }}
+      />
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        style={{
+          width: 88, fontSize: 12, fontFamily: "monospace",
+          background: "var(--inputBg)", border: "1px solid var(--cardBorder)",
+          borderRadius: 6, padding: "5px 8px", color: "var(--text)",
+        }}
+      />
+    </div>
+  );
+}
+
+function FieldRow({ label, children }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8, flexWrap: "wrap" }}>
+      <div style={{ fontSize: 11, color: "var(--textMuted)", width: 90, flexShrink: 0 }}>{label}</div>
+      {children}
+    </div>
+  );
+}
+
+function TextInput({ value, onChange, width = 160 }) {
+  return (
+    <input
+      type="text"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      style={{
+        width, fontSize: 13, background: "var(--inputBg)",
+        border: "1px solid var(--cardBorder)", borderRadius: 6,
+        padding: "5px 10px", color: "var(--text)", fontFamily: "inherit",
+      }}
+    />
+  );
+}
+
+// ── Stage Editor ───────────────────────────────────────────────────────────────
+
+function StageEditor({ stages, onChange }) {
+  return (
+    <div>
+      {stages.map((s, i) => (
+        <div
+          key={s.id}
+          style={{
+            background: "var(--card)", border: "1px solid var(--cardBorder)",
+            borderRadius: 10, padding: "14px 16px", marginBottom: 10,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+            <div style={{ width: 10, height: 10, borderRadius: "50%", background: s.color, flexShrink: 0 }} />
+            <div style={{ fontSize: 12, fontWeight: 700, color: "var(--textMuted)", textTransform: "uppercase", letterSpacing: 0.5 }}>
+              Stage ID: <span style={{ fontFamily: "monospace", fontWeight: 400 }}>{s.id}</span>
+            </div>
+          </div>
+
+          <FieldRow label="Display label">
+            <TextInput value={s.label} onChange={(v) => onChange(i, "label", v)} />
+          </FieldRow>
+          <FieldRow label="Short label">
+            <TextInput value={s.short} onChange={(v) => onChange(i, "short", v)} width={110} />
+            <span style={{ fontSize: 11, color: "var(--textMuted)" }}>used in tight spaces</span>
+          </FieldRow>
+          <FieldRow label="Sub-label">
+            <TextInput value={s.sub} onChange={(v) => onChange(i, "sub", v)} width={200} />
+            <span style={{ fontSize: 11, color: "var(--textMuted)" }}>shown below column header in Single View</span>
+          </FieldRow>
+          <FieldRow label="Color">
+            <ColorSwatch value={s.color} onChange={(v) => onChange(i, "color", v)} />
+          </FieldRow>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── Phase Editor ───────────────────────────────────────────────────────────────
+
+function PhaseEditor({ phases, onChange }) {
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 10 }}>
+      {phases.map((p, i) => (
+        <div
+          key={p.id}
+          style={{
+            background: "var(--card)", border: "1px solid var(--cardBorder)",
+            borderRadius: 10, padding: "12px 14px",
+          }}
+        >
+          <div style={{ marginBottom: 10 }}>
+            <span
+              style={{
+                display: "inline-block", fontSize: 11, fontWeight: 700,
+                padding: "2px 10px", borderRadius: 20,
+                background: p.bg, color: p.color,
+              }}
+            >
+              {p.label || p.id}
+            </span>
+            <span style={{ fontSize: 11, color: "var(--textMuted)", marginLeft: 8 }}>preview</span>
+          </div>
+
+          <FieldRow label="Label">
+            <TextInput value={p.label} onChange={(v) => onChange(i, "label", v)} width={130} />
+          </FieldRow>
+          <FieldRow label="Background">
+            <ColorSwatch value={p.bg} onChange={(v) => onChange(i, "bg", v)} />
+          </FieldRow>
+          <FieldRow label="Text color">
+            <ColorSwatch value={p.color} onChange={(v) => onChange(i, "color", v)} />
+          </FieldRow>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── Root Component ─────────────────────────────────────────────────────────────
+
+export default function AppConfig() {
+  const { get, save, loading } = useAppConfig();
+
+  const [stages,    setStages]    = useState(null);
+  const [phases,    setPhases]    = useState(null);
+  const [saving,    setSaving]    = useState(false);
+  const [saved,     setSaved]     = useState(false);
+  const [activeTab, setActiveTab] = useState("stages");
+
+  // Load from Convex once data arrives (merge with defaults for any missing entries)
+  useEffect(() => {
+    if (loading) return;
+    const savedStages = get("stageConfig", null);
+    if (savedStages) {
+      // Merge: keep default entries for any stage not yet in Convex
+      const merged = DEFAULT_STAGE_CONFIG.map((def) => {
+        const found = savedStages.find((s) => s.id === def.id);
+        return found ? { ...def, ...found } : def;
+      });
+      setStages(merged);
+    } else {
+      setStages(DEFAULT_STAGE_CONFIG.map((s) => ({ ...s })));
+    }
+
+    const savedPhases = get("phaseConfig", null);
+    if (savedPhases) {
+      const merged = DEFAULT_PHASE_CONFIG.map((def) => {
+        const found = savedPhases.find((p) => p.id === def.id);
+        return found ? { ...def, ...found } : def;
+      });
+      setPhases(merged);
+    } else {
+      setPhases(DEFAULT_PHASE_CONFIG.map((p) => ({ ...p })));
+    }
+  }, [loading]);
+
+  const handleStageChange = (i, field, value) => {
+    setStages((prev) => prev.map((s, idx) => idx === i ? { ...s, [field]: value } : s));
+    setSaved(false);
+  };
+
+  const handlePhaseChange = (i, field, value) => {
+    setPhases((prev) => prev.map((p, idx) => idx === i ? { ...p, [field]: value } : p));
+    setSaved(false);
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await save("stageConfig", stages);
+      await save("phaseConfig", phases);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleReset = () => {
+    if (!window.confirm("Reset all labels and colors back to their defaults?")) return;
+    setStages(DEFAULT_STAGE_CONFIG.map((s) => ({ ...s })));
+    setPhases(DEFAULT_PHASE_CONFIG.map((p) => ({ ...p })));
+    setSaved(false);
+  };
+
+  if (loading || !stages || !phases) {
+    return (
+      <div style={{ textAlign: "center", padding: "60px 20px", color: "var(--textMuted)", fontSize: 14 }}>
+        Loading config…
+      </div>
+    );
+  }
+
+  const tabBtn = (id, label) => (
+    <button
+      onClick={() => setActiveTab(id)}
+      style={{
+        background: activeTab === id ? O : "none",
+        color: activeTab === id ? "#fff" : "var(--textMuted)",
+        border: `1px solid ${activeTab === id ? O : "var(--cardBorder)"}`,
+        borderRadius: 7, padding: "6px 16px", fontSize: 12, fontWeight: 600,
+        cursor: "pointer", fontFamily: "inherit",
+      }}
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <div>
+      {/* Header */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
+        <div>
+          <div style={{ fontSize: 22, fontWeight: 900, letterSpacing: "-0.5px" }}>Display Settings</div>
+          <div style={{ fontSize: 13, color: "var(--textMuted)", marginTop: 3 }}>
+            Edit stage names, phase labels, and colors — changes apply across the entire app instantly.
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          {saved && (
+            <span style={{ fontSize: 12, color: "#1D9E75", fontWeight: 600 }}>✓ Saved</span>
+          )}
+          <button
+            onClick={handleReset}
+            style={{
+              background: "none", border: "1px solid var(--cardBorder)", borderRadius: 7,
+              padding: "7px 14px", fontSize: 12, color: "var(--textMuted)", cursor: "pointer", fontFamily: "inherit",
+            }}
+          >
+            Reset defaults
+          </button>
+          <button
+            onClick={handleSave}
+            disabled={saving}
+            style={{
+              background: saving ? "rgba(249,115,22,0.5)" : O,
+              color: "#fff", border: "none", borderRadius: 7,
+              padding: "7px 20px", fontSize: 13, fontWeight: 700,
+              cursor: saving ? "default" : "pointer", fontFamily: "inherit",
+            }}
+          >
+            {saving ? "Saving…" : "Save changes"}
+          </button>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
+        {tabBtn("stages", "Stage Labels & Colors")}
+        {tabBtn("phases", "Phase Tag Labels & Colors")}
+      </div>
+
+      {activeTab === "stages" && (
+        <>
+          <div style={{ fontSize: 13, color: "var(--textMuted)", marginBottom: 14, lineHeight: 1.5 }}>
+            Stage labels control what appears in the Single View column headers, the Dashboard kanban, and initiative badges across the app.
+            The <strong>Stage ID</strong> is the internal identifier that links to your portfolio data — <em>do not change it</em>.
+          </div>
+          <StageEditor stages={stages} onChange={handleStageChange} />
+        </>
+      )}
+
+      {activeTab === "phases" && (
+        <>
+          <div style={{ fontSize: 13, color: "var(--textMuted)", marginBottom: 14, lineHeight: 1.5 }}>
+            Phase tags appear on initiative cards as colored pills. Edit the label text and colors here.
+          </div>
+          <PhaseEditor phases={phases} onChange={handlePhaseChange} />
+        </>
+      )}
+    </div>
+  );
+}

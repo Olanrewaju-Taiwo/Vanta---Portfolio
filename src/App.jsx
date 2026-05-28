@@ -52,6 +52,7 @@ import CRMView           from "./components/CRMView.jsx";
 import MPRView           from "./components/MPRView.jsx";
 import DuplicateModal    from "./components/DuplicateModal.jsx";
 import Home              from "./components/Home.jsx";
+import AppConfig         from "./components/AppConfig.jsx";
 
 // ── CONSTANTS ──────────────────────────────────────────────────────────────────
 
@@ -75,6 +76,7 @@ const VIEW_LABELS = {
   fundraising: "Fundraising Pipeline",
   crm:         "CRM Framework",
   team:        "Team Access",
+  config:      "Display Settings",
   mpr:         "Single View",
 };
 
@@ -135,6 +137,7 @@ export default function App() {
     "/fundraising": "fundraising",
     "/crm":         "crm",
     "/team":        "team",
+    "/config":      "config",
     "/mpr":         "mpr",
   };
   const VIEW_TO_PATH = Object.fromEntries(Object.entries(PATH_TO_VIEW).map(([k, v]) => [v, k]));
@@ -174,6 +177,12 @@ export default function App() {
       clearInterval(tick);
     };
   }, [signOut]);
+
+  // ── Auto-admin: users with role="admin" in userRoles get isAdmin automatically ─
+  const myRole = useQuery(api.userRoles.getCurrentRole);
+  useEffect(() => {
+    if (myRole?.role === "admin") setIsAdmin(true);
+  }, [myRole]);
 
   // ── Convex portfolio mutations ─────────────────────────────────────────────
   const cvxPortfolio      = useQuery(api.portfolio.list);
@@ -645,6 +654,8 @@ export default function App() {
         );
       case "team":
         return <TeamAccess />;
+      case "config":
+        return isAdmin ? <AppConfig /> : null;
       case "bank_view":
         return (
           <BankView

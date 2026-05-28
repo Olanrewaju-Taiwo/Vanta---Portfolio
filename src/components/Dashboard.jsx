@@ -318,17 +318,18 @@ export default function Dashboard({
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: isMobile ? "repeat(2,1fr)" : "repeat(5,minmax(0,1fr))",
+          gridTemplateColumns: isMobile ? "repeat(2,1fr)" : "repeat(6,minmax(0,1fr))",
           gap: 10,
           marginBottom: 12,
         }}
       >
         {[
-          ["Active Portfolio",  portfolio.length, `${active.length} active · ${portfolio.length - active.length} sunsetted`, "var(--text)",   isAdmin],
-          ["Idea Bank",         bankList.length,  `${bankList.length} ideas in pipeline`,                                    "var(--gold)",   false],
-          ["Ventures",          ventureCount,     "Built & invested",                                                        "var(--accent)", false],
-          ["Capital Deployed",  fmt(totalDep),    "Lifetime",                                                                "var(--accent)", false],
-          ["Capital Pipeline",  fmt(totalNeed),   "Target raise",                                                            "var(--gold)",   false],
+          ["Total Initiatives",  portfolio.length, `All stages incl. sunsetted`,                                            "var(--text)",   isAdmin],
+          ["Active Initiatives", active.length,    `${portfolio.length - active.length} sunsetted`,                         "var(--accent)", false],
+          ["Idea Bank",          bankList.length,  `${bankList.length} ideas in pipeline`,                                   "var(--gold)",   false],
+          ["Ventures",           ventureCount,     "Built & invested",                                                       "var(--accent)", false],
+          ["Capital Deployed",   fmt(totalDep),    "Lifetime",                                                               "var(--accent)", false],
+          ["Capital Pipeline",   fmt(totalNeed),   "Target raise",                                                           "var(--gold)",   false],
         ].map(([label, value, sub, color, clickable]) => (
           <div
             key={label}
