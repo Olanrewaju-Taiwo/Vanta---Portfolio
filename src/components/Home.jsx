@@ -117,6 +117,7 @@ export default function Home({
 
   // ── Live stats ─────────────────────────────────────────────────────────────
   const totalDeployed    = portfolio.reduce((s, p) => s + (p.capitalDeployed || 0), 0);
+  const activeCount      = portfolio.filter(p => (p.phase || "").toLowerCase() !== "sunsetted").length;
   const redCount         = portfolio.filter(p => p.rag === "Red").length;
   const pendingAssess    = portfolio.filter(p => p.assessmentStatus !== "assessed").length;
   const overdueActions   = (actions || []).filter(a => a.status !== "Closed" && a.dueDate && new Date(a.dueDate) < new Date()).length;
@@ -248,25 +249,26 @@ export default function Home({
           {/* Stats strip */}
           <div style={{
             display: "grid",
-            gridTemplateColumns: isMobile ? "repeat(2,1fr)" : "repeat(5,1fr)",
+            gridTemplateColumns: isMobile ? "repeat(2,1fr)" : "repeat(6,1fr)",
             gap: isMobile ? 24 : 0,
             borderTop: "1px solid rgba(255,255,255,0.08)",
             paddingTop: 30,
           }}>
             {[
-              { label: "Active Initiatives", value: portfolio.length,                           hi: true  },
-              { label: "Capital Deployed",   value: totalDeployed ? fmt(totalDeployed) : "—",   hi: true  },
-              { label: "Idea Bank",          value: bank.length,                                hi: false },
-              { label: "Red Flags",          value: redCount,    warn: redCount > 0             },
-              { label: "Assessments Due",    value: pendingAssess, warn: pendingAssess > 0      },
+              { label: "Total Initiatives",  value: portfolio.length,                          hi: true  },
+              { label: "Active Initiatives", value: activeCount,                               hi: true  },
+              { label: "Capital Deployed",   value: totalDeployed ? fmt(totalDeployed) : "—",  hi: false },
+              { label: "Idea Bank",          value: bank.length,                               hi: false },
+              { label: "Red Flags",          value: redCount,   warn: redCount > 0             },
+              { label: "Assessments Due",    value: pendingAssess, warn: pendingAssess > 0     },
             ].map(({ label, value, hi, warn }, i) => (
               <div key={label} style={{
-                paddingRight: isMobile ? 0 : 36,
-                borderRight:  (!isMobile && i < 4) ? "1px solid rgba(255,255,255,0.07)" : "none",
-                paddingLeft:  (!isMobile && i > 0) ? 36 : 0,
+                paddingRight: isMobile ? 0 : 28,
+                borderRight:  (!isMobile && i < 5) ? "1px solid rgba(255,255,255,0.07)" : "none",
+                paddingLeft:  (!isMobile && i > 0) ? 28 : 0,
               }}>
                 <div style={{
-                  fontSize: isMobile ? 28 : 40, fontWeight: 900, lineHeight: 1,
+                  fontSize: isMobile ? 28 : 36, fontWeight: 900, lineHeight: 1,
                   letterSpacing: "-1px",
                   color: warn ? "#FCA5A5" : hi ? O : "rgba(255,255,255,0.9)",
                 }}>
