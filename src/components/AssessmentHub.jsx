@@ -1481,6 +1481,101 @@ Reply ONLY with valid JSON (no markdown):
     );
   };
 
+  // ── PROGRESS SUB-VIEW (super admin only) ──────────────────────────────────
+  const renderProgress = () => {
+    const totalIdeas = allQueue.length;
+
+    // Merge configured assessors + any ad-hoc names from assessment records
+    const assessorSet = new Set(allAssessorNames);
+    assessments.forEach((a) => { if (a.assessorName) assessorSet.add(a.assessorName); });
+    const assessorList = [...assessorSet];
+
+    // Count unique ideas assessed per assessor
+    const assessorStats = assessorList.map((name) => {
+      const uniqueIdeas = new Set(
+        assessments
+          .filter((a) => a.assessorName.toLowerCase() === name.toLowerCase())
+          .map((a) => a.ideaName)
+      );
+      return {
+        name,
+        assessed: uniqueIdeas.size,
+        total: totalIdeas,
+        pct: totalIdeas > 0 ? Math.round((uniqueIdeas.size / totalIdeas) * 100) : 0,
+      };
+    });
+    assessorStats.sort((a, b) => b.assessed - a.assessed);
+
+    const uniqueIdeasAssessed = new Set(assessments.map((a) => a.ideaName)).size;
+    const avgPct = assessorStats.length > 0
+      ? Math.round(assessorStats.reduce((s, a) => s + a.pct, 0) / assessorStats.length)
+      : 0;
+
+    return (
+      <div>
+        {/* Summary stat cards */}
+        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2,1fr)" : "repeat(3,1fr)", gap: 10, marginBottom: 20 }}>
+          {[
+            ["Total Assessors", assessorList.length,        "Configured in Team Access"],
+            ["Ideas Assessed",  uniqueIdeasAssessed,        `of ${totalIdeas} in queue`],
+            ["Avg Progress",    assessorStats.length > 0 ? avgPct + "%" : "—", "Across all assessors"],
+          ].map(([label, value, sub]) => (
+            <div key={label} style={{ background: "var(--card)", border: "1px solid var(--cardBorder)", borderRadius: 10, padding: "14px 16px", textAlign: "center" }}>
+              <div style={{ fontSize: 10, fontWeight: 700, color: "var(--textMuted)", letterSpacing: "0.5px", textTransform: "uppercase", marginBottom: 4 }}>{label}</div>
+              <div style={{ fontSize: 22, fontWeight: 700, color: "var(--text)", lineHeight: 1.1 }}>{value}</div>
+              <div style={{ fontSize: 11, color: "var(--textDim)", marginTop: 2 }}>{sub}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Per-assessor bar chart */}
+        <div style={{ ...card }}>
+          <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>Assessor Progress</div>
+          <div style={{ fontSize: 13, color: "var(--textMuted)", marginBottom: 20 }}>
+            {totalIdeas} idea{totalIdeas !== 1 ? "s" : ""} in queue
+          </div>
+
+          {assessorList.length === 0 ? (
+            <div style={{ textAlign: "center", padding: "32px 24px", color: "var(--textMuted)", fontSize: 13 }}>
+              No assessors configured yet. Assign the Assessor role in Team Access.
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+              {assessorStats.map(({ name, assessed, total, pct }) => {
+                const barColor = pct >= 80 ? "var(--teal)" : pct >= 50 ? "var(--accent)" : pct >= 25 ? "var(--gold)" : "var(--textMuted)";
+                const initials = name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+                return (
+                  <div key={name}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                        <div style={{ width: 34, height: 34, borderRadius: "50%", background: "var(--accentBg)", color: "var(--accent)", fontSize: 13, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                          {initials}
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text)" }}>{name}</div>
+                          <div style={{ fontSize: 12, color: "var(--textMuted)" }}>
+                            {assessed} of {total} idea{total !== 1 ? "s" : ""} assessed
+                          </div>
+                        </div>
+                      </div>
+                      <div style={{ textAlign: "right", flexShrink: 0 }}>
+                        <div style={{ fontSize: 22, fontWeight: 900, color: barColor, lineHeight: 1 }}>{pct}%</div>
+                        <div style={{ fontSize: 11, color: "var(--textDim)" }}>{assessed}/{total}</div>
+                      </div>
+                    </div>
+                    <div style={{ height: 10, background: "var(--inputBg)", borderRadius: 99, overflow: "hidden", border: "1px solid var(--cardBorder)" }}>
+                      <div style={{ height: "100%", width: pct + "%", background: barColor, borderRadius: 99, minWidth: assessed > 0 ? 8 : 0 }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   // ── TOP-LEVEL RENDER ───────────────────────────────────────────────────────
   return (
     <div>
@@ -1495,9 +1590,10 @@ Reply ONLY with valid JSON (no markdown):
       {/* Tab navigation */}
       <div style={{ borderBottom: "1px solid var(--cardBorder)", marginBottom: 20, display: "flex" }}>
         {[
-          ["queue",  "Queue",  qCount   > 0 ? qCount   : null, "var(--accentBg)", "var(--accent)"],
-          ["assess", "Assess", null, null, null],
-          ["log",    "Log",    logCount > 0 ? logCount : null, "var(--tealBg)",   "var(--teal)"],
+          ["queue",    "Queue",    qCount   > 0 ? qCount   : null, "var(--accentBg)", "var(--accent)"],
+          ["assess",   "Assess",   null, null, null],
+          ["log",      "Log",      logCount > 0 ? logCount : null, "var(--tealBg)",   "var(--teal)"],
+          ...(isAdmin ? [["progress", "Progress", null, null, null]] : []),
         ].map(([id, label, badge, badgeBg, badgeColor]) => (
           <button key={id} onClick={() => setSubView(id)} style={tabStyle(subView === id)}>
             {label}
@@ -1511,9 +1607,10 @@ Reply ONLY with valid JSON (no markdown):
       </div>
 
       {/* Sub-view rendering */}
-      {subView === "queue"  && renderQueue()}
-      {subView === "assess" && renderAssess()}
-      {subView === "log"    && renderLog()}
+      {subView === "queue"    && renderQueue()}
+      {subView === "assess"   && renderAssess()}
+      {subView === "log"      && renderLog()}
+      {subView === "progress" && isAdmin && renderProgress()}
     </div>
   );
 }

@@ -39,10 +39,11 @@ import EditableCell from "./ui/EditableCell.jsx";
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
 export default function InitiativeProfile({
-  idea, dark, isAdmin, isMobile,
+  idea, dark, isAdmin, isEditor, isMobile,
   onBack, onUpdate, onHide, onMoveToBank, onEdit,
   auditLog, onAssess,
 }) {
+  const canEdit = isAdmin || isEditor;
   // ── Local UI state ─────────────────────────────────────────────────────────
   const [promoting,      setPromoting]      = useState(false);
   const [demoting,       setDemoting]       = useState(false);
@@ -153,12 +154,12 @@ export default function InitiativeProfile({
 
         {/* Admin action buttons */}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {isAdmin && (
+          {canEdit && (
             <button onClick={onEdit} style={{ ...btn(true), fontSize: 13 }}>
               ✎ Edit all fields
             </button>
           )}
-          {isAdmin && nextStage && (
+          {canEdit && nextStage && (
             <button
               onClick={() => setPromoting(true)}
               style={{ ...btn(false), fontSize: 13 }}
@@ -166,7 +167,7 @@ export default function InitiativeProfile({
               Promote to {STAGE_META[nextStage]?.short} →
             </button>
           )}
-          {isAdmin && prevStage && (
+          {canEdit && prevStage && (
             <button
               onClick={() => setDemoting(true)}
               style={{ ...btn(false), fontSize: 13 }}
@@ -174,7 +175,7 @@ export default function InitiativeProfile({
               ← Demote to {STAGE_META[prevStage]?.short}
             </button>
           )}
-          {isAdmin && onMoveToBank && (
+          {canEdit && onMoveToBank && (
             <button
               onClick={() => onMoveToBank(idea)}
               style={{ ...btn(false), fontSize: 13, color: "var(--purple)", border: "1px solid var(--purple)40" }}
@@ -191,7 +192,7 @@ export default function InitiativeProfile({
             </button>
           )}
           {/* Send to TriumAssess — hidden once already awaiting */}
-          {isAdmin && idea.assessmentStatus !== "awaiting" && (
+          {canEdit && idea.assessmentStatus !== "awaiting" && (
             <button
               onClick={sendToTriumAssess}
               disabled={sending}

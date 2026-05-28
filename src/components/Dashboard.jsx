@@ -38,9 +38,10 @@ import ImportButton from "./ui/ImportButton.jsx";
 
 export default function Dashboard({
   portfolio, bank, dark, decisions, actions,
-  onSelectIdea, onNav, onImport, isMobile, bp, isAdmin,
+  onSelectIdea, onNav, onImport, isMobile, bp, isAdmin, isEditor,
   onDeleteItem, onMoveToBank,
 }) {
+  const canEdit = isAdmin || isEditor;
   const isTablet = bp === "tablet";
 
   // ── Filter / sort state ────────────────────────────────────────────────────

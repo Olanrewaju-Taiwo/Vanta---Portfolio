@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as appConfig from "../appConfig.js";
 import type * as assessQueue from "../assessQueue.js";
 import type * as assessments from "../assessments.js";
 import type * as auth from "../auth.js";
@@ -22,6 +23,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  appConfig: typeof appConfig;
   assessQueue: typeof assessQueue;
   assessments: typeof assessments;
   auth: typeof auth;

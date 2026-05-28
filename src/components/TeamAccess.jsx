@@ -90,7 +90,7 @@ export default function TeamAccess() {
         isAssessor: newRoleVal === "viewer" ? false : (currentIsAssessor ?? false),
       });
     } catch (e) {
-      setErr(e.message);
+      setErr(String(e.message || e));
     }
   }
 
@@ -150,8 +150,9 @@ export default function TeamAccess() {
                 }}
                 style={{ ...IS, cursor: "pointer" }}
               >
-                <option value="viewer">Viewer — Read-only access</option>
-                <option value="admin">Admin — Full access + manage team</option>
+                <option value="viewer">Viewer — Read-only, no edits</option>
+                <option value="admin">Admin — Can edit initiatives (± assessor)</option>
+                <option value="superAdmin">Super Admin — Full control + manage team</option>
               </select>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8, paddingBottom: 10 }}>
@@ -216,6 +217,11 @@ export default function TeamAccess() {
                     <span style={{ fontWeight: 600, fontSize: 14, color: "var(--text)" }}>
                       {u.name || "—"}
                     </span>
+                    {u.role === "superAdmin" && (
+                      <span style={{ fontSize: 11, fontWeight: 700, background: "rgba(249,115,22,0.12)", color: "#F97316", padding: "1px 8px", borderRadius: 10 }}>
+                        Super Admin
+                      </span>
+                    )}
                     {u.isAssessor && (
                       <span style={{ fontSize: 11, fontWeight: 700, background: "var(--accentBg)", color: "var(--accent)", padding: "1px 8px", borderRadius: 10 }}>
                         Assessor
@@ -240,6 +246,7 @@ export default function TeamAccess() {
                   >
                     <option value="viewer">Viewer</option>
                     <option value="admin">Admin</option>
+                    <option value="superAdmin">Super Admin</option>
                   </select>
                   <label
                     style={{ display: "flex", alignItems: "center", gap: 5, cursor: u.role === "viewer" ? "not-allowed" : "pointer", userSelect: "none" }}

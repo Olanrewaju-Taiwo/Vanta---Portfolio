@@ -23,7 +23,7 @@ export const DEFAULT_PHASE_CONFIG = [
 
 // ── Auth helpers ──────────────────────────────────────────────────────────────
 
-async function requireAdmin(ctx: any) {
+async function requireSuperAdmin(ctx: any) {
   const userId = await getAuthUserId(ctx);
   if (!userId) throw new Error("Unauthenticated");
   const user = await ctx.db.get(userId);
@@ -32,7 +32,7 @@ async function requireAdmin(ctx: any) {
     .query("userRoles")
     .withIndex("by_email", (q: any) => q.eq("email", user.email))
     .first();
-  if (caller?.role !== "admin") throw new Error("Forbidden: admin only");
+  if (caller?.role !== "superAdmin") throw new Error("Forbidden: super admin only");
 }
 
 // ── Queries ───────────────────────────────────────────────────────────────────
@@ -51,7 +51,7 @@ export const list = query({
 export const set = mutation({
   args: { key: v.string(), value: v.string() },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireSuperAdmin(ctx);
     const existing = await ctx.db
       .query("appConfig")
       .withIndex("by_key", (q) => q.eq("key", args.key))
@@ -67,7 +67,7 @@ export const set = mutation({
 export const remove = mutation({
   args: { key: v.string() },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireSuperAdmin(ctx);
     const existing = await ctx.db
       .query("appConfig")
       .withIndex("by_key", (q) => q.eq("key", args.key))

@@ -178,11 +178,16 @@ export default function App() {
     };
   }, [signOut]);
 
-  // ── Auto-admin: users with role="admin" in userRoles get isAdmin automatically ─
+  // ── Role-based access ──────────────────────────────────────────────────────
+  // superAdmin → auto-gets isAdmin (no PIN needed)
+  // admin      → isEditor (can edit initiatives, cannot manage users or config)
+  // viewer     → read-only
   const myRole = useQuery(api.userRoles.getCurrentRole);
   useEffect(() => {
-    if (myRole?.role === "admin") setIsAdmin(true);
+    if (myRole?.role === "superAdmin") setIsAdmin(true);
   }, [myRole]);
+  // isEditor: true for admin, superAdmin, or PIN-based admin
+  const isEditor = isAdmin || myRole?.role === "admin" || myRole?.role === "superAdmin";
 
   // ── Convex portfolio mutations ─────────────────────────────────────────────
   const cvxPortfolio      = useQuery(api.portfolio.list);
@@ -607,6 +612,7 @@ export default function App() {
           idea={selectedIdea}
           dark={dark}
           isAdmin={isAdmin}
+          isEditor={isEditor}
           isMobile={isMobile}
           onBack={() => setSelectedIdea(null)}
           onUpdate={handleUpdateIdea}
@@ -648,18 +654,19 @@ export default function App() {
             onImport={null}
             isMobile={isMobile} bp={bp}
             isAdmin={isAdmin}
+            isEditor={isEditor}
             onDeleteItem={async (id) => { await rmvPortfolioMut({ id }); }}
             onMoveToBank={handleMoveToBank}
           />
         );
       case "team":
-        return <TeamAccess />;
+        return isAdmin ? <TeamAccess /> : null;
       case "config":
         return isAdmin ? <AppConfig /> : null;
       case "bank_view":
         return (
           <BankView
-            bank={bank} isAdmin={isAdmin}
+            bank={bank} isAdmin={isAdmin} isEditor={isEditor}
             onMoveToDashboard={handleMoveToDashboard}
             onImport={null}
           />
@@ -677,7 +684,7 @@ export default function App() {
       case "financials":
         return (
           <FinancialSummary
-            portfolio={portfolio} isAdmin={isAdmin} onUpdate={handleUpdateIdea}
+            portfolio={portfolio} isAdmin={isAdmin} isEditor={isEditor} onUpdate={handleUpdateIdea}
           />
         );
       case "risk":

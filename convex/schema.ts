@@ -28,7 +28,7 @@ export default defineSchema({
 
   userRoles: defineTable({
     email:      v.string(),
-    role:       v.union(v.literal("admin"), v.literal("viewer")),
+    role:       v.union(v.literal("superAdmin"), v.literal("admin"), v.literal("viewer")),
     name:       v.optional(v.string()),
     isAssessor: v.optional(v.boolean()),
   }).index("by_email", ["email"]),

@@ -7,8 +7,20 @@ async function requireAuth(ctx: { auth: { getUserIdentity: () => Promise<unknown
   if (!identity) throw new Error("Unauthenticated");
 }
 
-// Only users with role="admin" in the userRoles table may manage roles.
-// Looks up the caller's email from the users table (not the JWT, which doesn't carry email).
+// Only superAdmin users may manage user roles.
+async function requireSuperAdmin(ctx: any) {
+  const userId = await getAuthUserId(ctx);
+  if (!userId) throw new Error("Unauthenticated");
+  const user = await ctx.db.get(userId);
+  if (!user?.email) throw new Error("Caller has no email on record");
+  const caller = await ctx.db
+    .query("userRoles")
+    .withIndex("by_email", (q: any) => q.eq("email", user.email))
+    .first();
+  if (caller?.role !== "superAdmin") throw new Error("Forbidden: super admin only");
+}
+
+// superAdmin or admin may read role data.
 async function requireAdmin(ctx: any) {
   const userId = await getAuthUserId(ctx);
   if (!userId) throw new Error("Unauthenticated");
@@ -18,7 +30,7 @@ async function requireAdmin(ctx: any) {
     .query("userRoles")
     .withIndex("by_email", (q: any) => q.eq("email", user.email))
     .first();
-  if (caller?.role !== "admin") throw new Error("Forbidden: admin only");
+  if (caller?.role !== "superAdmin" && caller?.role !== "admin") throw new Error("Forbidden: admin only");
 }
 
 export const getCurrentRole = query({
@@ -57,12 +69,12 @@ export const getByEmail = query({
 export const set = mutation({
   args: {
     email:      v.string(),
-    role:       v.union(v.literal("admin"), v.literal("viewer")),
+    role:       v.union(v.literal("superAdmin"), v.literal("admin"), v.literal("viewer")),
     name:       v.optional(v.string()),
     isAssessor: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireSuperAdmin(ctx);
     // Viewers are never assessors — enforce server-side regardless of what was sent
     const isAssessor = args.role === "viewer" ? false : (args.isAssessor ?? false);
     const existing = await ctx.db
@@ -85,7 +97,7 @@ export const set = mutation({
 export const remove = mutation({
   args: { email: v.string() },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireSuperAdmin(ctx);
     const existing = await ctx.db
       .query("userRoles")
       .withIndex("by_email", (q) => q.eq("email", args.email))

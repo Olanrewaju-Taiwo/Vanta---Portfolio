@@ -340,12 +340,12 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
           {cfg.showFinancials && (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: 8, marginBottom: 10 }}>
               {[
-                cfg.stats.total          && ["Total initiatives",  total,           "var(--text)"],
-                cfg.stats.ideas          && ["Ideas",              ideaCount,       "var(--purple)"],
-                cfg.stats.pretotypes     && ["Pretotypes",         pretotypeCount,  "var(--gold)"],
-                cfg.stats.mvp            && ["MVPs",               mvpCount,        "#1D9E75"],
-                cfg.stats.ventures       && ["Ventures",           ventureCount,    "var(--teal)"],
-                cfg.stats.capitalDeployed && ["Capital deployed",  fmt(totalDep),  "var(--accent)"],
+                cfg.stats.total          && ["Total initiatives",                                   total,          "var(--text)"],
+                cfg.stats.ideas          && [stageById("Idea").short || "Ideas",                    ideaCount,      stageById("Idea").color || "var(--purple)"],
+                cfg.stats.pretotypes     && [stageById("Pretotype").short || "Pretotypes",          pretotypeCount, stageById("Pretotype").color || "var(--gold)"],
+                cfg.stats.mvp            && [stageById("MVP").short || "MVPs",                      mvpCount,       stageById("MVP").color || "#1D9E75"],
+                cfg.stats.ventures       && [stageById("Venture/Platform (Built)").short || "Ventures", ventureCount, stageById("Venture/Platform (Built)").color || "var(--teal)"],
+                cfg.stats.capitalDeployed && ["Capital deployed",                                   fmt(totalDep),  "var(--accent)"],
               ].filter(Boolean).map(([l, v, c]) => (
                 <div
                   key={l}
@@ -369,21 +369,23 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                 {visibleStages.map((s) => {
                   const c = displayPortfolio.filter((p) => p.stage === s).length;
                   if (!c || !visibleTotal) return null;
-                  const pct = (c / visibleTotal) * 100;
-                  const m   = STAGE_META[s];
-                  return <div key={s} title={s + ": " + c} style={{ width: pct + "%", background: m.color }} />;
+                  const pct   = (c / visibleTotal) * 100;
+                  const color = stageById(s).color || STAGE_META[s]?.color || "#888";
+                  return <div key={s} title={s + ": " + c} style={{ width: pct + "%", background: color }} />;
                 })}
               </div>
-              {/* Legend */}
+              {/* Legend — short labels from config */}
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                 {visibleStages.map((s) => {
-                  const c = displayPortfolio.filter((p) => p.stage === s).length;
+                  const c     = displayPortfolio.filter((p) => p.stage === s).length;
                   if (!c) return null;
-                  const m = STAGE_META[s];
+                  const cfg_s = stageById(s);
+                  const color = cfg_s.color || STAGE_META[s]?.color || "#888";
+                  const label = cfg_s.short || cfg_s.label || STAGE_META[s]?.short || s;
                   return (
                     <div key={s} style={{ display: "flex", alignItems: "center", gap: 3, fontSize: 10, color: MC.textSub }}>
-                      <div style={{ width: 5, height: 5, borderRadius: "50%", background: m.color }} />
-                      {m.short} <span style={{ fontWeight: 700, color: MC.text }}>{c}</span>
+                      <div style={{ width: 5, height: 5, borderRadius: "50%", background: color }} />
+                      {label} <span style={{ fontWeight: 700, color: MC.text }}>{c}</span>
                     </div>
                   );
                 })}
