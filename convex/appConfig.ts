@@ -1,6 +1,6 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
-import { getAuthUserId } from "@convex-dev/auth/server";
+import { requireSuperAdmin } from "./authz";
 
 // ── Default display configuration ────────────────────────────────────────────
 
@@ -20,20 +20,6 @@ export const DEFAULT_PHASE_CONFIG = [
   { id: "Built",          label: "Built",          bg: "#E6F1FB", color: "#185FA5" },
   { id: "Invested",       label: "Invested",       bg: "#EEEDFE", color: "#534AB7" },
 ];
-
-// ── Auth helpers ──────────────────────────────────────────────────────────────
-
-async function requireSuperAdmin(ctx: any) {
-  const userId = await getAuthUserId(ctx);
-  if (!userId) throw new Error("Unauthenticated");
-  const user = await ctx.db.get(userId);
-  if (!user?.email) throw new Error("No email on record");
-  const caller = await ctx.db
-    .query("userRoles")
-    .withIndex("by_email", (q: any) => q.eq("email", user.email))
-    .first();
-  if (caller?.role !== "superAdmin") throw new Error("Forbidden: super admin only");
-}
 
 // ── Queries ───────────────────────────────────────────────────────────────────
 

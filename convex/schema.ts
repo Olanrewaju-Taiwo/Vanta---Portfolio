@@ -31,7 +31,10 @@ export default defineSchema({
     role:       v.union(v.literal("superAdmin"), v.literal("admin"), v.literal("viewer")),
     name:       v.optional(v.string()),
     isAssessor: v.optional(v.boolean()),
-  }).index("by_email", ["email"]),
+  })
+    .index("by_email", ["email"])
+    .index("by_role", ["role"])
+    .index("by_isAssessor", ["isAssessor"]),
 
   assessQueue: defineTable({
     name:             v.string(),

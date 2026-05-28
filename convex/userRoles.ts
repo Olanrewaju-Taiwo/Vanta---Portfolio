@@ -1,48 +1,7 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
-
-async function requireAuth(ctx: { auth: { getUserIdentity: () => Promise<unknown> } }) {
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity) throw new Error("Unauthenticated");
-}
-
-// Only superAdmin users may manage user roles.
-// Bootstrap exception: if no superAdmin exists yet, any authenticated user may
-// create the first one so the system isn't permanently locked out.
-async function requireSuperAdmin(ctx: any) {
-  const userId = await getAuthUserId(ctx);
-  if (!userId) throw new Error("Unauthenticated");
-  const user = await ctx.db.get(userId);
-  if (!user?.email) throw new Error("Caller has no email on record");
-
-  const anySuperAdmin = await ctx.db
-    .query("userRoles")
-    .filter((q: any) => q.eq(q.field("role"), "superAdmin"))
-    .first();
-
-  // No super admin exists yet — allow bootstrap
-  if (!anySuperAdmin) return;
-
-  const caller = await ctx.db
-    .query("userRoles")
-    .withIndex("by_email", (q: any) => q.eq("email", user.email))
-    .first();
-  if (caller?.role !== "superAdmin") throw new Error("Forbidden: super admin only");
-}
-
-// superAdmin or admin may read role data.
-async function requireAdmin(ctx: any) {
-  const userId = await getAuthUserId(ctx);
-  if (!userId) throw new Error("Unauthenticated");
-  const user = await ctx.db.get(userId);
-  if (!user?.email) throw new Error("Caller has no email on record");
-  const caller = await ctx.db
-    .query("userRoles")
-    .withIndex("by_email", (q: any) => q.eq("email", user.email))
-    .first();
-  if (caller?.role !== "superAdmin" && caller?.role !== "admin") throw new Error("Forbidden: admin only");
-}
+import { requireAuth, requireAdmin, requireSuperAdmin } from "./authz";
 
 export const getCurrentRole = query({
   args: {},
@@ -61,15 +20,26 @@ export const getCurrentRole = query({
 export const list = query({
   args: {},
   handler: async (ctx) => {
-    await requireAuth(ctx);
+    await requireAdmin(ctx);
     return await ctx.db.query("userRoles").collect();
+  },
+});
+
+export const listAssessors = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAuth(ctx);
+    return await ctx.db
+      .query("userRoles")
+      .withIndex("by_isAssessor", (q) => q.eq("isAssessor", true))
+      .collect();
   },
 });
 
 export const getByEmail = query({
   args: { email: v.string() },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requireAdmin(ctx);
     return await ctx.db
       .query("userRoles")
       .withIndex("by_email", (q) => q.eq("email", args.email))
