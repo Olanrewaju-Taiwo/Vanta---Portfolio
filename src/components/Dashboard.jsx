@@ -1,16 +1,46 @@
 /**
- * Dashboard.jsx — Portfolio Dashboard
- * Design: Neomorphic stat cards · Spatial kanban · Glassmorphic filters
- * Brand: Lato · Orange / Ash / Black
+ * Dashboard.jsx — Portfolio Dashboard (living summary)
+ * Design: Warm Paper / Charcoal soft-ambient bento · Orange accent · Lato
+ *
+ * The dashboard is a summary of what is happening — it never lists the whole
+ * portfolio. Layout: KPI band → spotlight carousel of latest updates +
+ * portfolio pulse rail → attention tiles → stage lifecycle timeline with
+ * drill-down on selection.
  */
 
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { STAGES, STAGE_META, RAG_META, PIPELINE_PHASE_META } from "../constants.js";
 import { fmt } from "../utils.js";
-import { card, IS, btn } from "../styles.js";
+import { card, btn } from "../styles.js";
 import ImportButton from "./ui/ImportButton.jsx";
 
 const O = "#F97316";
+
+/** Material Symbols icon shorthand. */
+function MIcon({ name, size = 20, style }) {
+  return (
+    <span className="material-symbols-outlined" style={{ fontSize: size, ...style }}>
+      {name}
+    </span>
+  );
+}
+
+/** Two-letter monogram for initiative avatars. */
+function initials(name) {
+  const words = (name || "?").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "?";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[1][0]).toUpperCase();
+}
+
+/** Per-stage Material icon for the lifecycle timeline. */
+const STAGE_ICONS = {
+  "Idea":                        "lightbulb",
+  "Pretotype":                   "biotech",
+  "MVP":                         "construction",
+  "Venture/Platform (Built)":    "apartment",
+  "Venture/Platform (Invested)": "paid",
+};
 
 // ── STAT CARD ──────────────────────────────────────────────────────────────────
 function StatCard({ label, value, sub, accentColor, clickable, onClick, dark }) {
@@ -191,6 +221,267 @@ function IdeaCard({ idea, meta, idx, total, onSelect, isSunset }) {
   );
 }
 
+// ── SPOTLIGHT CAROUSEL — auto-rotating "what's happening" hero ─────────────────
+function Spotlight({ stories, onSelect }) {
+  const [idx, setIdx]       = useState(0);
+  const [paused, setPaused] = useState(false);
+
+  // Keep index valid when the story list changes
+  useEffect(() => { if (idx >= stories.length) setIdx(0); }, [stories.length, idx]);
+
+  // Auto-advance every 7 s unless hovered
+  useEffect(() => {
+    if (paused || stories.length < 2) return;
+    const t = setInterval(() => setIdx((i) => (i + 1) % stories.length), 7000);
+    return () => clearInterval(t);
+  }, [paused, stories.length]);
+
+  if (!stories.length) return null;
+  const idea = stories[Math.min(idx, stories.length - 1)];
+  const meta = STAGE_META[idea.stage] || STAGE_META["Idea"];
+  const r    = RAG_META[idea.rag] || RAG_META["Amber"];
+
+  const navBtn = (disabled) => ({
+    background: "var(--bgSub)", border: "none", borderRadius: "50%",
+    width: 30, height: 30, display: "flex", alignItems: "center", justifyContent: "center",
+    cursor: "pointer", color: "var(--textMuted)", opacity: disabled ? 0.35 : 1,
+    fontFamily: "inherit", flexShrink: 0,
+  });
+
+  return (
+    <div
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      style={{
+        background: "var(--card)", borderRadius: 18,
+        boxShadow: "var(--cardShadow)",
+        padding: "20px 22px",
+        display: "flex", flexDirection: "column",
+        minHeight: 260, overflow: "hidden",
+      }}
+    >
+      {/* Strip header */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{
+            fontSize: 10, fontWeight: 800, color: O,
+            background: "var(--accentBg)", borderRadius: 20, padding: "3px 10px",
+            textTransform: "uppercase", letterSpacing: "1px",
+          }}>What's happening</span>
+          <span style={{ fontSize: 10.5, color: "var(--textDim)", fontWeight: 600 }}>
+            {idx + 1} / {stories.length}
+          </span>
+        </div>
+        <div style={{ display: "flex", gap: 5 }}>
+          <button onClick={() => setIdx((i) => (i - 1 + stories.length) % stories.length)} style={navBtn(stories.length < 2)} title="Previous">
+            <MIcon name="chevron_left" size={18} />
+          </button>
+          <button onClick={() => setIdx((i) => (i + 1) % stories.length)} style={navBtn(stories.length < 2)} title="Next">
+            <MIcon name="chevron_right" size={18} />
+          </button>
+        </div>
+      </div>
+
+      {/* Story — keyed so each change slides in */}
+      <div key={idea.id} className="sv-stage-panel" style={{ display: "flex", gap: 18, flex: 1 }}>
+        <div style={{
+          width: 64, height: 64, borderRadius: 16, flexShrink: 0,
+          background: meta.color + "16", color: meta.color,
+          display: "flex", alignItems: "center", justifyContent: "center",
+          fontSize: 20, fontWeight: 800,
+        }}>
+          {initials(idea.name)}
+        </div>
+
+        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap", marginBottom: 6 }}>
+            <span className="font-display" style={{ fontSize: 20, fontWeight: 800, color: "var(--text)" }}>
+              {idea.name}
+            </span>
+            <span style={{
+              fontSize: 10, fontWeight: 800, color: "#fff", background: meta.color,
+              borderRadius: 20, padding: "2px 10px", letterSpacing: "0.4px",
+            }}>{meta.short}</span>
+            <span style={{
+              display: "inline-flex", alignItems: "center", gap: 4,
+              fontSize: 10, fontWeight: 800, color: r.dot, background: r.dot + "16",
+              borderRadius: 20, padding: "2px 9px", textTransform: "uppercase",
+            }}>
+              <span style={{ width: 6, height: 6, borderRadius: "50%", background: r.dot }} />
+              {idea.rag || "Amber"}
+            </span>
+            {idea.lead && <span style={{ fontSize: 11, color: "var(--textDim)" }}>{idea.lead}</span>}
+          </div>
+
+          {idea.milestones && (
+            <div style={{ fontSize: 14.5, lineHeight: 1.65, color: "var(--textMuted)", marginBottom: 10 }}>
+              {idea.milestones}
+            </div>
+          )}
+
+          {idea.nextStep && (
+            <div style={{
+              background: meta.color + "0e", borderRadius: 12,
+              padding: "10px 14px", marginBottom: 10,
+            }}>
+              <div style={{ fontSize: 9, fontWeight: 800, color: meta.color, textTransform: "uppercase", letterSpacing: "0.8px", marginBottom: 2 }}>
+                Next milestone
+              </div>
+              <div style={{ fontSize: 13, lineHeight: 1.55, color: "var(--text)" }}>{idea.nextStep}</div>
+            </div>
+          )}
+
+          <div style={{ marginTop: "auto", display: "flex", alignItems: "center", gap: 14 }}>
+            {idea.capitalDeployed > 0 && (
+              <span style={{ fontSize: 13, fontWeight: 800, color: O }}>{fmt(idea.capitalDeployed)} deployed</span>
+            )}
+            <button
+              onClick={() => onSelect(idea)}
+              style={{
+                marginLeft: "auto",
+                background: "var(--accent)", color: "#fff", border: "none",
+                borderRadius: 9, padding: "7px 16px",
+                fontSize: 12, fontWeight: 800, cursor: "pointer", fontFamily: "inherit",
+                boxShadow: "var(--accentGlow)",
+              }}
+            >Open profile</button>
+          </div>
+        </div>
+      </div>
+
+      {/* Dot indicators */}
+      {stories.length > 1 && (
+        <div style={{ display: "flex", gap: 5, justifyContent: "center", marginTop: 14 }}>
+          {stories.map((s, i) => (
+            <span
+              key={s.id}
+              onClick={() => setIdx(i)}
+              style={{
+                width: i === idx ? 18 : 6, height: 6, borderRadius: 3,
+                background: i === idx ? O : "var(--scrollbar)",
+                cursor: "pointer", transition: "all 0.25s ease",
+              }}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── PULSE RAIL — stage mix + capital progress ──────────────────────────────────
+function PulseRail({ stageFinancials, portfolio, totalDep, totalNeed, redCount }) {
+  const total = portfolio.length || 1;
+  return (
+    <div style={{
+      background: "var(--card)", borderRadius: 18,
+      boxShadow: "var(--cardShadow)",
+      padding: "20px 22px",
+      display: "flex", flexDirection: "column", gap: 12,
+    }}>
+      <div className="font-display" style={{ fontSize: 15, fontWeight: 800, color: "var(--text)" }}>
+        Portfolio pulse
+      </div>
+
+      {stageFinancials.map(({ stage, meta, count }) => (
+        <div key={stage}>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, marginBottom: 4 }}>
+            <span style={{ color: "var(--textMuted)", fontWeight: 600 }}>{meta.short}</span>
+            <span style={{ fontWeight: 800, color: "var(--text)" }}>{count}</span>
+          </div>
+          <div style={{ height: 6, borderRadius: 4, background: "var(--bgSub)", overflow: "hidden" }}>
+            <div style={{
+              width: `${(count / total) * 100}%`, height: "100%",
+              background: meta.color, borderRadius: 4,
+              transition: "width 0.6s ease",
+            }} />
+          </div>
+        </div>
+      ))}
+
+      <div style={{ borderTop: "1px solid var(--cardBorder)", paddingTop: 12, marginTop: 2 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, marginBottom: 4 }}>
+          <span style={{ color: "var(--textMuted)", fontWeight: 600 }}>Capital deployed</span>
+          <span style={{ fontWeight: 800, color: O }}>
+            {fmt(totalDep)}{totalNeed > 0 ? ` / ${fmt(totalNeed)}` : ""}
+          </span>
+        </div>
+        {totalNeed > 0 && (
+          <div style={{ height: 6, borderRadius: 4, background: "var(--bgSub)", overflow: "hidden" }}>
+            <div style={{
+              width: `${Math.min((totalDep / totalNeed) * 100, 100)}%`, height: "100%",
+              background: `linear-gradient(90deg, ${O}, #EA6A0A)`, borderRadius: 4,
+              transition: "width 0.6s ease",
+            }} />
+          </div>
+        )}
+      </div>
+
+      <div style={{
+        display: "flex", alignItems: "center", gap: 10,
+        borderTop: "1px solid var(--cardBorder)", paddingTop: 12,
+      }}>
+        <div style={{
+          width: 34, height: 34, borderRadius: "50%",
+          background: redCount > 0 ? "var(--redBg)" : "var(--greenBg)",
+          display: "flex", alignItems: "center", justifyContent: "center",
+          color: redCount > 0 ? "var(--red)" : "var(--green)",
+        }}>
+          <MIcon name={redCount > 0 ? "warning" : "check_circle"} size={18} />
+        </div>
+        <div>
+          <div style={{ fontSize: 12, fontWeight: 800, color: "var(--text)" }}>
+            {redCount > 0 ? `${redCount} red flag${redCount > 1 ? "s" : ""}` : "No red flags"}
+          </div>
+          <div style={{ fontSize: 10.5, color: "var(--textDim)" }}>across the active portfolio</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── ATTENTION TILE ─────────────────────────────────────────────────────────────
+function AttentionTile({ icon, iconColor, title, sub, onClick, dashed }) {
+  const [hov, setHov] = useState(false);
+  return (
+    <div
+      onClick={onClick}
+      onMouseEnter={() => setHov(true)}
+      onMouseLeave={() => setHov(false)}
+      style={{
+        background: dashed ? "transparent" : "var(--card)",
+        border: dashed ? "2px dashed var(--inputBorder)" : "none",
+        borderColor: dashed && hov ? "var(--accentBorder)" : undefined,
+        borderRadius: 16,
+        boxShadow: dashed ? "none" : hov ? "var(--cardShadowHover)" : "var(--cardShadowSm)",
+        padding: "14px 16px",
+        display: "flex", alignItems: "center", gap: 12,
+        cursor: "pointer",
+        transform: hov && !dashed ? "translateY(-3px)" : "translateY(0)",
+        transition: "all 0.2s ease",
+      }}
+    >
+      <div style={{
+        width: 38, height: 38, borderRadius: 12, flexShrink: 0,
+        background: iconColor + "16", color: iconColor,
+        display: "flex", alignItems: "center", justifyContent: "center",
+      }}>
+        <MIcon name={icon} size={19} />
+      </div>
+      <div style={{ minWidth: 0 }}>
+        <div style={{
+          fontSize: 12.5, fontWeight: 800, color: "var(--text)",
+          whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+        }}>{title}</div>
+        <div style={{
+          fontSize: 10.5, color: "var(--textDim)",
+          whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+        }}>{sub}</div>
+      </div>
+    </div>
+  );
+}
+
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 export default function Dashboard({
   portfolio, bank, dark, decisions, actions,
@@ -200,14 +491,9 @@ export default function Dashboard({
   const canEdit = isAdmin || isEditor;
   const isTablet = bp === "tablet";
 
-  const [fStage, setFStage]         = useState("All");
-  const [fLead,  setFLead]          = useState("All");
-  const [fRag,   setFRag]           = useState("All");
-  const [sortBy, setSortBy]         = useState("default");
-  const [showSunset, setShowSunset] = useState(true);
-  const [search, setSearch]         = useState("");
   const [showManager,  setShowManager]  = useState(false);
   const [mgrSelected,  setMgrSelected]  = useState(new Set());
+  const [drillStage,   setDrillStage]   = useState(null); // lifecycle drill-down
 
   const bankList  = bank || [];
   const isSunset  = (p) => p.phase?.toLowerCase() === "sunsetted";
@@ -217,7 +503,21 @@ export default function Dashboard({
   const ventureCount = portfolio.filter(
     (p) => p.stage?.includes("Venture") || p.stage?.includes("Platform")
   ).length;
-  const leads = ["All", ...new Set(portfolio.map((p) => p.lead).filter(Boolean))];
+  const redFlags       = active.filter((p) => p.rag === "Red");
+  const overdueActions = (actions || []).filter(
+    (a) => a.status !== "Closed" && a.dueDate && new Date(a.dueDate) < new Date()
+  );
+
+  // Spotlight stories: active initiatives with something to tell — riskiest first
+  const stories = useMemo(() => {
+    const ragRank = { Red: 0, Amber: 1, Green: 2 };
+    const pool = active.filter((p) => p.milestones || p.nextStep);
+    return (pool.length ? pool : active).slice().sort((a, b) => {
+      const rr = (ragRank[a.rag] ?? 1) - (ragRank[b.rag] ?? 1);
+      if (rr !== 0) return rr;
+      return (b.capitalDeployed || 0) - (a.capitalDeployed || 0);
+    });
+  }, [portfolio]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const normBankPhase = (phase) => {
     const p = (phase || "").toLowerCase().trim();
@@ -235,32 +535,6 @@ export default function Dashboard({
     }))
     .filter(({ count }) => count > 0);
 
-  const filtered = portfolio.filter((p) => {
-    if (!showSunset && isSunset(p)) return false;
-    const q = search.toLowerCase();
-    return (
-      (!q ||
-        p.name.toLowerCase().includes(q) ||
-        (p.description || "").toLowerCase().includes(q)) &&
-      (fStage === "All" || p.stage === fStage) &&
-      (fLead  === "All" || p.lead  === fLead) &&
-      (fRag   === "All" || p.rag   === fRag)
-    );
-  });
-
-  const sortedFiltered = [...filtered].sort((a, b) => {
-    if (sortBy === "name")    return a.name.localeCompare(b.name);
-    if (sortBy === "capital") return (b.capitalDeployed || 0) - (a.capitalDeployed || 0);
-    if (sortBy === "rating")  return (b.rating || 0) - (a.rating || 0);
-    return 0;
-  });
-
-  const byStage = STAGES.map((stage) => ({
-    stage,
-    meta:  STAGE_META[stage],
-    ideas: sortedFiltered.filter((p) => p.stage === stage),
-  })).filter((g) => g.ideas.length > 0);
-
   const stageFinancials = STAGES.map((s) => ({
     stage:       s,
     meta:        STAGE_META[s],
@@ -269,12 +543,6 @@ export default function Dashboard({
     deployed:    portfolio.filter((p) => p.stage === s).reduce((t, p) => t + (p.capitalDeployed || 0), 0),
     needed:      portfolio.filter((p) => p.stage === s).reduce((t, p) => t + (p.capitalNeeded  || 0), 0),
   })).filter((s) => s.count > 0);
-
-  const kanbanCols = isMobile
-    ? "1fr"
-    : isTablet
-    ? `repeat(${Math.min(byStage.length, 2)},minmax(0,1fr))`
-    : `repeat(${byStage.length},minmax(0,1fr))`;
 
   return (
     <div>
@@ -301,7 +569,9 @@ export default function Dashboard({
               borderRadius: "50%", background: O,
               boxShadow: "0 0 6px rgba(249,115,22,0.5)",
             }}/>
-            Trium Limited ·{" "}
+            {portfolio.length} initiatives · {redFlags.length > 0
+              ? `${redFlags.length} need${redFlags.length === 1 ? "s" : ""} attention`
+              : "all healthy"} · {fmt(totalDep)} deployed ·{" "}
             {new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" })}
           </div>
         </div>
@@ -461,7 +731,7 @@ export default function Dashboard({
               Idea Bank
             </span>
             <span style={{
-              fontSize: 13, fontWeight: 800, color: "var(--text)",
+              fontSize: 13, fontWeight: 800,
               background: "var(--accentBg)",
               border: "1px solid var(--accentBorder)",
               padding: "1px 8px", borderRadius: 20, color: O,
@@ -497,209 +767,179 @@ export default function Dashboard({
         </div>
       )}
 
-      {/* ── Stage distribution bar ── */}
-      <div style={{ ...card, marginBottom: 14, padding: "12px 16px" }}>
+      {/* ── Spotlight + pulse rail ── */}
+      {portfolio.length > 0 && (
         <div style={{
-          display: "flex", height: 8, borderRadius: 6,
-          overflow: "hidden", gap: 2, marginBottom: 10,
-          boxShadow: "var(--cardShadowPress)",
+          display: "grid",
+          gridTemplateColumns: isMobile || isTablet ? "1fr" : "2fr 1fr",
+          gap: 14, marginBottom: 14, alignItems: "stretch",
         }}>
-          {STAGES.map((s) => {
-            const c = portfolio.filter((p) => p.stage === s).length;
-            const pct = portfolio.length ? (c / portfolio.length) * 100 : 0;
-            const m = STAGE_META[s];
-            return pct > 0 ? (
-              <div
-                key={s}
-                title={`${s}: ${c}`}
-                style={{
-                  width: pct + "%",
-                  background: `linear-gradient(90deg, ${m.color}cc, ${m.color})`,
-                  transition: "width 0.4s ease",
-                }}
-              />
-            ) : null;
-          })}
+          <Spotlight stories={stories} onSelect={onSelectIdea} />
+          <PulseRail
+            stageFinancials={stageFinancials}
+            portfolio={portfolio}
+            totalDep={totalDep}
+            totalNeed={totalNeed}
+            redCount={redFlags.length}
+          />
         </div>
-        <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-          {stageFinancials.map(({ stage, meta, count, deployed }) => (
-            <div key={stage} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11 }}>
-              <div style={{
-                width: 8, height: 8, borderRadius: "50%",
-                background: meta.color, flexShrink: 0,
-                boxShadow: `0 0 5px ${meta.color}88`,
-              }}/>
-              <span style={{ color: "var(--textMuted)", fontWeight: 600 }}>{meta.short}</span>
-              <span style={{ fontWeight: 800, color: "var(--text)" }}>{count}</span>
-              {deployed > 0 && (
-                <span style={{ color: O, fontWeight: 700 }}>· {fmt(deployed)}</span>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
+      )}
 
-      {/* ── Filters — glass bar ── */}
+      {/* ── Attention tiles ── */}
       <div style={{
-        display: "flex", gap: 8, marginBottom: 16,
-        flexWrap: "wrap", alignItems: "center",
-        padding: "10px 14px",
-        background: "var(--glassCardBg)",
-        backdropFilter: "blur(12px) saturate(150%)",
-        WebkitBackdropFilter: "blur(12px) saturate(150%)",
-        border: "1px solid var(--glassBorder)",
-        borderRadius: 12,
-        boxShadow: "var(--cardShadowSm)",
+        display: "grid",
+        gridTemplateColumns: isMobile ? "1fr" : "repeat(auto-fit,minmax(230px,1fr))",
+        gap: 12, marginBottom: 14,
       }}>
-        <input
-          style={{ ...IS, width: 170, padding: "7px 12px", fontSize: 12 }}
-          placeholder="Search initiatives…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        {[
-          { value: fStage, onChange: setFStage, options: [["All", "All stages"], ...STAGES.map(s => [s, STAGE_META[s]?.short || s])] },
-          { value: fLead,  onChange: setFLead,  options: leads.map(l => [l, l === "All" ? "All leads" : l]) },
-          { value: fRag,   onChange: setFRag,   options: [["All","All RAG"],["Green","Green"],["Amber","Amber"],["Red","Red"]] },
-          { value: sortBy, onChange: setSortBy, options: [["default","Default"],["name","Name A–Z"],["capital","Capital ↓"],["rating","Rating ↓"]] },
-        ].map((sel, i) => (
-          <select
-            key={i}
-            value={sel.value}
-            onChange={(e) => sel.onChange(e.target.value)}
-            style={{ ...IS, width: "auto", fontSize: 12, cursor: "pointer", padding: "7px 12px" }}
-          >
-            {sel.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
+        {redFlags.slice(0, 3).map((p) => (
+          <AttentionTile
+            key={p.id}
+            icon="warning"
+            iconColor="var(--red)"
+            title={p.name}
+            sub={p.ragDriver || p.nextStep || "Red RAG status — needs attention"}
+            onClick={() => onSelectIdea(p)}
+          />
         ))}
-        <button
-          onClick={() => setShowSunset((s) => !s)}
-          style={{
-            ...btn(showSunset),
-            fontSize: 12, padding: "7px 12px",
-          }}
-        >
-          {showSunset ? "Hide sunsetted" : "Show sunsetted"}
-        </button>
-        {(search || fStage !== "All" || fLead !== "All" || fRag !== "All") && (
-          <button
-            onClick={() => { setSearch(""); setFStage("All"); setFLead("All"); setFRag("All"); }}
-            style={{ ...btn(false, false, true), fontSize: 12, padding: "6px 10px" }}
-          >
-            ✕ Clear
-          </button>
+        {overdueActions.length > 0 && (
+          <AttentionTile
+            icon="schedule"
+            iconColor="var(--gold)"
+            title={`${overdueActions.length} overdue action${overdueActions.length > 1 ? "s" : ""}`}
+            sub="Open Decisions & Actions"
+            onClick={() => onNav("decisions")}
+          />
         )}
-        <span style={{
-          fontSize: 12, color: "var(--textMuted)", marginLeft: "auto",
-          fontWeight: 600,
-        }}>
-          {filtered.length} initiatives
-        </span>
+        <AttentionTile
+          icon="add"
+          iconColor={O}
+          title="New opportunity"
+          sub="Submit an idea through Intake"
+          onClick={() => onNav("intake")}
+          dashed
+        />
       </div>
 
-      {/* ── Empty state ── */}
-      {filtered.length === 0 && (
-        <div style={{
-          textAlign: "center", padding: "80px 20px",
-          background: "var(--card)",
-          borderRadius: 16,
-          border: "1px solid var(--cardBorder)",
-          boxShadow: "var(--cardShadow)",
-        }}>
-          <div style={{ fontSize: 48, marginBottom: 16, opacity: 0.18 }}>◈</div>
-          <div style={{ fontSize: 20, fontWeight: 900, marginBottom: 8, color: "var(--text)" }}>
-            {portfolio.length === 0 ? "No initiatives yet" : "No results"}
+      {/* ── Stage lifecycle timeline + drill-down ── */}
+      {portfolio.length > 0 && (
+        <div style={{ ...card, padding: "20px 22px", marginBottom: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 22, flexWrap: "wrap", gap: 8 }}>
+            <div className="font-display" style={{ fontSize: 15, fontWeight: 800, color: "var(--text)" }}>
+              Venture stage lifecycle
+            </div>
+            <div style={{ fontSize: 10.5, color: "var(--textDim)", fontWeight: 600 }}>
+              select a stage to see its initiatives
+            </div>
           </div>
-          <div style={{ fontSize: 14, color: "var(--textMuted)", marginBottom: 28 }}>
-            {portfolio.length === 0
-              ? "Start by submitting your first idea through Idea Intake."
-              : "Try adjusting your filters or search term."}
+
+          {/* Timeline */}
+          <div style={{ overflowX: "auto", paddingBottom: 6 }}>
+            <div style={{ minWidth: 560, display: "flex", justifyContent: "space-between", position: "relative", padding: "0 12px" }}>
+              <div style={{
+                position: "absolute", top: 26, left: 40, right: 40, height: 2,
+                background: "var(--bgSub)", zIndex: 0,
+              }}/>
+              {STAGES.map((s) => {
+                const meta   = STAGE_META[s];
+                const count  = portfolio.filter((p) => p.stage === s).length;
+                const activeStage = drillStage === s;
+                const has    = count > 0;
+                return (
+                  <div
+                    key={s}
+                    onClick={() => has && setDrillStage(activeStage ? null : s)}
+                    style={{
+                      position: "relative", zIndex: 1,
+                      display: "flex", flexDirection: "column", alignItems: "center", gap: 8,
+                      cursor: has ? "pointer" : "default",
+                      opacity: has ? 1 : 0.38,
+                    }}
+                  >
+                    <div style={{
+                      width: activeStage ? 56 : 48, height: activeStage ? 56 : 48,
+                      borderRadius: "50%",
+                      background: activeStage ? meta.color : "var(--card)",
+                      border: `2px solid ${has ? meta.color : "var(--inputBorder)"}`,
+                      boxShadow: activeStage ? `0 0 20px ${meta.color}55` : "var(--cardShadowSm)",
+                      display: "flex", alignItems: "center", justifyContent: "center",
+                      color: activeStage ? "#fff" : has ? meta.color : "var(--textDim)",
+                      transition: "all 0.25s ease",
+                    }}>
+                      <MIcon name={STAGE_ICONS[s] || "circle"} size={activeStage ? 26 : 22} />
+                    </div>
+                    <div style={{ textAlign: "center" }}>
+                      <div style={{
+                        fontSize: 11, fontWeight: 800,
+                        color: activeStage ? meta.color : "var(--textMuted)",
+                        transform: activeStage ? "scale(1.06)" : "none",
+                        transition: "all 0.2s",
+                      }}>
+                        {meta.short}
+                      </div>
+                      <div style={{ fontSize: 10, fontWeight: 700, color: "var(--textDim)" }}>{count}</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-          {portfolio.length === 0 ? (
-            <button onClick={() => onNav("intake")} style={{ ...btn(true), fontSize: 14, padding: "11px 28px" }}>
-              + Add your first idea
-            </button>
-          ) : (
-            <button
-              onClick={() => { setSearch(""); setFStage("All"); setFLead("All"); setFRag("All"); }}
-              style={{ ...btn(false), fontSize: 14, padding: "11px 28px" }}
-            >
-              Clear all filters
-            </button>
+
+          {/* Drill-down panel */}
+          {drillStage && (
+            <div key={drillStage} className="sv-stage-panel" style={{ marginTop: 18, borderTop: "1px solid var(--cardBorder)", paddingTop: 16 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+                <span style={{ fontSize: 13, fontWeight: 800, color: STAGE_META[drillStage].color }}>
+                  {drillStage} — {portfolio.filter((p) => p.stage === drillStage).length} initiatives
+                </span>
+                <button
+                  onClick={() => setDrillStage(null)}
+                  style={{ background: "none", border: "none", cursor: "pointer", color: "var(--textMuted)", fontFamily: "inherit", display: "flex", alignItems: "center" }}
+                  title="Close"
+                ><MIcon name="close" size={18} /></button>
+              </div>
+              <div style={{
+                display: "grid",
+                gridTemplateColumns: isMobile ? "1fr" : "repeat(auto-fill,minmax(290px,1fr))",
+                gap: 0,
+                borderRadius: 12, overflow: "hidden",
+                boxShadow: "var(--cardShadowSm)",
+              }}>
+                {portfolio.filter((p) => p.stage === drillStage).map((idea, idx, arr) => (
+                  <IdeaCard
+                    key={idea.id}
+                    idea={idea}
+                    meta={STAGE_META[drillStage]}
+                    idx={idx}
+                    total={arr.length}
+                    onSelect={onSelectIdea}
+                    isSunset={isSunset}
+                  />
+                ))}
+              </div>
+            </div>
           )}
         </div>
       )}
 
-      {/* ── Kanban columns ── */}
-      {filtered.length > 0 && (
+      {/* ── Empty state — no initiatives at all ── */}
+      {portfolio.length === 0 && (
         <div style={{
-          display: "grid",
-          gridTemplateColumns: kanbanCols,
-          gap: 12, marginBottom: 20, alignItems: "start",
+          textAlign: "center", padding: "80px 20px",
+          background: "var(--card)",
+          borderRadius: 16,
+          boxShadow: "var(--cardShadow)",
+          marginBottom: 14,
         }}>
-          {STAGES.map((stage) => {
-            const meta  = STAGE_META[stage];
-            const ideas = sortedFiltered.filter((p) => p.stage === stage);
-            if (ideas.length === 0) return null;
-
-            return (
-              <div key={stage} style={{ borderRadius: 14, overflow: "hidden", boxShadow: "var(--cardShadow)" }}>
-                {/* Stage column header */}
-                <div style={{
-                  background: `linear-gradient(135deg, ${meta.color} 0%, ${meta.color}cc 100%)`,
-                  padding: "11px 14px",
-                  display: "flex", justifyContent: "space-between", alignItems: "center",
-                  position: "relative", overflow: "hidden",
-                }}>
-                  <div style={{
-                    position: "absolute", top: -20, right: -20,
-                    width: 80, height: 80,
-                    borderRadius: "50%",
-                    background: "rgba(255,255,255,0.08)",
-                    pointerEvents: "none",
-                  }}/>
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 800, color: "#fff", letterSpacing: "0.2px" }}>
-                      {meta.short}
-                    </div>
-                    <div style={{ fontSize: 10, color: "rgba(255,255,255,0.72)", marginTop: 1 }}>
-                      {ideas.filter((p) => !isSunset(p)).length} active
-                      {ideas.filter((p) => isSunset(p)).length > 0
-                        ? ` · ${ideas.filter((p) => isSunset(p)).length} sunset`
-                        : ""}
-                    </div>
-                  </div>
-                  <div style={{
-                    fontSize: 18, fontWeight: 900, color: "rgba(255,255,255,0.30)",
-                    lineHeight: 1,
-                  }}>
-                    {ideas.length}
-                  </div>
-                </div>
-
-                {/* Initiative rows */}
-                <div style={{
-                  border: "1px solid var(--cardBorder)",
-                  borderTop: "none",
-                  borderRadius: "0 0 14px 14px",
-                  overflow: "hidden",
-                  background: "var(--card)",
-                }}>
-                  {ideas.map((idea, idx) => (
-                    <IdeaCard
-                      key={idea.id}
-                      idea={idea}
-                      meta={meta}
-                      idx={idx}
-                      total={ideas.length}
-                      onSelect={onSelectIdea}
-                      isSunset={isSunset}
-                    />
-                  ))}
-                </div>
-              </div>
-            );
-          })}
+          <div style={{ fontSize: 48, marginBottom: 16, opacity: 0.18 }}>◈</div>
+          <div style={{ fontSize: 20, fontWeight: 900, marginBottom: 8, color: "var(--text)" }}>
+            No initiatives yet
+          </div>
+          <div style={{ fontSize: 14, color: "var(--textMuted)", marginBottom: 28 }}>
+            Start by submitting your first idea through Idea Intake.
+          </div>
+          <button onClick={() => onNav("intake")} style={{ ...btn(true), fontSize: 14, padding: "11px 28px" }}>
+            + Add your first idea
+          </button>
         </div>
       )}
 
