@@ -306,6 +306,129 @@ function CompactCard({ idea, color, cfg, isExp, onClick }) {
   );
 }
 
+// ── STATUS PILL — RAG mapped to boardroom language ─────────────────────────────
+const RAG_STATUS = { Green: "On Track", Amber: "Watch", Red: "At Risk" };
+function StatusPill({ rag }) {
+  const r = RAG_META[rag] || RAG_META["Amber"];
+  return (
+    <span style={{
+      display: "inline-flex", alignItems: "center", gap: 8,
+      background: "var(--card)", border: "1px solid var(--inputBorder)",
+      borderRadius: 999, padding: "7px 16px", flexShrink: 0,
+    }}>
+      <span style={{
+        width: 10, height: 10, borderRadius: "50%",
+        background: r.dot, boxShadow: `0 0 8px ${r.dot}88`,
+      }} />
+      <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--text)" }}>
+        {RAG_STATUS[rag] || "Watch"}
+      </span>
+    </span>
+  );
+}
+
+// ── JOURNEY STEPPER — the initiative's path through the stages ────────────────
+function JourneyStepper({ idea, color, stageById }) {
+  const cur = STAGES.indexOf(idea.stage);
+  const pct = cur <= 0 ? 0 : (cur / (STAGES.length - 1)) * 100;
+  return (
+    <div>
+      <div style={{ fontSize: 9.5, fontWeight: 800, color: "var(--textDim)", textTransform: "uppercase", letterSpacing: "1.2px", marginBottom: 18 }}>
+        Journey timeline
+      </div>
+      <div style={{ position: "relative", height: 44 }}>
+        <div style={{ position: "absolute", top: 8, left: 0, right: 0, height: 2, background: "var(--bgSub)" }} />
+        <div style={{ position: "absolute", top: 8, left: 0, width: `${pct}%`, height: 2, background: color, transition: "width 0.6s ease" }} />
+        <div style={{ position: "absolute", inset: 0, display: "flex", justifyContent: "space-between" }}>
+          {STAGES.map((s, i) => {
+            const past    = i < cur;
+            const current = i === cur;
+            const short   = stageById(s).short || STAGE_META[s]?.short || s;
+            return (
+              <div key={s} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 7, width: 0 }}>
+                <div style={{
+                  width: current ? 18 : 14, height: current ? 18 : 14,
+                  marginTop: current ? -2 : 0,
+                  borderRadius: "50%",
+                  background: past ? color : "var(--card)",
+                  border: current ? `4px solid ${color}` : past ? "3px solid var(--card)" : "3px solid var(--bgSub)",
+                  boxShadow: "var(--cardShadowSm)",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  transition: "all 0.25s ease",
+                }}>
+                  {current && <span style={{ width: 5, height: 5, borderRadius: "50%", background: color }} />}
+                </div>
+                <span style={{
+                  fontSize: 9.5, fontWeight: current ? 800 : 700,
+                  color: current ? color : past ? "var(--textMuted)" : "var(--textDim)",
+                  whiteSpace: "nowrap", letterSpacing: "0.5px", textTransform: "uppercase",
+                }}>
+                  {short}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── RAIL ITEM — master selector row (focus mode, 4+ initiatives) ──────────────
+function RailItem({ idea, color, active, onClick }) {
+  const [hov, setHov] = useState(false);
+  const r   = RAG_META[idea.rag] || RAG_META["Amber"];
+  const sun = isSunset(idea);
+  const name = (idea.fullName || idea.name || "Untitled").trim();
+  return (
+    <div
+      onClick={onClick}
+      onMouseEnter={() => setHov(true)}
+      onMouseLeave={() => setHov(false)}
+      style={{ position: "relative", cursor: "pointer", opacity: sun ? 0.5 : 1 }}
+    >
+      {active && (
+        <span style={{
+          position: "absolute", left: -8, top: "50%", transform: "translateY(-50%)",
+          width: 4, height: "62%", borderRadius: "0 4px 4px 0",
+          background: "var(--accent)",
+        }} />
+      )}
+      <div style={{
+        display: "flex", alignItems: "center", gap: 12,
+        padding: "12px 14px", borderRadius: 14,
+        background: active ? "var(--card)" : hov ? "var(--glassCardBg)" : "transparent",
+        boxShadow: active ? "var(--cardShadowSm)" : "none",
+        transform: !active && hov ? "translateY(-2px)" : "none",
+        transition: "all 0.18s ease",
+      }}>
+        <div style={{
+          width: 38, height: 38, borderRadius: 10, flexShrink: 0,
+          background: color + "16", color,
+          display: "flex", alignItems: "center", justifyContent: "center",
+          fontSize: 13, fontWeight: 800,
+        }}>{initials(name)}</div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{
+            fontSize: 13, fontWeight: 800, color: "var(--text)",
+            whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+          }}>{name}</div>
+          <div style={{ fontSize: 11, color: "var(--textDim)", marginTop: 1 }}>
+            {idea.capitalDeployed > 0
+              ? <>{fmt(idea.capitalDeployed)}{idea.capitalNeeded > 0 ? ` / ${fmt(idea.capitalNeeded)}` : ""}</>
+              : (idea.lead || idea.phase || "—")}
+          </div>
+        </div>
+        <span style={{
+          width: 9, height: 9, borderRadius: "50%", flexShrink: 0,
+          background: r.dot,
+          boxShadow: active ? `0 0 8px ${r.dot}` : "none",
+        }} />
+      </div>
+    </div>
+  );
+}
+
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 export default function MPRView({ portfolio, decisions, actions, isAdmin, onExitMPR }) {
   const configRows = useQuery(api.appConfig.list);
@@ -328,6 +451,9 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
   const [selectedIdea, setSelectedIdea] = useState(null);
   const [fPhase,       setFPhase]       = useState("All");
   const [stageIdx,     setStageIdx]     = useState(0);
+  const [selIdx,       setSelIdx]       = useState(0);      // focus: selected initiative in stage
+  const [playing,      setPlaying]      = useState(false);  // focus: auto-play boardroom mode
+  const [navDir,       setNavDir]       = useState("fwd");  // slide direction for transitions
 
   const setStyleP = (s) => {
     setStyle(s);
@@ -391,22 +517,55 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
     if (stageIdx >= SV_COLS.length) setStageIdx(Math.max(0, SV_COLS.length - 1));
   }, [SV_COLS.length, stageIdx]);
 
-  const goStage = (i) => setStageIdx(Math.min(Math.max(i, 0), Math.max(SV_COLS.length - 1, 0)));
+  const goStage = (i) => {
+    setNavDir(i < stageIdx ? "back" : "fwd");
+    setStageIdx(Math.min(Math.max(i, 0), Math.max(SV_COLS.length - 1, 0)));
+    setSelIdx(0);
+  };
 
-  // ← → keyboard navigation in focus mode
+  const goInitiative = (i, len) => {
+    setNavDir(i < selIdx ? "back" : "fwd");
+    setSelIdx(Math.min(Math.max(i, 0), Math.max(len - 1, 0)));
+  };
+
+  const activeCol = SV_COLS[stageIdx] || null;
+  const focusLen  = activeCol ? activeCol.ideas.length : 0;
+
+  // Reset the selected initiative when the stage or filters change
+  useEffect(() => { setSelIdx(0); }, [stageIdx, fPhase]);
+  useEffect(() => {
+    if (focusLen > 0 && selIdx >= focusLen) setSelIdx(focusLen - 1);
+  }, [focusLen, selIdx]);
+
+  // ← → stages · ↑ ↓ initiatives · space toggles auto-play (focus mode)
   useEffect(() => {
     const onKey = (e) => {
       if (style !== "focus") return;
       const t = e.target.tagName;
       if (t === "INPUT" || t === "SELECT" || t === "TEXTAREA") return;
-      if (e.key === "ArrowRight") setStageIdx((i) => Math.min(i + 1, SV_COLS.length - 1));
-      if (e.key === "ArrowLeft")  setStageIdx((i) => Math.max(i - 1, 0));
+      if (e.key === "ArrowRight") { setNavDir("fwd");  setStageIdx((i) => Math.min(i + 1, SV_COLS.length - 1)); setSelIdx(0); }
+      if (e.key === "ArrowLeft")  { setNavDir("back"); setStageIdx((i) => Math.max(i - 1, 0)); setSelIdx(0); }
+      if (e.key === "ArrowDown")  { e.preventDefault(); setNavDir("fwd");  setSelIdx((i) => Math.min(i + 1, focusLen - 1)); }
+      if (e.key === "ArrowUp")    { e.preventDefault(); setNavDir("back"); setSelIdx((i) => Math.max(i - 1, 0)); }
+      if (e.key === " ")          { e.preventDefault(); setPlaying((p) => !p); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [style, SV_COLS.length]);
+  }, [style, SV_COLS.length, focusLen]);
 
-  const activeCol = SV_COLS[stageIdx] || null;
+  // Auto-play: advance to the next initiative every 8 s; roll into the next stage
+  useEffect(() => {
+    if (!playing || style !== "focus" || SV_COLS.length === 0) return;
+    const t = setInterval(() => {
+      setNavDir("fwd");
+      setSelIdx((i) => {
+        if (i + 1 < focusLen) return i + 1;
+        setStageIdx((s) => (s + 1) % SV_COLS.length);
+        return 0;
+      });
+    }, 8000);
+    return () => clearInterval(t);
+  }, [playing, style, focusLen, SV_COLS.length, stageIdx]);
 
   const iconBtn = {
     background: "transparent", border: "none", cursor: "pointer",
@@ -467,7 +626,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
             background: "var(--bgSub)",
             borderRadius: 999, padding: 3,
           }}>
-            {[["focus", "Focus"], ["table", "Table"], ["cards", "Cards"]].map(([id, lbl]) => (
+            {[["focus", "Focus", "center_focus_strong"], ["table", "Table", "table_rows"], ["cards", "Cards", "grid_view"]].map(([id, lbl, ic]) => (
               <button
                 key={id}
                 onClick={() => setStyleP(id)}
@@ -479,8 +638,9 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                   cursor: "pointer", fontFamily: "inherit",
                   boxShadow: style === id ? "var(--cardShadowSm)" : "none",
                   transition: "all 0.15s",
+                  display: "inline-flex", alignItems: "center", gap: 5,
                 }}
-              >{lbl}</button>
+              ><Icon name={ic} size={15} />{lbl}</button>
             ))}
           </div>
 
@@ -634,8 +794,8 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                 </div>
               )}
 
-              {/* Stage distribution bar — doubles as navigation in focus mode */}
-              {cfg.showDistribution && (
+              {/* Stage distribution bar — table/cards only (focus has its own slim bar) */}
+              {cfg.showDistribution && style !== "focus" && (
                 <div style={{
                   background: "var(--card)",
                   border: "1px solid var(--cardBorder)",
@@ -687,124 +847,312 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                 </div>
               )}
 
-              {/* ── FOCUS VIEW — one stage at a time ── */}
-              {style === "focus" && activeCol && (
-                <>
-                  {/* Stage navigator */}
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20, flexWrap: "wrap" }}>
-                    <button
-                      onClick={() => goStage(stageIdx - 1)}
-                      disabled={stageIdx === 0}
-                      style={{
-                        ...iconBtn,
-                        background: "var(--card)", boxShadow: "var(--cardShadowSm)",
-                        border: "1px solid var(--cardBorder)", borderRadius: "50%",
-                        width: 34, height: 34, justifyContent: "center",
-                        opacity: stageIdx === 0 ? 0.35 : 1,
-                        cursor: stageIdx === 0 ? "default" : "pointer",
-                      }}
-                      title="Previous stage (←)"
-                    ><Icon name="chevron_left" size={20} /></button>
-
-                    <div style={{
-                      display: "inline-flex", gap: 3, flexWrap: "wrap",
-                      background: "var(--bgSub)", borderRadius: 999, padding: 3,
-                    }}>
-                      {SV_COLS.map((col, i) => {
-                        const act = i === stageIdx;
-                        return (
-                          <button
-                            key={col.key}
-                            onClick={() => goStage(i)}
-                            style={{
-                              background: act ? "var(--card)" : "transparent",
-                              color: act ? col.color : "var(--textMuted)",
-                              border: "none", borderRadius: 999,
-                              padding: "6px 14px", fontSize: 11.5, fontWeight: act ? 800 : 600,
-                              cursor: "pointer", fontFamily: "inherit",
-                              boxShadow: act ? "var(--cardShadowSm)" : "none",
-                              display: "inline-flex", alignItems: "center", gap: 6,
-                              transition: "all 0.15s",
-                            }}
-                          >
-                            <span style={{ width: 7, height: 7, borderRadius: "50%", background: col.color }} />
-                            {col.short} ({col.ideas.length})
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <button
-                      onClick={() => goStage(stageIdx + 1)}
-                      disabled={stageIdx === SV_COLS.length - 1}
-                      style={{
-                        ...iconBtn,
-                        background: "var(--card)", boxShadow: "var(--cardShadowSm)",
-                        border: "1px solid var(--cardBorder)", borderRadius: "50%",
-                        width: 34, height: 34, justifyContent: "center",
-                        opacity: stageIdx === SV_COLS.length - 1 ? 0.35 : 1,
-                        cursor: stageIdx === SV_COLS.length - 1 ? "default" : "pointer",
-                      }}
-                      title="Next stage (→)"
-                    ><Icon name="chevron_right" size={20} /></button>
-
-                    <span style={{ fontSize: 11, fontWeight: 700, color: "var(--textDim)", marginLeft: "auto" }}>
-                      Stage {stageIdx + 1} of {SV_COLS.length}
-                    </span>
-                  </div>
-
-                  {/* Active stage panel */}
-                  <div key={activeCol.key} className="sv-stage-panel">
-                    <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 18 }}>
-                      <div>
-                        <h2 className="font-display" style={{ fontSize: 40, fontWeight: 800, color: activeCol.color, lineHeight: 1.05, margin: 0 }}>
-                          {activeCol.label}
-                        </h2>
-                        {activeCol.sub && (
-                          <p style={{ fontSize: 13.5, color: "var(--textMuted)", margin: "6px 0 0", maxWidth: 560 }}>
-                            {activeCol.sub}
-                          </p>
-                        )}
+              {/* ── FOCUS VIEW — adaptive master-detail, one stage at a time ── */}
+              {style === "focus" && activeCol && (() => {
+                const idea = activeCol.ideas[Math.min(selIdx, focusLen - 1)];
+                if (!idea) return null;
+                const useRail    = focusLen >= 4;
+                const panelClass = navDir === "back" ? "sv-stage-panel-back" : "sv-stage-panel";
+                const dep  = idea.capitalDeployed || 0;
+                const need = idea.capitalNeeded   || 0;
+                const capPct = need > 0 ? Math.min((dep / need) * 100, 100) : dep > 0 ? 100 : 0;
+                const ideaName = (idea.fullName || idea.name || "Untitled initiative").trim();
+                const roundBtn = (disabled) => ({
+                  background: "var(--card)", boxShadow: "var(--cardShadowSm)",
+                  border: "none", borderRadius: "50%",
+                  width: 38, height: 38,
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  color: "var(--text)", cursor: disabled ? "default" : "pointer",
+                  opacity: disabled ? 0.35 : 1, fontFamily: "inherit",
+                  position: "relative", flexShrink: 0,
+                });
+                return (
+                  <>
+                    {/* ── Navigator strip ── */}
+                    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12, flexWrap: "wrap" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                        <button onClick={() => goStage(stageIdx - 1)} disabled={stageIdx === 0} style={roundBtn(stageIdx === 0)} title="Previous stage (←)">
+                          <Icon name="chevron_left" size={22} />
+                        </button>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--textMuted)", whiteSpace: "nowrap" }}>
+                          Stage {stageIdx + 1} of {SV_COLS.length}
+                        </span>
                       </div>
-                      <div style={{ display: "flex", gap: 26, textAlign: "right" }}>
-                        <div>
-                          <div style={{ fontSize: 9.5, fontWeight: 800, color: "var(--textDim)", textTransform: "uppercase", letterSpacing: "0.8px" }}>Volume</div>
-                          <div className="font-display" style={{ fontSize: 17, fontWeight: 800, color: "var(--text)" }}>{activeCol.ideas.length} initiative{activeCol.ideas.length !== 1 ? "s" : ""}</div>
-                        </div>
-                        {stageDeployed(activeCol) > 0 && (
-                          <div>
-                            <div style={{ fontSize: 9.5, fontWeight: 800, color: "var(--textDim)", textTransform: "uppercase", letterSpacing: "0.8px" }}>Deployed</div>
-                            <div className="font-display" style={{ fontSize: 17, fontWeight: 800, color: "var(--accent)" }}>{fmt(stageDeployed(activeCol))}</div>
-                          </div>
-                        )}
-                        {stageSunset(activeCol) > 0 && (
-                          <div>
-                            <div style={{ fontSize: 9.5, fontWeight: 800, color: "var(--textDim)", textTransform: "uppercase", letterSpacing: "0.8px" }}>Health</div>
-                            <div className="font-display" style={{ fontSize: 17, fontWeight: 800, color: "var(--text)" }}>{stageSunset(activeCol)} sunsetted</div>
-                          </div>
-                        )}
+
+                      <div style={{ flex: 1, display: "flex", justifyContent: "center", gap: 4, flexWrap: "wrap" }}>
+                        {SV_COLS.map((col, i) => {
+                          const act = i === stageIdx;
+                          return (
+                            <button
+                              key={col.key}
+                              onClick={() => goStage(i)}
+                              style={{
+                                background: act ? col.color : "transparent",
+                                color: act ? "#fff" : "var(--textMuted)",
+                                border: "none", borderRadius: 999,
+                                padding: "8px 20px", fontSize: 12.5, fontWeight: act ? 800 : 600,
+                                cursor: "pointer", fontFamily: "inherit",
+                                boxShadow: act ? `0 6px 16px ${col.color}44` : "none",
+                                transition: "all 0.2s ease",
+                              }}
+                            >
+                              {col.short} · {col.ideas.length}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        {/* Auto-play with progress ring */}
+                        <button onClick={() => setPlaying((p) => !p)} style={roundBtn(false)} title={playing ? "Pause auto-play (space)" : "Auto-play — cycles every 8s (space)"}>
+                          {playing && (
+                            <svg key={`${stageIdx}-${selIdx}`} width="38" height="38" style={{ position: "absolute", inset: 0, transform: "rotate(-90deg)" }}>
+                              <circle cx="19" cy="19" r="14" fill="none" stroke="var(--accent)" strokeWidth="2.5"
+                                strokeDasharray="88" strokeLinecap="round"
+                                style={{ animation: "svRing 8s linear" }} />
+                            </svg>
+                          )}
+                          <Icon name={playing ? "pause" : "play_arrow"} size={20} style={{ color: playing ? "var(--accent)" : "var(--text)" }} />
+                        </button>
+                        <button onClick={() => goStage(stageIdx + 1)} disabled={stageIdx === SV_COLS.length - 1} style={roundBtn(stageIdx === SV_COLS.length - 1)} title="Next stage (→)">
+                          <Icon name="chevron_right" size={22} />
+                        </button>
                       </div>
                     </div>
 
-                    <div style={{
-                      display: "grid",
-                      gridTemplateColumns: "repeat(auto-fill,minmax(290px,1fr))",
-                      gap: 16,
-                    }}>
-                      {activeCol.ideas.map((idea) => (
-                        <FocusCard
-                          key={idea.id}
-                          idea={idea}
-                          color={activeCol.color}
-                          cfg={cfg}
-                          isExp={selectedIdea?.id === idea.id}
-                          onClick={() => setSelectedIdea(selectedIdea?.id === idea.id ? null : idea)}
+                    {/* ── Slim distribution bar — only the active stage lit ── */}
+                    <div style={{ display: "flex", height: 6, borderRadius: 4, overflow: "hidden", gap: 2, marginBottom: 20, opacity: 0.9 }}>
+                      {SV_COLS.map((col, i) => (
+                        <div
+                          key={col.key}
+                          title={`${col.label}: ${col.ideas.length}`}
+                          onClick={() => goStage(i)}
+                          style={{
+                            width: `${visibleTotal ? (col.ideas.length / visibleTotal) * 100 : 0}%`,
+                            background: i === stageIdx ? col.color : "var(--bgSub)",
+                            cursor: "pointer",
+                            transition: "background 0.3s ease, width 0.4s ease",
+                          }}
                         />
                       ))}
                     </div>
-                  </div>
-                </>
-              )}
+
+                    {/* ── Stage header ── */}
+                    <div style={{ marginBottom: 20 }}>
+                      <h2 className="font-display" style={{ fontSize: 42, fontWeight: 800, color: activeCol.color, lineHeight: 1.04, margin: 0 }}>
+                        {activeCol.label}
+                      </h2>
+                      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 8 }}>
+                        {activeCol.sub && (
+                          <span className="font-display" style={{ fontSize: 17, fontWeight: 700, color: "var(--textMuted)" }}>{activeCol.sub}</span>
+                        )}
+                        {activeCol.sub && <span style={{ width: 5, height: 5, borderRadius: "50%", background: "var(--textDim)" }} />}
+                        <span style={{ fontSize: 12.5, color: "var(--textMuted)" }}>
+                          {focusLen} initiative{focusLen !== 1 ? "s" : ""}
+                          {stageDeployed(activeCol) > 0 && <> · {fmt(stageDeployed(activeCol))} deployed</>}
+                          {stageSunset(activeCol) > 0 && <> · {stageSunset(activeCol)} sunsetted</>}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* ── Selector chips (1–3 initiatives: full width belongs to content) ── */}
+                    {!useRail && focusLen > 1 && (
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
+                        {activeCol.ideas.map((p, i) => {
+                          const act = i === selIdx;
+                          const nm  = (p.fullName || p.name || "Untitled").trim();
+                          return (
+                            <button
+                              key={p.id}
+                              onClick={() => goInitiative(i, focusLen)}
+                              style={{
+                                display: "inline-flex", alignItems: "center", gap: 8,
+                                background: act ? activeCol.color : "var(--card)",
+                                color: act ? "#fff" : "var(--textMuted)",
+                                border: "none", borderRadius: 999,
+                                padding: "7px 16px 7px 8px", fontSize: 12, fontWeight: act ? 800 : 600,
+                                cursor: "pointer", fontFamily: "inherit",
+                                boxShadow: act ? `0 6px 16px ${activeCol.color}44` : "var(--cardShadowSm)",
+                                transition: "all 0.2s ease",
+                              }}
+                            >
+                              <span style={{
+                                width: 24, height: 24, borderRadius: "50%",
+                                background: act ? "rgba(255,255,255,0.22)" : activeCol.color + "16",
+                                color: act ? "#fff" : activeCol.color,
+                                display: "inline-flex", alignItems: "center", justifyContent: "center",
+                                fontSize: 9.5, fontWeight: 800,
+                              }}>{initials(nm)}</span>
+                              {nm}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* ── Master-detail ── */}
+                    <div style={{ display: "flex", gap: 20, alignItems: "stretch" }}>
+                      {useRail && (
+                        <div style={{ width: 280, flexShrink: 0, display: "flex", flexDirection: "column", gap: 4, paddingLeft: 8 }}>
+                          {activeCol.ideas.map((p, i) => (
+                            <RailItem
+                              key={p.id}
+                              idea={p}
+                              color={activeCol.color}
+                              active={i === selIdx}
+                              onClick={() => goInitiative(i, focusLen)}
+                            />
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Detail canvas */}
+                      <div
+                        key={`${activeCol.key}-${idea.id}`}
+                        className={panelClass}
+                        style={{
+                          flex: 1, minWidth: 0,
+                          background: "var(--card)",
+                          borderRadius: 20,
+                          boxShadow: "var(--cardShadow)",
+                          padding: "28px 32px",
+                          display: "flex", flexDirection: "column",
+                        }}
+                      >
+                        {/* Canvas header */}
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap", marginBottom: 22 }}>
+                          <div>
+                            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
+                              {cfg.fields.phase && idea.phase && (
+                                <span style={{
+                                  fontSize: 10, fontWeight: 800, textTransform: "uppercase", letterSpacing: "1px",
+                                  background: "var(--bgSub)", color: "var(--textMuted)",
+                                  padding: "5px 12px", borderRadius: 8,
+                                }}>{idea.phase}</span>
+                              )}
+                              {isSunset(idea) && (
+                                <span style={{
+                                  fontSize: 10, fontWeight: 800, textTransform: "uppercase", letterSpacing: "1px",
+                                  background: "var(--redBg)", color: "var(--red)",
+                                  padding: "5px 12px", borderRadius: 8,
+                                }}>Sunsetted</span>
+                              )}
+                              {cfg.fields.lead && idea.lead && (
+                                <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
+                                  <span style={{
+                                    width: 24, height: 24, borderRadius: "50%",
+                                    background: activeCol.color + "16", color: activeCol.color,
+                                    display: "inline-flex", alignItems: "center", justifyContent: "center",
+                                    fontSize: 9.5, fontWeight: 800,
+                                  }}>{initials(idea.lead)}</span>
+                                  <span style={{ fontSize: 12.5, color: "var(--textMuted)" }}>{idea.lead}</span>
+                                </span>
+                              )}
+                            </div>
+                            <h1 className="font-display" style={{ fontSize: focusLen <= 2 ? 44 : 34, fontWeight: 800, color: "var(--text)", margin: 0, lineHeight: 1.08 }}>
+                              {ideaName}
+                            </h1>
+                          </div>
+                          {cfg.fields.rag && <StatusPill rag={idea.rag} />}
+                        </div>
+
+                        {/* Key blocks — the reason this view exists */}
+                        <div style={{
+                          display: "grid",
+                          gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))",
+                          gap: 22, marginBottom: 22,
+                        }}>
+                          {cfg.fields.milestones && (idea.milestones || idea.description) && (
+                            <div>
+                              <div style={{
+                                fontSize: 9.5, fontWeight: 800, color: "var(--textDim)",
+                                textTransform: "uppercase", letterSpacing: "1.2px", marginBottom: 12,
+                                display: "flex", alignItems: "center", gap: 6,
+                              }}>
+                                <Icon name="history_edu" size={15} />
+                                {idea.milestones ? "Latest update" : "Summary"}
+                              </div>
+                              <p style={{
+                                fontSize: focusLen <= 2 ? 19 : 16.5,
+                                lineHeight: 1.7, color: "var(--text)", margin: 0,
+                                paddingRight: 12,
+                              }}>
+                                {idea.milestones || idea.description}
+                              </p>
+                            </div>
+                          )}
+
+                          {cfg.fields.nextStep && idea.nextStep && (
+                            <div style={{
+                              background: activeCol.color,
+                              borderRadius: 18, padding: "26px 28px",
+                              display: "flex", flexDirection: "column", justifyContent: "center", gap: 12,
+                              position: "relative", overflow: "hidden",
+                              boxShadow: `0 14px 34px ${activeCol.color}44`,
+                            }}>
+                              <div style={{
+                                position: "absolute", right: -34, top: -34,
+                                width: 150, height: 150, borderRadius: "50%",
+                                background: "rgba(255,255,255,0.07)", filter: "blur(4px)",
+                                pointerEvents: "none",
+                              }} />
+                              <div style={{
+                                fontSize: 9.5, fontWeight: 800, color: "rgba(255,255,255,0.75)",
+                                textTransform: "uppercase", letterSpacing: "1.2px",
+                                display: "flex", alignItems: "center", gap: 6, position: "relative",
+                              }}>
+                                <Icon name="flag" size={15} />
+                                Next milestone
+                              </div>
+                              <p className="font-display" style={{
+                                fontSize: focusLen <= 2 ? 24 : 19,
+                                fontWeight: 700, lineHeight: 1.45, color: "#fff", margin: 0, position: "relative",
+                              }}>
+                                {idea.nextStep}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Secondary summary when the update already used the main slot */}
+                        {idea.milestones && (idea.description || idea.valueProposition) && (
+                          <p style={{ fontSize: 12.5, lineHeight: 1.65, color: "var(--textMuted)", margin: "0 0 18px" }}>
+                            <span style={{ fontWeight: 800, color: "var(--textDim)", textTransform: "uppercase", fontSize: 9.5, letterSpacing: "1px" }}>Summary · </span>
+                            {idea.description}{idea.description && idea.valueProposition ? " " : ""}{idea.valueProposition}
+                          </p>
+                        )}
+
+                        <div style={{ flex: 1 }} />
+
+                        {/* Bottom: capital + journey */}
+                        <div style={{ borderTop: "1px solid var(--cardBorder)", paddingTop: 20, display: "flex", flexDirection: "column", gap: 24 }}>
+                          {cfg.fields.capitalDeployed && (dep > 0 || need > 0) && (
+                            <div>
+                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 9 }}>
+                                <span style={{ fontSize: 9.5, fontWeight: 800, color: "var(--textDim)", textTransform: "uppercase", letterSpacing: "1.2px" }}>
+                                  Capital efficiency
+                                </span>
+                                <span>
+                                  <span className="font-display" style={{ fontSize: 19, fontWeight: 800, color: "var(--text)" }}>{fmt(dep)}</span>
+                                  {need > 0 && <span style={{ fontSize: 12, color: "var(--textMuted)" }}> deployed of {fmt(need)}</span>}
+                                </span>
+                              </div>
+                              <div style={{ height: 10, borderRadius: 6, background: "var(--bgSub)", overflow: "hidden" }}>
+                                <div style={{
+                                  width: `${capPct}%`, height: "100%", borderRadius: 6,
+                                  background: `linear-gradient(90deg, ${O}, #EA6A0A)`,
+                                  transition: "width 0.9s cubic-bezier(0.22,1,0.36,1)",
+                                }} />
+                              </div>
+                            </div>
+                          )}
+                          <JourneyStepper idea={idea} color={activeCol.color} stageById={stageById} />
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
 
               {/* ── TABLE VIEW — all stages side-by-side ── */}
               {style === "table" && SV_COLS.length > 0 && (
@@ -895,14 +1243,20 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
             <span style={{ color: "var(--accent)", fontWeight: 800 }}>Vanta</span> · Trium Limited · {displayPortfolio.length} initiatives
           </span>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-            {style === "focus" && (
+            {style === "focus" ? (
               <>
                 <kbd style={{ border: "1px solid var(--inputBorder)", borderRadius: 4, padding: "0px 5px", fontSize: 10, fontFamily: "inherit" }}>←</kbd>
                 <kbd style={{ border: "1px solid var(--inputBorder)", borderRadius: 4, padding: "0px 5px", fontSize: 10, fontFamily: "inherit" }}>→</kbd>
-                <span>to navigate stages ·</span>
+                <span>stages ·</span>
+                <kbd style={{ border: "1px solid var(--inputBorder)", borderRadius: 4, padding: "0px 5px", fontSize: 10, fontFamily: "inherit" }}>↑</kbd>
+                <kbd style={{ border: "1px solid var(--inputBorder)", borderRadius: 4, padding: "0px 5px", fontSize: 10, fontFamily: "inherit" }}>↓</kbd>
+                <span>initiatives ·</span>
+                <kbd style={{ border: "1px solid var(--inputBorder)", borderRadius: 4, padding: "0px 6px", fontSize: 10, fontFamily: "inherit" }}>space</kbd>
+                <span>auto-play</span>
               </>
+            ) : (
+              <span>Click any card to expand</span>
             )}
-            <span>Click any card to expand</span>
           </span>
         </div>
       </div>

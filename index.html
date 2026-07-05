@@ -229,6 +229,18 @@
     }
     .sv-stage-panel{animation:svSlide 0.28s ease both}
 
+    @keyframes svSlideBack{
+      from{opacity:0;transform:translateX(-20px)}
+      to{opacity:1;transform:translateX(0)}
+    }
+    .sv-stage-panel-back{animation:svSlideBack 0.28s ease both}
+
+    /* Auto-play progress ring — one full sweep per slide interval */
+    @keyframes svRing{
+      from{stroke-dashoffset:88}
+      to{stroke-dashoffset:0}
+    }
+
     /* Single View print stack — hidden on screen, replaces UI when printing */
     .sv-print-stack{display:none}
 
