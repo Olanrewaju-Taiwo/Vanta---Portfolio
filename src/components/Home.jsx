@@ -1,75 +1,174 @@
 /**
- * Home.jsx — Post-login command centre
- * Design: Dark hero with spatial depth · Neo section cards · Glass nav rows
- * Brand: Lato · Orange / Ash / Black
+ * Home.jsx — Command Centre (entry page after login)
+ * Design: Warm Paper / Charcoal soft-ambient bento · Orange accent · Lato
+ *
+ * Layout: greeting hero strip with live pulse sentence → count-up KPI row
+ * with sparklines → bento grid of navigation cards (two featured
+ * double-width cards with live previews + standard cards). The persistent
+ * TopNav (rendered by App on every view, including here) carries the menu,
+ * admin, theme and sign-out controls.
  */
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { STAGES, STAGE_META } from "../constants.js";
 import { fmt } from "../utils.js";
 
 const O = "#F97316";
 
-// ── HERO BUTTON ────────────────────────────────────────────────────────────────
-const ghostBtn = {
-  background: "rgba(255,255,255,0.07)",
-  backdropFilter: "blur(8px)",
-  WebkitBackdropFilter: "blur(8px)",
-  border: "1px solid rgba(255,255,255,0.10)",
-  borderRadius: 7,
-  width: 30, height: 30,
-  display: "flex", alignItems: "center", justifyContent: "center",
-  cursor: "pointer", fontSize: 12,
-  color: "rgba(255,255,255,0.50)",
-  fontFamily: "inherit",
-  transition: "all 0.15s ease",
-};
+// ── HELPERS ────────────────────────────────────────────────────────────────────
 
-// ── NAV SECTIONS ───────────────────────────────────────────────────────────────
-function buildSections(stats, isAdmin) {
-  return [
-    {
-      label: "Portfolio", color: O,
-      items: [
-        { id: "dashboard",   icon: "◈", label: "Portfolio",        desc: "Active initiatives by stage and RAG status",          stat: stats.portfolio,     alert: false },
-        { id: "bank_view",   icon: "⊞", label: "Idea Bank",        desc: "Ideas awaiting review, passed or reserved",           stat: stats.bank,          alert: false },
-        { id: "assess",      icon: "◎", label: "TriumAssess",       desc: "Score and evaluate pending ideas",                    stat: stats.pendingAssess, alert: stats.pendingAssess > 0 },
-        { id: "intake",      icon: "⊕", label: "Idea Intake",       desc: "Submit a new venture or business idea",               stat: null,                alert: false },
-      ],
-    },
-    {
-      label: "Operations", color: "#1B6FC8",
-      items: [
-        { id: "financials",  icon: "₦", label: "Financials",        desc: "Capital deployed, burn rate and runway",              stat: stats.deployed,      alert: false },
-        { id: "services",    icon: "◇", label: "Services",          desc: "Client engagements and service delivery",             stat: stats.services,      alert: false },
-        { id: "risk",        icon: "◉", label: "Risk Radar",        desc: "Red-flag initiatives and overdue actions",            stat: stats.risk,          alert: stats.risk > 0 },
-        { id: "decisions",   icon: "⚑", label: "Decisions",         desc: "Open decisions and pending action items",             stat: stats.decisions,     alert: stats.decisions > 0 },
-      ],
-    },
-    {
-      label: "Intelligence", color: "#12A67A",
-      items: [
-        { id: "mpr",         icon: "▦", label: "Single View",       desc: "Full-screen initiative matrix and pipeline",          stat: null,                alert: false },
-        { id: "report",      icon: "◧", label: "Monthly Report",    desc: "Generate and export board-ready reports",             stat: null,                alert: false },
-        { id: "ask",         icon: "?", label: "AI Ask",            desc: "Ask natural-language questions about the portfolio",  stat: null,                alert: false },
-      ],
-    },
-    {
-      label: "Investor Relations", color: "#6B56E8",
-      items: [
-        { id: "investors",   icon: "◎", label: "Investor Database", desc: "LPs, contacts and relationship history",              stat: stats.investors,     alert: false },
-        { id: "engagements", icon: "◷", label: "Engagements",       desc: "Active investor meetings and deal flow",              stat: stats.engagements,   alert: false },
-        { id: "fundraising", icon: "⊿", label: "Fundraising",       desc: "Capital raise pipeline and probabilities",            stat: stats.fundraising,   alert: false },
-      ],
-    },
-    ...(isAdmin ? [{
-      label: "Admin", color: "#64748B",
-      items: [
-        { id: "team",   icon: "⊹", label: "Team Access",      desc: "Add users and manage admin permissions",           stat: null, alert: false },
-        { id: "config", icon: "⚙", label: "Display Settings", desc: "Edit stage labels, phase colors, and all UI text", stat: null, alert: false },
-        { id: "crm",    icon: "⊛", label: "CRM Framework",    desc: "CRM evaluation scorecard for platform assessment", stat: null, alert: false },
-      ],
-    }] : []),
-  ];
+function MIcon({ name, size = 20, fill = false, style }) {
+  return (
+    <span
+      className="material-symbols-outlined"
+      style={{ fontSize: size, fontVariationSettings: fill ? "'FILL' 1" : undefined, ...style }}
+    >
+      {name}
+    </span>
+  );
+}
+
+/** Animated count-up toward a numeric target (ease-out cubic). */
+function useCountUp(target, duration = 900) {
+  const [val, setVal] = useState(0);
+  useEffect(() => {
+    if (typeof target !== "number" || !isFinite(target)) return;
+    let raf;
+    const t0 = performance.now();
+    const step = (t) => {
+      const p = Math.min((t - t0) / duration, 1);
+      setVal(Math.round(target * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target, duration]);
+  return typeof target === "number" && isFinite(target) ? val : target;
+}
+
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+/** Decorative sparkline used in the KPI tiles. */
+function Sparkline({ d }) {
+  return (
+    <svg width="60" height="24" viewBox="0 0 60 24" style={{ opacity: 0.55, flexShrink: 0 }}>
+      <path d={d} fill="none" stroke={O} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+// ── KPI TILE ───────────────────────────────────────────────────────────────────
+function KpiTile({ label, icon, value, display, accent, badge, spark, onClick, delay }) {
+  const [hov, setHov] = useState(false);
+  const counted = useCountUp(value);
+  return (
+    <div
+      className="rise-in"
+      onClick={onClick}
+      onMouseEnter={() => setHov(true)}
+      onMouseLeave={() => setHov(false)}
+      style={{
+        animationDelay: `${delay}ms`,
+        background: "var(--card)",
+        borderRadius: 16,
+        padding: "18px 20px",
+        boxShadow: hov ? "var(--cardShadowHover)" : "var(--cardShadow)",
+        transform: hov ? "translateY(-4px)" : "translateY(0)",
+        transition: "all 0.2s ease",
+        cursor: onClick ? "pointer" : "default",
+        minHeight: 118,
+        display: "flex", flexDirection: "column", justifyContent: "space-between",
+      }}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+        <span style={{
+          fontSize: 10, fontWeight: 700, color: "var(--textMuted)",
+          textTransform: "uppercase", letterSpacing: "1px",
+        }}>{label}</span>
+        <MIcon name={icon} size={19} style={{ color: accent || "var(--textDim)", opacity: 0.7 }} />
+      </div>
+      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 8 }}>
+        <span className="font-display" style={{
+          fontSize: 30, fontWeight: 800, lineHeight: 1,
+          color: accent || "var(--text)",
+        }}>
+          {display ? display(counted) : counted}
+        </span>
+        {badge ? (
+          <span style={{
+            fontSize: 9.5, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.5px",
+            background: badge.bg, color: badge.color,
+            borderRadius: 20, padding: "3px 9px", whiteSpace: "nowrap",
+          }}>{badge.text}</span>
+        ) : spark ? (
+          <Sparkline d={spark} />
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+// ── NAV CARD (standard bento) ──────────────────────────────────────────────────
+function NavCard({ item, onNav, delay }) {
+  const [hov, setHov] = useState(false);
+  const special = !!item.special;
+  return (
+    <div
+      className="rise-in"
+      onClick={() => onNav(item.id)}
+      onMouseEnter={() => setHov(true)}
+      onMouseLeave={() => setHov(false)}
+      style={{
+        animationDelay: `${delay}ms`,
+        background: special ? "var(--accentBg)" : "var(--card)",
+        borderRadius: 16,
+        padding: "18px 20px",
+        boxShadow: hov ? "var(--cardShadowHover)" : "var(--cardShadowSm)",
+        transform: hov ? "translateY(-4px)" : "translateY(0)",
+        transition: "all 0.2s ease",
+        cursor: "pointer",
+        display: "flex", flexDirection: "column",
+        minHeight: 128,
+      }}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
+        <div style={{
+          width: 38, height: 38, borderRadius: "50%",
+          background: special ? "var(--accent)" : (item.color || O) + "14",
+          color: special ? "#fff" : item.color || O,
+          display: "flex", alignItems: "center", justifyContent: "center",
+        }}>
+          <MIcon name={item.icon} size={19} fill={special} />
+        </div>
+        {item.badge > 0 ? (
+          <span style={{
+            fontSize: 10, fontWeight: 800, color: "#fff",
+            background: item.color || O, borderRadius: 20, padding: "2px 9px",
+          }}>{item.badge}</span>
+        ) : (
+          <MIcon name="arrow_forward" size={17} style={{
+            color: item.color || O,
+            opacity: hov ? 1 : 0,
+            transform: hov ? "translateX(2px)" : "translateX(-2px)",
+            transition: "all 0.2s ease",
+          }} />
+        )}
+      </div>
+      <div style={{
+        fontSize: 14.5, fontWeight: 800, color: "var(--text)", marginBottom: 3,
+        display: "flex", alignItems: "center", gap: 5,
+      }}>
+        {item.label}
+        {special && <MIcon name="auto_awesome" size={13} style={{ color: O }} />}
+      </div>
+      <div style={{ fontSize: 11.5, color: "var(--textMuted)", lineHeight: 1.45 }}>{item.desc}</div>
+    </div>
+  );
 }
 
 // ── ROOT ───────────────────────────────────────────────────────────────────────
@@ -77,421 +176,285 @@ export default function Home({
   portfolio, bank, services, decisions, actions,
   investors, engagements, fundraising,
   isAdmin, isMobile, bp,
-  onNav, onSignOut, onToggleTheme, dark,
-  onAdminAccess, onExitAdmin, onRefreshData, onImportSheets, importingSheets,
+  onNav,
 }) {
   const isTablet = bp === "tablet";
 
-  // Theme tokens (everything outside the always-dark hero) — soft-ambient design system
-  const NEO_SHADOW = "var(--cardShadow)";
-  const NEO_SM     = "var(--cardShadowSm)";
-  const CARD    = "var(--card)";
-  const DIVIDER = "var(--cardBorder)";
-  const TEXT    = "var(--text)";
-  const MUTED   = "var(--textMuted)";
-  const PAGE    = "var(--bg)";
-
   // Live stats
   const totalDeployed    = portfolio.reduce((s, p) => s + (p.capitalDeployed || 0), 0);
-  const activeCount      = portfolio.filter(p => (p.phase || "").toLowerCase() !== "sunsetted").length;
-  const redCount         = portfolio.filter(p => p.rag === "Red").length;
-  const pendingAssess    = portfolio.filter(p => p.assessmentStatus !== "assessed").length;
-  const overdueActions   = (actions || []).filter(a => a.status !== "Closed" && a.dueDate && new Date(a.dueDate) < new Date()).length;
-  const pendingDecisions = (decisions || []).filter(d => d.status === "Pending").length;
+  const isSunset         = (p) => (p.phase || "").toLowerCase() === "sunsetted";
+  const activeList       = portfolio.filter((p) => !isSunset(p));
+  const redList          = activeList.filter((p) => p.rag === "Red");
+  const pendingAssess    = portfolio.filter((p) => p.assessmentStatus !== "assessed").length;
+  const overdueActions   = (actions || []).filter((a) => a.status !== "Closed" && a.dueDate && new Date(a.dueDate) < new Date()).length;
+  const pendingDecisions = (decisions || []).filter((d) => d.status === "Pending").length;
 
-  const stats = {
-    portfolio:    portfolio.length,
-    bank:         bank.length,
-    deployed:     totalDeployed ? fmt(totalDeployed) : "—",
-    pendingAssess,
-    risk:         redCount + overdueActions,
-    decisions:    pendingDecisions,
-    services:     (services || []).length,
-    investors:    (investors || []).length,
-    engagements:  (engagements || []).filter(e => e.status === "Pending").length,
-    fundraising:  (fundraising || []).filter(f => f.status === "Active").length,
-  };
+  const stageCounts = STAGES.map((s) => ({
+    stage: s,
+    meta: STAGE_META[s],
+    count: portfolio.filter((p) => p.stage === s).length,
+  })).filter((x) => x.count > 0);
 
-  const sections     = buildSections(stats, isAdmin);
-  const leftSections = sections.slice(0, 2);
-  const rightSections = sections.slice(2);
+  const smallCards = [
+    { id: "bank_view",   icon: "lightbulb",   label: "Idea Bank",       desc: `${bank.length} concepts in the pipeline`,                 color: "#BA7517", badge: 0 },
+    { id: "assess",      icon: "fact_check",  label: "TriumAssess",     desc: "Score and evaluate pending ideas",                        color: O,         badge: pendingAssess },
+    { id: "financials",  icon: "account_balance_wallet", label: "Financials", desc: `${totalDeployed ? fmt(totalDeployed) : "—"} deployed to date`, color: "#1B6FC8", badge: 0 },
+    { id: "mpr",         icon: "grid_view",   label: "Single View",     desc: "Boardroom presentation mode",                             color: "#12A67A", badge: 0 },
+    { id: "ask",         icon: "smart_toy",   label: "AI Ask",          desc: "Ask questions about the portfolio",                       color: O,         badge: 0, special: true },
+    { id: "investors",   icon: "groups",      label: "Investors",       desc: `${(investors || []).length} LPs and contacts`,            color: "#6B56E8", badge: 0 },
+    { id: "intake",      icon: "add_circle",  label: "Idea Intake",     desc: "Submit a new venture idea",                               color: O,         badge: 0 },
+    { id: "services",    icon: "handshake",   label: "Services",        desc: `${(services || []).length} client engagements`,           color: "#1B6FC8", badge: 0 },
+    { id: "decisions",   icon: "flag",        label: "Decisions",       desc: "Open decisions and action items",                         color: "#1B6FC8", badge: pendingDecisions },
+    { id: "report",      icon: "description", label: "Monthly Report",  desc: "Board-ready exports",                                     color: "#12A67A", badge: 0 },
+    { id: "engagements", icon: "event",       label: "Engagements",     desc: `${(engagements || []).filter((e) => e.status === "Pending").length} pending meetings`, color: "#6B56E8", badge: 0 },
+    { id: "fundraising", icon: "trending_up", label: "Fundraising",     desc: `${(fundraising || []).filter((f) => f.status === "Active").length} active raises`,     color: "#6B56E8", badge: 0 },
+    ...(isAdmin ? [
+      { id: "team",   icon: "admin_panel_settings", label: "Team Access",      desc: "Users and permissions",           color: "#64748B", badge: 0 },
+      { id: "config", icon: "settings",             label: "Display Settings", desc: "Stage labels, colors and UI text", color: "#64748B", badge: 0 },
+      { id: "crm",    icon: "checklist",            label: "CRM Framework",    desc: "Platform evaluation scorecard",    color: "#64748B", badge: 0 },
+    ] : []),
+  ];
+
+  const pad = isMobile ? "18px 16px 40px" : "26px 40px 56px";
 
   return (
-    <div style={{ minHeight: "100vh", background: PAGE, fontFamily: "'Lato', sans-serif" }}>
+    <div style={{ minHeight: "calc(100vh - 56px)", background: "var(--bg)", fontFamily: "'Lato',sans-serif" }}>
+      <div style={{ maxWidth: 1360, margin: "0 auto", padding: pad }}>
 
-      {/* ── HERO — always dark ── */}
-      <div style={{
-        background: "linear-gradient(160deg, #111111 0%, #0A0A08 55%, #0D0B08 100%)",
-        color: "#fff",
-        position: "relative",
-        overflow: "hidden",
-      }}>
-        {/* Radial orange glow — top left depth */}
-        <div style={{
-          position: "absolute", top: -120, left: -80,
-          width: 500, height: 500, borderRadius: "50%",
-          background: "radial-gradient(ellipse, rgba(249,115,22,0.12) 0%, transparent 70%)",
-          pointerEvents: "none",
-        }}/>
-        {/* Subtle grid texture */}
-        <div style={{
-          position: "absolute", inset: 0,
-          backgroundImage: "linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px)",
-          backgroundSize: "40px 40px",
-          pointerEvents: "none",
-        }}/>
-
-        {/* ── Top bar ── */}
-        <div style={{
-          display: "flex", alignItems: "center", justifyContent: "space-between",
-          padding: isMobile ? "14px 18px" : "18px 52px",
-          borderBottom: "1px solid rgba(255,255,255,0.05)",
-          position: "relative",
-          background: "rgba(0,0,0,0.20)",
-          backdropFilter: "blur(12px) saturate(140%)",
-          WebkitBackdropFilter: "blur(12px) saturate(140%)",
-        }}>
-          {/* Brand */}
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        {/* ── Hero strip ── */}
+        <div
+          className="rise-in"
+          style={{
+            display: "flex", flexWrap: "wrap", gap: 16,
+            alignItems: "flex-end", justifyContent: "space-between",
+            paddingBottom: 22, marginBottom: 22,
+            borderBottom: "1px solid var(--cardBorder)",
+          }}
+        >
+          <div>
             <div style={{
-              width: 36, height: 36,
-              background: `linear-gradient(135deg, ${O} 0%, #EA6A0A 100%)`,
-              borderRadius: 9,
-              display: "flex", alignItems: "center", justifyContent: "center",
-              fontSize: 15, fontWeight: 900, color: "#fff",
-              boxShadow: `0 4px 20px rgba(249,115,22,0.45), 0 0 0 1px rgba(249,115,22,0.25)`,
-            }}>V</div>
-            <div>
-              <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
-                <span style={{ fontSize: 16, fontWeight: 900, letterSpacing: "3.5px", color: "#fff" }}>VANTA</span>
-                {!isMobile && (
-                  <span style={{ fontSize: 10, color: "rgba(255,255,255,0.25)", letterSpacing: "0.3px" }}>
-                    Venture Analytics &amp; Tracking Architecture
-                  </span>
-                )}
+              display: "inline-flex", alignItems: "center", gap: 6,
+              background: "var(--accentBg)", borderRadius: 20,
+              padding: "4px 12px", marginBottom: 12,
+            }}>
+              <MIcon name="calendar_today" size={13} style={{ color: O }} />
+              <span style={{ fontSize: 10, fontWeight: 700, color: "var(--textMuted)", textTransform: "uppercase", letterSpacing: "1.2px" }}>
+                {new Date().toLocaleDateString("en-GB", { weekday: "long", day: "2-digit", month: "long", year: "numeric" })}
+              </span>
+            </div>
+            <h1 className="font-display" style={{
+              fontSize: isMobile ? 30 : 42, fontWeight: 800,
+              color: "var(--text)", margin: 0, lineHeight: 1.08,
+            }}>
+              {greeting()}, Trium
+            </h1>
+          </div>
+
+          {/* Pulse sentence */}
+          <div style={{
+            background: "var(--card)", borderRadius: 14,
+            boxShadow: "var(--cardShadowSm)",
+            padding: "13px 18px",
+            display: "flex", alignItems: "center", gap: 12,
+            maxWidth: 460,
+          }}>
+            <span className="pulse-dot" style={{ background: redList.length > 0 ? "var(--red)" : "var(--green)" }} />
+            <span style={{ fontSize: 13, color: "var(--textMuted)", lineHeight: 1.5 }}>
+              {redList.length > 0
+                ? <><b style={{ color: "var(--red)" }}>{redList.length} red flag{redList.length > 1 ? "s" : ""}</b> need attention</>
+                : <b style={{ color: "var(--green)" }}>Portfolio healthy</b>}
+              {" · "}
+              <b style={{ color: O }}>{pendingAssess} idea{pendingAssess === 1 ? "" : "s"}</b> awaiting assessment
+              {overdueActions > 0 && <> · <b style={{ color: "var(--gold)" }}>{overdueActions} overdue action{overdueActions > 1 ? "s" : ""}</b></>}
+            </span>
+          </div>
+        </div>
+
+        {/* ── KPI row ── */}
+        <div style={{
+          display: "grid",
+          gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4,1fr)",
+          gap: 16, marginBottom: 24,
+        }}>
+          <KpiTile
+            label="Total Initiatives" icon="cases" value={portfolio.length}
+            spark="M0 20 Q 10 10, 20 15 T 40 5 T 60 2"
+            onClick={() => onNav("dashboard")} delay={40}
+          />
+          <KpiTile
+            label="Capital Deployed" icon="account_balance" value={totalDeployed}
+            display={(v) => (totalDeployed ? fmt(v) : "—")}
+            spark="M0 24 Q 15 15, 30 18 T 60 4"
+            onClick={() => onNav("financials")} delay={80}
+          />
+          <KpiTile
+            label="Red Flags" icon="warning" value={redList.length}
+            accent={redList.length > 0 ? "var(--red)" : "var(--green)"}
+            badge={redList.length > 0
+              ? { text: "needs review", bg: "var(--redBg)", color: "var(--red)" }
+              : { text: "all clear", bg: "var(--greenBg)", color: "var(--green)" }}
+            onClick={() => onNav("risk")} delay={120}
+          />
+          <KpiTile
+            label="Pending Assess" icon="rule" value={pendingAssess}
+            accent={pendingAssess > 0 ? "var(--gold)" : undefined}
+            badge={pendingAssess > 0 ? { text: "in queue", bg: "var(--goldBg)", color: "var(--gold)" } : undefined}
+            spark={pendingAssess > 0 ? undefined : "M0 12 L 60 12"}
+            onClick={() => onNav("assess")} delay={160}
+          />
+        </div>
+
+        {/* ── Bento grid ── */}
+        <div style={{
+          display: "grid",
+          gridTemplateColumns: isMobile ? "1fr" : isTablet ? "repeat(2,1fr)" : "repeat(4,1fr)",
+          gap: 16,
+        }}>
+
+          {/* Featured: Portfolio (double width) */}
+          <div
+            className="rise-in"
+            onClick={() => onNav("dashboard")}
+            style={{
+              animationDelay: "200ms",
+              gridColumn: isMobile ? "auto" : "span 2",
+              background: "var(--card)", borderRadius: 16,
+              boxShadow: "var(--cardShadow)",
+              padding: "20px 22px",
+              cursor: "pointer",
+              display: "flex", flexDirection: "column",
+              transition: "all 0.2s ease",
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.transform = "translateY(-4px)"; e.currentTarget.style.boxShadow = "var(--cardShadowHover)"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = "var(--cardShadow)"; }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+              <div style={{
+                width: 38, height: 38, borderRadius: "50%",
+                background: "var(--accentBg)", color: O,
+                display: "flex", alignItems: "center", justifyContent: "center",
+              }}><MIcon name="workspaces" size={19} fill /></div>
+              <span className="font-display" style={{ fontSize: 18, fontWeight: 800, color: "var(--text)" }}>Portfolio</span>
+            </div>
+            <div style={{ fontSize: 12.5, color: "var(--textMuted)", marginBottom: 18 }}>
+              Active initiatives, latest updates and stage distribution.
+            </div>
+
+            <div style={{ marginTop: "auto" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, fontWeight: 700, color: "var(--textDim)", textTransform: "uppercase", letterSpacing: "0.8px", marginBottom: 7 }}>
+                <span>Stage distribution</span>
+                <span>{portfolio.length} total</span>
               </div>
-              <div style={{ fontSize: 8, letterSpacing: "2.5px", color: "rgba(255,255,255,0.18)", textTransform: "uppercase", marginTop: 2 }}>
-                by Trium Limited
+              <div style={{ display: "flex", height: 10, borderRadius: 6, overflow: "hidden", gap: 2, marginBottom: 8 }}>
+                {stageCounts.map(({ stage, meta, count }) => (
+                  <div
+                    key={stage}
+                    title={`${stage}: ${count}`}
+                    style={{ width: `${(count / (portfolio.length || 1)) * 100}%`, background: meta.color, transition: "width 0.6s ease" }}
+                  />
+                ))}
+              </div>
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                {stageCounts.map(({ stage, meta, count }) => (
+                  <span key={stage} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10.5, color: "var(--textMuted)" }}>
+                    <span style={{ width: 6, height: 6, borderRadius: "50%", background: meta.color }} />
+                    {meta.short} <b style={{ color: "var(--text)" }}>{count}</b>
+                  </span>
+                ))}
               </div>
             </div>
           </div>
 
-          {/* Controls */}
-          <div style={{ display: "flex", gap: 7, alignItems: "center" }}>
-            {isAdmin ? (
-              <>
-                <span style={{
-                  fontSize: 10, fontWeight: 700, padding: "3px 10px", borderRadius: 20,
-                  background: "rgba(249,115,22,0.12)", color: O,
-                  border: "1px solid rgba(249,115,22,0.28)", letterSpacing: "0.5px",
-                  boxShadow: "0 2px 10px rgba(249,115,22,0.18)",
-                }}>ADMIN</span>
-                {onImportSheets && (
-                  <button onClick={onImportSheets} disabled={importingSheets} title="Re-sync from Sheets"
-                    style={{ ...ghostBtn, opacity: importingSheets ? 0.5 : 1 }}>↺</button>
-                )}
-                {onExitAdmin && (
-                  <button onClick={onExitAdmin}
-                    style={{ ...ghostBtn, padding: "5px 12px", fontSize: 11, width: "auto", letterSpacing: "0.3px" }}>
-                    Exit Admin
-                  </button>
-                )}
-              </>
-            ) : (
-              onAdminAccess && (
-                <button onClick={onAdminAccess} title="Admin access" style={ghostBtn}>🔐</button>
-              )
-            )}
-            {onRefreshData && (
-              <button onClick={onRefreshData} title="Refresh data" style={ghostBtn}>↻</button>
-            )}
-            <button onClick={onToggleTheme} title={dark ? "Light mode" : "Dark mode"} style={ghostBtn}>
-              {dark ? "☀" : "◐"}
-            </button>
-            <button onClick={onSignOut}
-              style={{ ...ghostBtn, padding: "5px 13px", fontSize: 11, width: "auto", letterSpacing: "0.3px" }}>
-              {isMobile ? "↩" : "↩ Sign out"}
-            </button>
-          </div>
-        </div>
-
-        {/* ── Hero body ── */}
-        <div style={{
-          padding: isMobile ? "40px 18px 60px" : "56px 52px 80px",
-          maxWidth: 1260, margin: "0 auto",
-          position: "relative",
-        }}>
-          {/* Date pill */}
-          <div style={{
-            display: "inline-flex", alignItems: "center", gap: 7,
-            background: "rgba(249,115,22,0.10)",
-            border: "1px solid rgba(249,115,22,0.22)",
-            borderRadius: 20, padding: "5px 14px", marginBottom: 22,
-          }}>
-            <span style={{
-              width: 5, height: 5, borderRadius: "50%",
-              background: O, boxShadow: "0 0 6px rgba(249,115,22,0.6)",
-              display: "inline-block",
-            }}/>
-            <span style={{ fontSize: 10, color: O, fontWeight: 700, letterSpacing: "2px", textTransform: "uppercase" }}>
-              {new Date().toLocaleDateString("en-GB", { weekday: "long", day: "2-digit", month: "long", year: "numeric" })}
-            </span>
-          </div>
-
-          {/* Headline */}
-          <h1 style={{
-            fontSize: isMobile ? 30 : 52,
-            fontWeight: 900, letterSpacing: "-1.5px", lineHeight: 1.04,
-            margin: "0 0 12px", color: "#fff",
-          }}>
-            Trium <span style={{ color: O, textShadow: `0 0 40px rgba(249,115,22,0.35)` }}>Portfolio</span>
-            <br />Intelligence Platform
-          </h1>
-
-          <p style={{
-            fontSize: isMobile ? 12 : 13,
-            color: "rgba(255,255,255,0.28)",
-            margin: "0 0 48px",
-            letterSpacing: "0.3px",
-          }}>
-            {isMobile
-              ? "Venture Analytics & Tracking Architecture"
-              : "VANTA — Venture Analytics & Tracking Architecture · Internal Intelligence Platform"}
-          </p>
-
-          {/* Stat cards in hero */}
-          <div style={{
-            display: "grid",
-            gridTemplateColumns: isMobile ? "repeat(2,1fr)" : "repeat(6,1fr)",
-            gap: 10,
-          }}>
-            {[
-              { label: "Total Initiatives",  value: portfolio.length,                         color: O,        warn: false },
-              { label: "Active Initiatives", value: activeCount,                              color: "#2DD4BF", warn: false },
-              { label: "Capital Deployed",   value: totalDeployed ? fmt(totalDeployed) : "—", color: O,        warn: false },
-              { label: "Idea Bank",          value: bank.length,                              color: "#FCD34D", warn: false },
-              { label: "Red Flags",          value: redCount,                                 color: "#F87171", warn: redCount > 0 },
-              { label: "Pending Assess",     value: pendingAssess,                            color: "#FCD34D", warn: pendingAssess > 0 },
-            ].map(({ label, value, color, warn }) => (
-              <div key={label} style={{
-                background: "rgba(255,255,255,0.04)",
-                backdropFilter: "blur(12px) saturate(140%)",
-                WebkitBackdropFilter: "blur(12px) saturate(140%)",
-                border: `1px solid ${warn ? color + "44" : "rgba(255,255,255,0.08)"}`,
-                borderTop: `3px solid ${color}`,
-                borderRadius: 12,
-                padding: "12px 14px",
-                textAlign: "center",
-                boxShadow: warn ? `0 4px 20px ${color}22` : "none",
-                transition: "transform 0.2s",
-              }}>
+          {/* Featured: Risk Radar (double width) */}
+          <div
+            className="rise-in"
+            onClick={() => onNav("risk")}
+            style={{
+              animationDelay: "240ms",
+              gridColumn: isMobile ? "auto" : "span 2",
+              background: "var(--card)", borderRadius: 16,
+              boxShadow: "var(--cardShadow)",
+              padding: "20px 22px",
+              cursor: "pointer",
+              display: "flex", flexDirection: "column",
+              transition: "all 0.2s ease",
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.transform = "translateY(-4px)"; e.currentTarget.style.boxShadow = "var(--cardShadowHover)"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = "var(--cardShadow)"; }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <div style={{
-                  fontSize: 22, fontWeight: 900, color,
-                  lineHeight: 1.1, letterSpacing: "-0.5px",
-                  textShadow: `0 0 20px ${color}44`,
-                }}>
-                  {value}
-                </div>
-                <div style={{
-                  fontSize: 9, fontWeight: 700, color: "rgba(255,255,255,0.30)",
-                  textTransform: "uppercase", letterSpacing: "0.9px", marginTop: 4,
-                }}>
-                  {label}
-                </div>
+                  width: 38, height: 38, borderRadius: "50%",
+                  background: "var(--redBg)", color: "var(--red)",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                }}><MIcon name="radar" size={19} fill /></div>
+                <span className="font-display" style={{ fontSize: 18, fontWeight: 800, color: "var(--text)" }}>Risk Radar</span>
               </div>
-            ))}
+              {(redList.length + overdueActions) > 0 && (
+                <span style={{
+                  fontSize: 10, fontWeight: 800, color: "#fff", background: "var(--red)",
+                  borderRadius: 20, padding: "3px 10px", letterSpacing: "0.6px",
+                }}>{redList.length + overdueActions} ALERTS</span>
+              )}
+            </div>
+
+            {redList.length === 0 ? (
+              <div style={{
+                flex: 1, display: "flex", alignItems: "center", gap: 10,
+                fontSize: 12.5, color: "var(--textMuted)",
+              }}>
+                <MIcon name="check_circle" size={20} style={{ color: "var(--green)" }} />
+                No red-flag initiatives right now.
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
+                {redList.slice(0, 2).map((p) => (
+                  <div key={p.id} style={{
+                    display: "flex", alignItems: "center", gap: 10,
+                    background: "var(--redBg)", borderRadius: 12,
+                    padding: "10px 13px",
+                  }}>
+                    <MIcon name="trending_down" size={17} style={{ color: "var(--red)" }} />
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 12.5, fontWeight: 800, color: "var(--text)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {p.name}
+                      </div>
+                      <div style={{ fontSize: 10.5, color: "var(--textMuted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {p.ragDriver || p.nextStep || "Red RAG status"}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                {redList.length > 2 && (
+                  <div style={{ fontSize: 11, fontWeight: 700, color: "var(--red)" }}>
+                    +{redList.length - 2} more in Risk Radar →
+                  </div>
+                )}
+              </div>
+            )}
           </div>
+
+          {/* Standard nav cards */}
+          {smallCards.map((item, i) => (
+            <NavCard key={item.id} item={item} onNav={onNav} delay={280 + i * 35} />
+          ))}
         </div>
-      </div>
 
-      {/* ── Gradient transition — dark hero → ash page ── */}
-      <div style={{
-        height: 80,
-        background: dark
-          ? "linear-gradient(to bottom, #0A0A08 0%, #121110 100%)"
-          : "linear-gradient(to bottom, #0A0A08 0%, #F6F5F2 100%)",
-      }}/>
-
-      {/* ── NAV SECTIONS ── */}
-      <div style={{
-        maxWidth: 1260, margin: "0 auto",
-        padding: isMobile ? "0 14px 64px" : "0 52px 88px",
-      }}>
+        {/* ── Footer ── */}
         <div style={{
-          display: "grid",
-          gridTemplateColumns: isMobile || isTablet ? "1fr" : "1fr 1fr",
-          gap: 14, alignItems: "start",
+          marginTop: 40, paddingTop: 16,
+          borderTop: "1px solid var(--cardBorder)",
+          display: "flex", justifyContent: "space-between", alignItems: "center",
+          flexWrap: "wrap", gap: 8,
         }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            {leftSections.map(s => (
-              <NavSection key={s.label} section={s} onNav={onNav}
-                dark={dark} CARD={CARD} TEXT={TEXT} MUTED={MUTED} DIVIDER={DIVIDER}
-                NEO_SHADOW={NEO_SHADOW} NEO_SM={NEO_SM} />
-            ))}
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            {rightSections.map(s => (
-              <NavSection key={s.label} section={s} onNav={onNav}
-                dark={dark} CARD={CARD} TEXT={TEXT} MUTED={MUTED} DIVIDER={DIVIDER}
-                NEO_SHADOW={NEO_SHADOW} NEO_SM={NEO_SM} />
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* ── Footer ── */}
-      <div style={{
-        borderTop: `1px solid ${DIVIDER}`,
-        padding: "14px 52px",
-        display: "flex", justifyContent: "space-between", alignItems: "center",
-        background: "var(--bgSub)",
-      }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <div style={{
-            width: 20, height: 20,
-            background: `linear-gradient(135deg, ${O} 0%, #EA6A0A 100%)`,
-            borderRadius: 5,
-            display: "flex", alignItems: "center", justifyContent: "center",
-            fontSize: 9, fontWeight: 900, color: "#fff",
-            boxShadow: "0 2px 8px rgba(249,115,22,0.28)",
-          }}>V</div>
-          <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: "3px", color: dark ? "#444" : "#AAA9A4" }}>VANTA</span>
-          <span style={{ fontSize: 9, color: dark ? "#333" : "#B8B7B0", letterSpacing: "0.3px" }}>
-            Venture Analytics &amp; Tracking Architecture
+          <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: "1px", color: "var(--textDim)", textTransform: "uppercase" }}>
+            <span style={{ color: O }}>Vanta</span> · Trium Limited · {portfolio.length} initiatives
+          </span>
+          <span style={{ fontSize: 10.5, color: "var(--textDim)" }}>
+            © {new Date().getFullYear()} Trium Limited · Confidential
           </span>
         </div>
-        <span style={{ fontSize: 10, color: dark ? "#333" : "#B0AFA8" }}>
-          © {new Date().getFullYear()} Trium Limited · Confidential
-        </span>
-      </div>
-    </div>
-  );
-}
-
-// ── NAV SECTION CARD ───────────────────────────────────────────────────────────
-function NavSection({ section, onNav, dark, CARD, TEXT, MUTED, DIVIDER, NEO_SHADOW, NEO_SM }) {
-  return (
-    <div style={{
-      background: CARD,
-      borderRadius: 18,
-      overflow: "hidden",
-      boxShadow: NEO_SHADOW,
-    }}>
-      {/* Section header */}
-      <div style={{
-        padding: "14px 20px 12px",
-        borderBottom: `1px solid ${DIVIDER}`,
-        display: "flex", alignItems: "center", justifyContent: "space-between",
-        background: dark ? "rgba(255,255,255,0.02)" : `${section.color}06`,
-      }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <div style={{
-            width: 4, height: 16, borderRadius: 2,
-            background: section.color,
-            boxShadow: `0 0 8px ${section.color}66`,
-          }}/>
-          <span style={{ fontSize: 13, fontWeight: 900, color: section.color, letterSpacing: "0.3px" }}>
-            {section.label}
-          </span>
-        </div>
-        <span style={{ fontSize: 10, color: MUTED, fontWeight: 600 }}>
-          {section.items.length} {section.items.length === 1 ? "view" : "views"}
-        </span>
-      </div>
-
-      {/* Nav rows */}
-      {section.items.map((item, idx) => (
-        <NavRow
-          key={item.id}
-          item={item}
-          onNav={onNav}
-          last={idx === section.items.length - 1}
-          accentColor={section.color}
-          dark={dark}
-          TEXT={TEXT}
-          MUTED={MUTED}
-          DIVIDER={DIVIDER}
-          NEO_SM={NEO_SM}
-        />
-      ))}
-    </div>
-  );
-}
-
-// ── NAV ROW ───────────────────────────────────────────────────────────────────
-function NavRow({ item, onNav, last, accentColor, dark, TEXT, MUTED, DIVIDER, NEO_SM }) {
-  const [hov, setHov] = useState(false);
-
-  return (
-    <div
-      onClick={() => onNav(item.id)}
-      onMouseEnter={() => setHov(true)}
-      onMouseLeave={() => setHov(false)}
-      style={{
-        display: "flex", alignItems: "center", gap: 14,
-        padding: "13px 20px",
-        borderBottom: last ? "none" : `1px solid ${DIVIDER}`,
-        cursor: "pointer",
-        borderLeft: `3px solid ${hov ? accentColor : "transparent"}`,
-        background: hov ? (dark ? "rgba(255,255,255,0.04)" : `${accentColor}07`) : "transparent",
-        boxShadow: hov ? NEO_SM : "none",
-        transform: hov ? "translateX(2px)" : "translateX(0)",
-        transition: "all 0.18s cubic-bezier(0.34,1.56,0.64,1)",
-      }}
-    >
-      {/* Icon circle */}
-      <div style={{
-        width: 36, height: 36, borderRadius: "50%", flexShrink: 0,
-        background: hov ? `${accentColor}18` : (dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.06)"),
-        border: `1px solid ${hov ? accentColor + "35" : "transparent"}`,
-        display: "flex", alignItems: "center", justifyContent: "center",
-        fontSize: 14,
-        color: hov ? accentColor : MUTED,
-        boxShadow: hov ? `0 2px 8px ${accentColor}22` : "none",
-        transition: "all 0.18s ease",
-      }}>
-        {item.icon}
-      </div>
-
-      {/* Label + description */}
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{
-          fontSize: 13, fontWeight: 700, lineHeight: 1.2, marginBottom: 2,
-          color: hov ? accentColor : TEXT,
-          transition: "color 0.15s",
-        }}>
-          {item.label}
-        </div>
-        <div style={{
-          fontSize: 11, color: MUTED, lineHeight: 1.4,
-          whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
-        }}>
-          {item.desc}
-        </div>
-      </div>
-
-      {/* Stat chip + chevron */}
-      <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
-        {item.stat !== null && item.stat !== undefined && (
-          <div style={{
-            fontSize: 12, fontWeight: 800,
-            color: item.alert ? accentColor : MUTED,
-            background: item.alert ? `${accentColor}14` : "transparent",
-            borderRadius: 20, padding: "1px 9px",
-            minWidth: 24, textAlign: "center",
-            border: item.alert ? `1px solid ${accentColor}30` : "none",
-            boxShadow: item.alert ? `0 2px 8px ${accentColor}20` : "none",
-          }}>
-            {item.stat}
-          </div>
-        )}
-        <span style={{
-          fontSize: 16, lineHeight: 1, fontWeight: 300,
-          color: hov ? accentColor : MUTED,
-          transition: "color 0.15s, transform 0.15s",
-          display: "inline-block",
-          transform: hov ? "translateX(2px)" : "translateX(0)",
-        }}>›</span>
       </div>
     </div>
   );

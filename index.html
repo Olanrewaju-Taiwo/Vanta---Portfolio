@@ -204,6 +204,24 @@
       border:1px solid var(--glassBorder);
     }
 
+    /* ── ENTRANCE + ALERT ANIMATIONS ── */
+    @keyframes vRise{
+      from{opacity:0;transform:translateY(14px)}
+      to{opacity:1;transform:translateY(0)}
+    }
+    .rise-in{animation:vRise 0.45s ease both}
+
+    @keyframes vPulse{
+      0%{transform:scale(0.95);box-shadow:0 0 0 0 rgba(220,38,38,0.55)}
+      70%{transform:scale(1);box-shadow:0 0 0 6px rgba(220,38,38,0)}
+      100%{transform:scale(0.95);box-shadow:0 0 0 0 rgba(220,38,38,0)}
+    }
+    .pulse-dot{
+      width:8px;height:8px;border-radius:50%;
+      display:inline-block;flex-shrink:0;
+      animation:vPulse 2s infinite;
+    }
+
     /* ── SINGLE VIEW — stage slide-in animation ── */
     @keyframes svSlide{
       from{opacity:0;transform:translateX(20px)}

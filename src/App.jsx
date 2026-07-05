@@ -916,10 +916,10 @@ export default function App() {
 
       {/* ── Main content ── */}
       <main style={{ flex: 1, padding: mainPad, minHeight: "100vh", overflowX: "hidden" }}>
-        {/* TopNav shown on all views except home */}
-        {!isHome && (
+        {/* TopNav — persistent on every view, including home */}
+        {(
           <TopNav
-            currentLabel={selectedIdea ? selectedIdea.name : (VIEW_LABELS[view] || view)}
+            currentLabel={selectedIdea ? selectedIdea.name : (VIEW_LABELS[view] || "Command Centre")}
             currentView={view}
             onHome={() => navTo("home")}
             onNav={navTo}
