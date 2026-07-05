@@ -520,6 +520,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
   const [playing,      setPlaying]      = useState(false);  // focus: auto-play boardroom mode
   const [navDir,       setNavDir]       = useState("fwd");  // slide direction for transitions
   const [showSummary,  setShowSummary]  = useState(false);  // focus: summary collapsed by default
+  const [barOpen,      setBarOpen]      = useState(false);  // auto-hide top control bar
 
   const setStyleP = (s) => {
     setStyle(s);
@@ -670,7 +671,99 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
         overflow: "hidden",
       }}>
 
-        {/* ── Body — no top bar: all chrome lives in the bottom bar ── */}
+        {/* ── Auto-hide top bar — a thin sliver until the cursor nears the top ── */}
+        <div
+          onMouseEnter={() => setBarOpen(true)}
+          onMouseLeave={() => setBarOpen(false)}
+          style={{
+            position: "absolute", top: 0, left: 0, right: 0, zIndex: 30,
+            transform: barOpen ? "translateY(0)" : "translateY(calc(-100% + 12px))",
+            transition: "transform 0.28s cubic-bezier(0.22,1,0.36,1)",
+          }}
+        >
+          <div style={{
+            background: "var(--card)",
+            borderBottom: "1px solid var(--cardBorder)",
+            boxShadow: barOpen ? "var(--cardShadowHover)" : "none",
+            padding: "0 18px", height: 48,
+            display: "flex", alignItems: "center", gap: 12,
+          }}>
+            {/* Brand */}
+            <div style={{ display: "flex", alignItems: "center", gap: 9, flexShrink: 0 }}>
+              <div style={{
+                width: 28, height: 28,
+                background: `linear-gradient(135deg, ${O} 0%, #EA6A0A 100%)`,
+                borderRadius: 8,
+                display: "flex", alignItems: "center", justifyContent: "center",
+                fontSize: 12, fontWeight: 900, color: "#fff",
+              }}>V</div>
+              <span className="font-display" style={{ fontSize: 14.5, fontWeight: 800, color: "var(--text)" }}>
+                Single View
+              </span>
+            </div>
+
+            <div style={{ flex: 1 }} />
+
+            {/* Phase filter */}
+            <select
+              value={fPhase}
+              onChange={(e) => setFPhase(e.target.value)}
+              onFocus={() => setBarOpen(true)}
+              title="Filter by phase"
+              style={{
+                background: "var(--inputBg)", color: "var(--text)",
+                border: "1px solid var(--inputBorder)",
+                borderRadius: 9, padding: "4px 10px",
+                fontSize: 11.5, cursor: "pointer", fontFamily: "inherit", outline: "none",
+              }}
+            >
+              {allPhases.map((p) => <option key={p} value={p}>{p === "All" ? "All phases" : p}</option>)}
+            </select>
+
+            {/* Icon controls */}
+            <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
+              <button onClick={() => setMprDark((d) => !d)} style={iconBtn} title={mprDark ? "Light mode" : "Dark mode"}>
+                <Icon name={mprDark ? "light_mode" : "dark_mode"} size={19} />
+              </button>
+              <button
+                onClick={() => setShowBuilder((b) => !b)}
+                style={{ ...iconBtn, color: showBuilder ? "var(--accent)" : "var(--textMuted)", background: showBuilder ? "var(--accentBg)" : "transparent" }}
+                title="Customise"
+              >
+                <Icon name="tune" size={19} />
+              </button>
+              <button onClick={() => window.print()} style={iconBtn} title="Print all stages">
+                <Icon name="print" size={19} />
+              </button>
+            </div>
+
+            <span style={{ width: 1, height: 18, background: "var(--cardBorder)" }} />
+
+            <button
+              onClick={onExitMPR}
+              title="Exit Single View (esc)"
+              style={{
+                ...iconBtn, width: "auto", gap: 5, padding: "5px 12px",
+                fontSize: 11.5, fontWeight: 700,
+                border: "1px solid var(--inputBorder)", borderRadius: 9,
+              }}
+            >
+              <Icon name="logout" size={15} />
+              Exit
+            </button>
+          </div>
+
+          {/* Peek handle — the always-visible sliver that invites the hover */}
+          <div style={{ display: "flex", justifyContent: "center", height: 12, alignItems: "flex-start", pointerEvents: "auto" }}>
+            <div style={{
+              width: 52, height: 5, borderRadius: "0 0 4px 4px",
+              background: barOpen ? "transparent" : "var(--scrollbar)",
+              transition: "background 0.2s",
+            }} />
+          </div>
+        </div>
+
+        {/* ── Body — content owns the full height; chrome overlays on demand ── */}
         <div style={{ flex: 1, display: "flex", overflow: "hidden" }}>
 
           {/* ── Customise sidebar ── */}
@@ -1238,25 +1331,24 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
           </div>
         </div>
 
-        {/* ── Bottom bar — branding, hints and all controls ── */}
+        {/* ── Bottom bar — branding and keyboard hints only ── */}
         <div style={{
-          height: 40,
+          height: 30,
           background: "var(--card)",
           borderTop: "1px solid var(--cardBorder)",
-          padding: "0 14px 0 18px",
-          display: "flex", alignItems: "center", gap: 14,
+          padding: "0 18px",
+          display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14,
           fontSize: 10.5, color: "var(--textMuted)", flexShrink: 0,
           letterSpacing: "0.3px",
         }}>
-          <span style={{ flexShrink: 0, whiteSpace: "nowrap" }}>
+          <span style={{ whiteSpace: "nowrap" }}>
             <span style={{ color: "var(--accent)", fontWeight: 800 }}>Vanta</span> · Trium Limited · Confidential
             {" · "}{new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}
             {" · "}{displayPortfolio.length} initiatives
           </span>
 
-          {/* Keyboard hints — centred, first to give way when space is tight */}
           <span style={{
-            flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+            display: "flex", alignItems: "center", gap: 6,
             overflow: "hidden", whiteSpace: "nowrap", minWidth: 0,
           }}>
             {style === "focus" && (
@@ -1270,52 +1362,9 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                 <kbd style={{ border: "1px solid var(--inputBorder)", borderRadius: 4, padding: "0px 6px", fontSize: 10, fontFamily: "inherit" }}>space</kbd>
                 <span>auto-play ·</span>
                 <kbd style={{ border: "1px solid var(--inputBorder)", borderRadius: 4, padding: "0px 6px", fontSize: 10, fontFamily: "inherit" }}>esc</kbd>
-                <span>exit</span>
+                <span>exit · hover the top edge for controls</span>
               </>
             )}
-          </span>
-
-          {/* Controls — everything the old top bar carried */}
-          <span style={{ display: "flex", alignItems: "center", gap: 3, flexShrink: 0 }}>
-            <select
-              value={fPhase}
-              onChange={(e) => setFPhase(e.target.value)}
-              title="Filter by phase"
-              style={{
-                background: "var(--inputBg)", color: "var(--text)",
-                border: "1px solid var(--inputBorder)",
-                borderRadius: 8, padding: "3px 8px",
-                fontSize: 11, cursor: "pointer", fontFamily: "inherit", outline: "none",
-                maxWidth: 120,
-              }}
-            >
-              {allPhases.map((p) => <option key={p} value={p}>{p === "All" ? "All phases" : p}</option>)}
-            </select>
-            <button onClick={() => setMprDark((d) => !d)} style={iconBtn} title={mprDark ? "Light mode" : "Dark mode"}>
-              <Icon name={mprDark ? "light_mode" : "dark_mode"} size={18} />
-            </button>
-            <button
-              onClick={() => setShowBuilder((b) => !b)}
-              style={{ ...iconBtn, color: showBuilder ? "var(--accent)" : "var(--textMuted)", background: showBuilder ? "var(--accentBg)" : "transparent" }}
-              title="Customise"
-            >
-              <Icon name="tune" size={18} />
-            </button>
-            <button onClick={() => window.print()} style={iconBtn} title="Print all stages">
-              <Icon name="print" size={18} />
-            </button>
-            <span style={{ width: 1, height: 16, background: "var(--cardBorder)", margin: "0 4px" }} />
-            <button
-              onClick={onExitMPR}
-              title="Exit Single View (esc)"
-              style={{
-                ...iconBtn, width: "auto", gap: 5, padding: "5px 10px",
-                fontSize: 11, fontWeight: 700,
-              }}
-            >
-              <Icon name="logout" size={16} />
-              Exit
-            </button>
           </span>
         </div>
       </div>
