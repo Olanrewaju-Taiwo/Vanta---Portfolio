@@ -780,9 +780,18 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
             </div>
           )}
 
-          {/* ── Main content ── */}
-          <div style={{ flex: 1, overflowY: "auto", padding: "16px 22px 24px" }}>
-            <div style={{ maxWidth: 1240, margin: "0 auto" }}>
+          {/* ── Main content — focus mode locks to the viewport (no page scroll) ── */}
+          <div style={{
+            flex: 1,
+            overflowY: style === "focus" ? "hidden" : "auto",
+            padding: style === "focus" ? "12px 22px 14px" : "16px 22px 24px",
+            display: "flex", flexDirection: "column", minHeight: 0,
+          }}>
+            <div style={{
+              maxWidth: 1240, margin: "0 auto", width: "100%",
+              flex: 1, minHeight: 0,
+              display: "flex", flexDirection: "column",
+            }}>
 
               {/* KPI row */}
               {cfg.showFinancials && (
@@ -931,7 +940,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                     </div>
 
                     {/* ── Slim distribution bar — only the active stage lit ── */}
-                    <div style={{ display: "flex", height: 6, borderRadius: 4, overflow: "hidden", gap: 2, marginBottom: 20, opacity: 0.9 }}>
+                    <div style={{ display: "flex", height: 6, borderRadius: 4, overflow: "hidden", gap: 2, marginBottom: 12, opacity: 0.9, flexShrink: 0 }}>
                       {SV_COLS.map((col, i) => (
                         <div
                           key={col.key}
@@ -948,11 +957,11 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                     </div>
 
                     {/* ── Stage header ── */}
-                    <div style={{ marginBottom: 20 }}>
-                      <h2 className="font-display" style={{ fontSize: 42, fontWeight: 800, color: activeCol.color, lineHeight: 1.04, margin: 0 }}>
+                    <div style={{ marginBottom: 12, flexShrink: 0 }}>
+                      <h2 className="font-display" style={{ fontSize: "clamp(24px, 4.2vh, 38px)", fontWeight: 800, color: activeCol.color, lineHeight: 1.04, margin: 0 }}>
                         {activeCol.label}
                       </h2>
-                      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 8 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 4 }}>
                         {activeCol.sub && (
                           <span className="font-display" style={{ fontSize: 17, fontWeight: 700, color: "var(--textMuted)" }}>{activeCol.sub}</span>
                         )}
@@ -1000,10 +1009,10 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                       </div>
                     )}
 
-                    {/* ── Master-detail ── */}
-                    <div style={{ display: "flex", gap: 20, alignItems: "stretch" }}>
+                    {/* ── Master-detail — fills the remaining viewport, page never scrolls ── */}
+                    <div style={{ display: "flex", gap: 20, alignItems: "stretch", flex: 1, minHeight: 0 }}>
                       {useRail && (
-                        <div style={{ width: 280, flexShrink: 0, display: "flex", flexDirection: "column", gap: 4, paddingLeft: 8 }}>
+                        <div style={{ width: 280, flexShrink: 0, display: "flex", flexDirection: "column", gap: 4, paddingLeft: 8, overflowY: "auto", minHeight: 0 }}>
                           {activeCol.ideas.map((p, i) => (
                             <RailItem
                               key={p.id}
@@ -1021,18 +1030,19 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                         key={`${activeCol.key}-${idea.id}`}
                         className={panelClass}
                         style={{
-                          flex: 1, minWidth: 0,
+                          flex: 1, minWidth: 0, minHeight: 0,
                           background: "var(--card)",
                           borderRadius: 20,
                           boxShadow: "var(--cardShadow)",
-                          padding: "28px 32px",
+                          padding: "clamp(16px, 2.8vh, 26px) 30px",
                           display: "flex", flexDirection: "column",
+                          overflowY: "auto",
                         }}
                       >
                         {/* Canvas header */}
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap", marginBottom: 22 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap", marginBottom: 14 }}>
                           <div>
-                            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 8 }}>
                               {cfg.fields.phase && idea.phase && (
                                 <span style={{
                                   fontSize: 10, fontWeight: 800, textTransform: "uppercase", letterSpacing: "1px",
@@ -1059,7 +1069,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                                 </span>
                               )}
                             </div>
-                            <h1 className="font-display" style={{ fontSize: focusLen <= 2 ? 44 : 34, fontWeight: 800, color: "var(--text)", margin: 0, lineHeight: 1.08 }}>
+                            <h1 className="font-display" style={{ fontSize: focusLen <= 2 ? "clamp(28px, 5vh, 44px)" : "clamp(22px, 3.8vh, 34px)", fontWeight: 800, color: "var(--text)", margin: 0, lineHeight: 1.08 }}>
                               {ideaName}
                             </h1>
                           </div>
@@ -1070,7 +1080,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                         <div style={{
                           display: "grid",
                           gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))",
-                          gap: 22, marginBottom: 22,
+                          gap: 18, marginBottom: 14,
                         }}>
                           {cfg.fields.milestones && (idea.milestones || idea.description) && (
                             <div>
@@ -1083,8 +1093,8 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                                 {idea.milestones ? "Latest update" : "Summary"}
                               </div>
                               <p style={{
-                                fontSize: focusLen <= 2 ? 19 : 16.5,
-                                lineHeight: 1.7, color: "var(--text)", margin: 0,
+                                fontSize: focusLen <= 2 ? "clamp(15px, 2.2vh, 19px)" : "clamp(13.5px, 1.9vh, 16.5px)",
+                                lineHeight: 1.65, color: "var(--text)", margin: 0,
                                 paddingRight: 12,
                               }}>
                                 {idea.milestones || idea.description}
@@ -1095,8 +1105,8 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                           {cfg.fields.nextStep && idea.nextStep && (
                             <div style={{
                               background: activeCol.color,
-                              borderRadius: 18, padding: "26px 28px",
-                              display: "flex", flexDirection: "column", justifyContent: "center", gap: 12,
+                              borderRadius: 18, padding: "clamp(14px, 2.4vh, 24px) 26px",
+                              display: "flex", flexDirection: "column", justifyContent: "center", gap: 10,
                               position: "relative", overflow: "hidden",
                               boxShadow: `0 14px 34px ${activeCol.color}44`,
                             }}>
@@ -1115,7 +1125,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                                 Next milestone
                               </div>
                               <p className="font-display" style={{
-                                fontSize: focusLen <= 2 ? 24 : 19,
+                                fontSize: focusLen <= 2 ? "clamp(18px, 2.8vh, 24px)" : "clamp(15px, 2.2vh, 19px)",
                                 fontWeight: 700, lineHeight: 1.45, color: "#fff", margin: 0, position: "relative",
                               }}>
                                 {idea.nextStep}
@@ -1126,7 +1136,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
 
                         {/* Secondary summary when the update already used the main slot */}
                         {idea.milestones && (idea.description || idea.valueProposition) && (
-                          <p style={{ fontSize: 12.5, lineHeight: 1.65, color: "var(--textMuted)", margin: "0 0 18px" }}>
+                          <p style={{ fontSize: 12.5, lineHeight: 1.6, color: "var(--textMuted)", margin: "0 0 12px" }}>
                             <span style={{ fontWeight: 800, color: "var(--textDim)", textTransform: "uppercase", fontSize: 9.5, letterSpacing: "1px" }}>Summary · </span>
                             {idea.description}{idea.description && idea.valueProposition ? " " : ""}{idea.valueProposition}
                           </p>
@@ -1135,7 +1145,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                         <div style={{ flex: 1 }} />
 
                         {/* Bottom: capital + journey */}
-                        <div style={{ borderTop: "1px solid var(--cardBorder)", paddingTop: 20, display: "flex", flexDirection: "column", gap: 24 }}>
+                        <div style={{ borderTop: "1px solid var(--cardBorder)", paddingTop: "clamp(10px, 1.8vh, 18px)", display: "flex", flexDirection: "column", gap: "clamp(12px, 2vh, 20px)", flexShrink: 0 }}>
                           {cfg.fields.capitalDeployed && (dep > 0 || need > 0) && (
                             <div>
                               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 9 }}>
