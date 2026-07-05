@@ -82,18 +82,14 @@ export default function Home({
 }) {
   const isTablet = bp === "tablet";
 
-  // Theme tokens (everything outside the always-dark hero)
-  const NEO_SHADOW = dark
-    ? "6px 6px 16px rgba(0,0,0,0.72),-6px -6px 16px rgba(40,40,38,0.60)"
-    : "6px 6px 14px rgba(163,160,154,0.45),-6px -6px 14px rgba(255,255,255,0.95)";
-  const NEO_SM = dark
-    ? "4px 4px 10px rgba(0,0,0,0.65),-4px -4px 10px rgba(35,35,33,0.55)"
-    : "4px 4px 10px rgba(163,160,154,0.38),-4px -4px 10px rgba(255,255,255,0.90)";
-  const CARD    = dark ? "#1C1C1A" : "#F4F2EE";
-  const DIVIDER = dark ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.78)";
-  const TEXT    = dark ? "#F2F0EB" : "#1A1A18";
-  const MUTED   = dark ? "#9A9894" : "#6B6865";
-  const PAGE    = dark ? "#111111" : "#ECEAE5";
+  // Theme tokens (everything outside the always-dark hero) — soft-ambient design system
+  const NEO_SHADOW = "var(--cardShadow)";
+  const NEO_SM     = "var(--cardShadowSm)";
+  const CARD    = "var(--card)";
+  const DIVIDER = "var(--cardBorder)";
+  const TEXT    = "var(--text)";
+  const MUTED   = "var(--textMuted)";
+  const PAGE    = "var(--bg)";
 
   // Live stats
   const totalDeployed    = portfolio.reduce((s, p) => s + (p.capitalDeployed || 0), 0);
@@ -312,8 +308,8 @@ export default function Home({
       <div style={{
         height: 80,
         background: dark
-          ? "linear-gradient(to bottom, #0A0A08 0%, #111111 100%)"
-          : "linear-gradient(to bottom, #0A0A08 0%, #ECEAE5 100%)",
+          ? "linear-gradient(to bottom, #0A0A08 0%, #121110 100%)"
+          : "linear-gradient(to bottom, #0A0A08 0%, #F6F5F2 100%)",
       }}/>
 
       {/* ── NAV SECTIONS ── */}
@@ -348,7 +344,7 @@ export default function Home({
         borderTop: `1px solid ${DIVIDER}`,
         padding: "14px 52px",
         display: "flex", justifyContent: "space-between", alignItems: "center",
-        background: dark ? "#0C0C0A" : "#E4E2DC",
+        background: "var(--bgSub)",
       }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <div style={{
@@ -377,12 +373,9 @@ function NavSection({ section, onNav, dark, CARD, TEXT, MUTED, DIVIDER, NEO_SHAD
   return (
     <div style={{
       background: CARD,
-      borderRadius: 16,
+      borderRadius: 18,
       overflow: "hidden",
       boxShadow: NEO_SHADOW,
-      border: `1px solid ${DIVIDER}`,
-      borderTopWidth: 3,
-      borderTopColor: section.color,
     }}>
       {/* Section header */}
       <div style={{

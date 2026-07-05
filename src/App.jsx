@@ -920,7 +920,9 @@ export default function App() {
         {!isHome && (
           <TopNav
             currentLabel={selectedIdea ? selectedIdea.name : (VIEW_LABELS[view] || view)}
+            currentView={view}
             onHome={() => navTo("home")}
+            onNav={navTo}
             onToggleTheme={toggle}
             onSignOut={signOut}
             dark={dark}
