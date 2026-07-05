@@ -34,6 +34,7 @@ const EVENT_META = {
   singleview: { icon: "slideshow",   color: "#12A67A",       label: "Single View" },
   print:      { icon: "print",       color: "var(--textMuted)", label: "Printed" },
   resync:     { icon: "sync",        color: "var(--gold)",   label: "Data re-sync" },
+  integration:{ icon: "webhook",     color: "#0D9488",       label: "Integration" },
 };
 
 function initials(email) {
