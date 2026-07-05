@@ -1,10 +1,19 @@
 /**
  * MPRView.jsx — Single View (boardroom presentation mode)
- * Design: Glassmorphic header · Neo stat cards · Spatial column cards
- * Brand: Lato · Orange / Ash / Black
+ * Design: Warm Paper / Charcoal soft-ambient UI · Plus Jakarta Sans display headings
+ * Brand: Lato · Orange accent · Muted stage colours
+ *
+ * Three display styles:
+ *   focus — one stage at a time with full detail, Prev/Next + ← → navigation
+ *   table — all stages side-by-side in compact columns (classic overview)
+ *   cards — flat grid of every initiative
+ *
+ * The component carries its own light/dark toggle independent of the app theme:
+ * the root element sets data-theme so all var(--…) tokens resolve locally.
+ * Printing always renders every stage sequentially via the .sv-print-stack.
  */
 
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { STAGES, STAGE_META, RAG_META } from "../constants.js";
@@ -13,74 +22,95 @@ import { DEFAULT_STAGE_CONFIG, DEFAULT_PHASE_CONFIG } from "../../convex/appConf
 
 const O = "#F97316";
 
-// ── STAT CARD ──────────────────────────────────────────────────────────────────
-function SVStatCard({ label, value, color, dark }) {
-  const [hov, setHov] = useState(false);
-  const bg   = dark ? "rgba(255,255,255,0.06)" : "rgba(255,255,255,0.82)";
-  const brd  = dark ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.75)";
-  const shad = dark
-    ? hov
-      ? "6px 6px 16px rgba(0,0,0,0.72),-6px -6px 16px rgba(40,40,38,0.60)"
-      : "4px 4px 10px rgba(0,0,0,0.65),-4px -4px 10px rgba(35,35,33,0.55)"
-    : hov
-      ? "8px 8px 22px rgba(148,145,140,0.52),-8px -8px 22px rgba(255,255,255,1)"
-      : "6px 6px 14px rgba(163,160,154,0.45),-6px -6px 14px rgba(255,255,255,0.95)";
+// ── HELPERS ────────────────────────────────────────────────────────────────────
 
+/** Two-letter monogram used as the card avatar when no logo exists. */
+function initials(name) {
+  const words = (name || "?").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "?";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[1][0]).toUpperCase();
+}
+
+const isSunset = (p) => (p.phase || "").toLowerCase() === "sunsetted";
+
+// ── ICON ───────────────────────────────────────────────────────────────────────
+function Icon({ name, size = 18, style }) {
+  return (
+    <span className="material-symbols-outlined" style={{ fontSize: size, ...style }}>
+      {name}
+    </span>
+  );
+}
+
+// ── KPI STAT CARD ──────────────────────────────────────────────────────────────
+function SVStatCard({ label, value, color }) {
+  const [hov, setHov] = useState(false);
   return (
     <div
       onMouseEnter={() => setHov(true)}
       onMouseLeave={() => setHov(false)}
       style={{
-        background: bg,
-        backdropFilter: "blur(12px) saturate(150%)",
-        WebkitBackdropFilter: "blur(12px) saturate(150%)",
-        border: `1px solid ${hov ? (color + "55") : brd}`,
-        borderTop: `3px solid ${color}`,
-        borderRadius: 12,
-        padding: "10px 14px",
-        textAlign: "center",
-        boxShadow: shad,
+        background: "var(--card)",
+        border: "1px solid var(--cardBorder)",
+        borderRadius: 14,
+        padding: "12px 16px",
+        boxShadow: hov ? "var(--cardShadowHover)" : "var(--cardShadowSm)",
         transform: hov ? "translateY(-2px)" : "translateY(0)",
-        transition: "all 0.2s cubic-bezier(0.34,1.56,0.64,1)",
-        position: "relative", overflow: "hidden",
+        transition: "all 0.2s ease",
       }}
     >
-      <div style={{
-        position: "absolute", top: 0, left: 0, right: 0, height: 50,
-        background: `linear-gradient(180deg, ${color}18 0%, transparent 100%)`,
-        pointerEvents: "none",
-      }}/>
-      <div style={{
-        fontSize: 9, fontWeight: 700,
-        color: dark ? "rgba(255,255,255,0.45)" : "#9E9C98",
-        letterSpacing: "0.9px", textTransform: "uppercase", marginBottom: 4,
-      }}>
-        {label}
+      <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
+        <span style={{ width: 6, height: 6, borderRadius: "50%", background: color, flexShrink: 0 }} />
+        <span style={{
+          fontSize: 10, fontWeight: 700, color: "var(--textMuted)",
+          letterSpacing: "0.8px", textTransform: "uppercase",
+        }}>
+          {label}
+        </span>
       </div>
-      <div style={{
-        fontSize: 22, fontWeight: 900, color,
-        lineHeight: 1.1, letterSpacing: "-0.5px",
-        textShadow: `0 0 20px ${color}44`,
-      }}>
+      <div className="font-display" style={{ fontSize: 24, fontWeight: 800, color, lineHeight: 1.15 }}>
         {value}
       </div>
     </div>
   );
 }
 
-// ── INITIATIVE CARD ────────────────────────────────────────────────────────────
-function SVCard({ idea, col, cfg, dark, isExp, onClick }) {
-  const [hov, setHov] = useState(false);
-  const r   = RAG_META[idea.rag] || RAG_META["Amber"];
-  const sun = (idea.phase || "").toLowerCase() === "sunsetted";
-  const bg  = dark ? "rgba(255,255,255,0.05)" : "#fff";
-  const shad = dark
-    ? hov ? "6px 6px 16px rgba(0,0,0,0.75),-6px -6px 16px rgba(40,40,38,0.62)" : "4px 4px 10px rgba(0,0,0,0.60),-4px -4px 10px rgba(35,35,33,0.50)"
-    : hov ? "8px 8px 22px rgba(148,145,140,0.55),-8px -8px 22px rgba(255,255,255,1)" : "4px 4px 10px rgba(163,160,154,0.38),-4px -4px 10px rgba(255,255,255,0.88)";
+// ── RAG PILL ───────────────────────────────────────────────────────────────────
+function RagPill({ rag }) {
+  const r = RAG_META[rag] || RAG_META["Amber"];
+  return (
+    <span style={{
+      display: "inline-flex", alignItems: "center", gap: 5,
+      background: r.dot + "16", color: r.dot,
+      padding: "3px 10px", borderRadius: 20,
+      fontSize: 10, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.6px",
+      flexShrink: 0,
+    }}>
+      <span style={{ width: 6, height: 6, borderRadius: "50%", background: r.dot }} />
+      {rag || "Amber"}
+    </span>
+  );
+}
 
-  // Phase tag
-  const ptBg    = dark ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.06)";
-  const ptColor = dark ? "rgba(255,255,255,0.55)" : "#6B6865";
+// ── TAG PILL — phase / lead ────────────────────────────────────────────────────
+function Tag({ children }) {
+  return (
+    <span style={{
+      fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.4px",
+      background: "var(--bgSub)", color: "var(--textMuted)",
+      padding: "3px 8px", borderRadius: 6,
+    }}>
+      {children}
+    </span>
+  );
+}
+
+// ── FOCUS CARD — full-detail initiative card (focus + cards views) ─────────────
+function FocusCard({ idea, color, cfg, isExp, onClick, stageTag }) {
+  const [hov, setHov] = useState(false);
+  const sun = isSunset(idea);
+  const name = (idea.fullName || idea.name || "Untitled initiative").trim();
 
   return (
     <div
@@ -88,107 +118,185 @@ function SVCard({ idea, col, cfg, dark, isExp, onClick }) {
       onMouseEnter={() => setHov(true)}
       onMouseLeave={() => setHov(false)}
       style={{
-        borderBottom: "1px solid " + (dark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.07)"),
-        padding: "12px 13px",
+        background: "var(--card)",
+        border: "1px solid " + (hov ? color + "44" : "var(--cardBorder)"),
+        borderRadius: 16,
+        padding: "18px 20px",
+        boxShadow: hov ? "var(--cardShadowHover)" : "var(--cardShadowSm)",
+        transform: hov ? "translateY(-4px)" : "translateY(0)",
+        transition: "all 0.25s ease",
         cursor: "pointer",
-        opacity: sun ? 0.42 : 1,
-        borderLeft: `3px solid ${hov ? col.color : col.color + "aa"}`,
-        background: hov ? (dark ? "rgba(255,255,255,0.08)" : col.color + "0d") : "transparent",
-        boxShadow: hov ? shad : "none",
-        transform: hov ? "translateX(2px) translateY(-1px)" : "translateX(0) translateY(0)",
-        transition: "all 0.18s cubic-bezier(0.34,1.56,0.64,1)",
+        opacity: sun ? 0.5 : 1,
+        display: "flex", flexDirection: "column",
       }}
     >
-      {/* Name + RAG */}
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 5, marginBottom: 6, alignItems: "flex-start" }}>
+      {/* Avatar + status */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
         <div style={{
-          fontSize: 13, fontWeight: 800, lineHeight: 1.4, flex: 1,
-          color: dark ? "#F2F0EB" : "#1A1A18",
-          overflow: "hidden", display: "-webkit-box",
-          WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
+          width: 42, height: 42, borderRadius: 12,
+          background: color + "16", color,
+          display: "flex", alignItems: "center", justifyContent: "center",
+          fontSize: 14, fontWeight: 800, letterSpacing: "0.5px",
         }}>
-          {(idea.fullName || idea.name || "Untitled initiative").trim()}
+          {initials(name)}
         </div>
-        {cfg.fields.rag && (
-          <div style={{
-            width: 8, height: 8, borderRadius: "50%",
-            background: r.dot, flexShrink: 0, marginTop: 3,
-            boxShadow: `0 0 6px ${r.dot}88`,
-          }}/>
-        )}
+        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          {sun && <Tag>Sunsetted</Tag>}
+          {stageTag && <Tag>{stageTag}</Tag>}
+          {cfg.fields.rag && <RagPill rag={idea.rag} />}
+        </div>
+      </div>
+
+      {/* Name */}
+      <div className="font-display" style={{ fontSize: 16, fontWeight: 800, color: "var(--text)", lineHeight: 1.35, marginBottom: 8 }}>
+        {name}
       </div>
 
       {/* Phase + lead */}
-      <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginBottom: 6, alignItems: "center" }}>
-        {cfg.fields.phase && idea.phase && (
-          <span style={{
-            fontSize: 10, fontWeight: 700,
-            background: ptBg, color: ptColor,
-            padding: "2px 7px", borderRadius: 20,
-            border: "1px solid " + (dark ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.07)"),
-          }}>
-            {idea.phase}
-          </span>
-        )}
-        {cfg.fields.lead && idea.lead && (
-          <span style={{ fontSize: 10, color: dark ? "rgba(255,255,255,0.40)" : "#9E9C98" }}>
-            {idea.lead}
-          </span>
-        )}
-        {cfg.fields.capitalDeployed && idea.capitalDeployed > 0 && (
-          <span style={{
-            fontSize: 11, fontWeight: 900, color: O, marginLeft: "auto",
-            textShadow: "0 0 12px rgba(249,115,22,0.30)",
-          }}>
-            {fmt(idea.capitalDeployed)}
-          </span>
-        )}
-      </div>
+      {((cfg.fields.phase && idea.phase) || (cfg.fields.lead && idea.lead)) && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
+          {cfg.fields.phase && idea.phase && <Tag>{idea.phase}</Tag>}
+          {cfg.fields.lead && idea.lead && <Tag>{idea.lead}</Tag>}
+        </div>
+      )}
 
-      {/* Update */}
+      {/* Update — full text, the reason focus mode exists */}
       {cfg.fields.milestones && idea.milestones && (
-        <div style={{
-          fontSize: 11, lineHeight: 1.5, marginBottom: 5,
-          color: dark ? "rgba(255,255,255,0.40)" : "#6B6865",
-          overflow: "hidden", display: "-webkit-box",
-          WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
-        }}>
-          <span style={{ fontWeight: 700, color: dark ? "rgba(255,255,255,0.65)" : "#444" }}>Update: </span>
-          {idea.milestones}
+        <div style={{ marginBottom: 10 }}>
+          <div style={{ fontSize: 9, fontWeight: 800, color: "var(--textDim)", textTransform: "uppercase", letterSpacing: "0.8px", marginBottom: 3 }}>
+            Update
+          </div>
+          <div style={{ fontSize: 12.5, lineHeight: 1.6, color: "var(--textMuted)" }}>
+            {idea.milestones}
+          </div>
         </div>
       )}
 
       {/* Next step */}
       {cfg.fields.nextStep && idea.nextStep && (
-        <div style={{
-          fontSize: 11, lineHeight: 1.5,
-          color: hov ? col.color : (dark ? "rgba(251,146,60,0.75)" : col.color + "dd"),
-          transition: "color 0.15s",
-          overflow: "hidden", display: "-webkit-box",
-          WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
-        }}>
-          <span style={{ fontWeight: 700, color: col.color }}>Next: </span>
-          {idea.nextStep}
+        <div style={{ marginBottom: 10 }}>
+          <div style={{ fontSize: 9, fontWeight: 800, color, textTransform: "uppercase", letterSpacing: "0.8px", marginBottom: 3 }}>
+            Next
+          </div>
+          <div style={{ fontSize: 12.5, lineHeight: 1.6, color: "var(--text)" }}>
+            {idea.nextStep}
+          </div>
         </div>
       )}
 
-      {/* Expanded */}
-      {isExp && (
-        <div style={{
-          marginTop: 9, paddingTop: 9,
-          borderTop: "1px solid " + (dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.07)"),
-        }}>
+      {/* Expanded detail */}
+      {isExp && (idea.description || idea.valueProposition || idea.capitalNeeded > 0) && (
+        <div style={{ marginBottom: 10, paddingTop: 10, borderTop: "1px solid var(--cardBorder)" }}>
           {(idea.description || idea.valueProposition) && (
-            <div style={{
-              fontSize: 11, lineHeight: 1.6, marginBottom: 6,
-              color: dark ? "rgba(255,255,255,0.45)" : "#6B6865",
-            }}>
-              <span style={{ fontWeight: 700, color: dark ? "rgba(255,255,255,0.70)" : "#444" }}>Summary: </span>
+            <div style={{ fontSize: 12, lineHeight: 1.6, color: "var(--textMuted)", marginBottom: 6 }}>
+              <span style={{ fontWeight: 700, color: "var(--text)" }}>Summary: </span>
               {idea.description}{idea.description && idea.valueProposition ? " " : ""}{idea.valueProposition}
             </div>
           )}
           {idea.capitalNeeded > 0 && (
-            <div style={{ fontSize: 11, fontWeight: 700, color: dark ? "#FCD34D" : "#D97706" }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: "var(--gold)" }}>
+              Capital needed: {fmt(idea.capitalNeeded)}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Footer */}
+      <div style={{
+        marginTop: "auto", paddingTop: 12,
+        borderTop: "1px solid var(--cardBorder)",
+        display: "flex", justifyContent: "space-between", alignItems: "center",
+      }}>
+        {cfg.fields.capitalDeployed && idea.capitalDeployed > 0 ? (
+          <div>
+            <div style={{ fontSize: 9, fontWeight: 800, color: "var(--textDim)", textTransform: "uppercase", letterSpacing: "0.8px" }}>Capital</div>
+            <div style={{ fontSize: 13, fontWeight: 800, color: "var(--accent)" }}>{fmt(idea.capitalDeployed)}</div>
+          </div>
+        ) : <span />}
+        <span style={{
+          fontSize: 10, fontWeight: 700, color: hov ? "var(--accent)" : "var(--textDim)",
+          display: "inline-flex", alignItems: "center", gap: 3, transition: "color 0.15s",
+        }}>
+          {isExp ? "Collapse" : "Details"} <Icon name={isExp ? "expand_less" : "expand_more"} size={14} />
+        </span>
+      </div>
+    </div>
+  );
+}
+
+// ── COMPACT CARD — dense row used inside table-view columns ───────────────────
+function CompactCard({ idea, color, cfg, isExp, onClick }) {
+  const [hov, setHov] = useState(false);
+  const r = RAG_META[idea.rag] || RAG_META["Amber"];
+  const sun = isSunset(idea);
+
+  return (
+    <div
+      onClick={onClick}
+      onMouseEnter={() => setHov(true)}
+      onMouseLeave={() => setHov(false)}
+      style={{
+        borderBottom: "1px solid var(--cardBorder)",
+        borderLeft: `3px solid ${hov ? color : color + "88"}`,
+        padding: "11px 13px",
+        cursor: "pointer",
+        opacity: sun ? 0.45 : 1,
+        background: hov ? color + "0c" : "transparent",
+        transition: "all 0.15s ease",
+      }}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 6, marginBottom: 5, alignItems: "flex-start" }}>
+        <div style={{
+          fontSize: 12.5, fontWeight: 800, lineHeight: 1.4, flex: 1, color: "var(--text)",
+          overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
+        }}>
+          {(idea.fullName || idea.name || "Untitled initiative").trim()}
+        </div>
+        {cfg.fields.rag && (
+          <span style={{ width: 8, height: 8, borderRadius: "50%", background: r.dot, flexShrink: 0, marginTop: 3 }} />
+        )}
+      </div>
+
+      <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginBottom: 5, alignItems: "center" }}>
+        {cfg.fields.phase && idea.phase && <Tag>{idea.phase}</Tag>}
+        {cfg.fields.lead && idea.lead && (
+          <span style={{ fontSize: 10, color: "var(--textDim)" }}>{idea.lead}</span>
+        )}
+        {cfg.fields.capitalDeployed && idea.capitalDeployed > 0 && (
+          <span style={{ fontSize: 11, fontWeight: 800, color: "var(--accent)", marginLeft: "auto" }}>
+            {fmt(idea.capitalDeployed)}
+          </span>
+        )}
+      </div>
+
+      {cfg.fields.milestones && idea.milestones && (
+        <div style={{
+          fontSize: 11, lineHeight: 1.5, marginBottom: 4, color: "var(--textMuted)",
+          overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
+        }}>
+          <span style={{ fontWeight: 700, color: "var(--text)" }}>Update: </span>{idea.milestones}
+        </div>
+      )}
+
+      {cfg.fields.nextStep && idea.nextStep && (
+        <div style={{
+          fontSize: 11, lineHeight: 1.5, color,
+          overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
+        }}>
+          <span style={{ fontWeight: 700 }}>Next: </span>{idea.nextStep}
+        </div>
+      )}
+
+      {isExp && (idea.description || idea.valueProposition || idea.capitalNeeded > 0) && (
+        <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid var(--cardBorder)" }}>
+          {(idea.description || idea.valueProposition) && (
+            <div style={{ fontSize: 11, lineHeight: 1.6, color: "var(--textMuted)", marginBottom: 5 }}>
+              <span style={{ fontWeight: 700, color: "var(--text)" }}>Summary: </span>
+              {idea.description}{idea.description && idea.valueProposition ? " " : ""}{idea.valueProposition}
+            </div>
+          )}
+          {idea.capitalNeeded > 0 && (
+            <div style={{ fontSize: 11, fontWeight: 700, color: "var(--gold)" }}>
               Capital needed: {fmt(idea.capitalNeeded)}
             </div>
           )}
@@ -212,10 +320,19 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
   const stageById   = (id) => stageConfig.find((s) => s.id === id) || DEFAULT_STAGE_CONFIG.find((s) => s.id === id) || {};
 
   const [mprDark,      setMprDark]      = useState(false);
-  const [style,        setStyle]        = useState("table");
+  const [style,        setStyle]        = useState(() => {
+    const s = localStorage.getItem("vanta_sv_style");
+    return ["focus", "table", "cards"].includes(s) ? s : "focus";
+  });
   const [showBuilder,  setShowBuilder]  = useState(false);
   const [selectedIdea, setSelectedIdea] = useState(null);
   const [fPhase,       setFPhase]       = useState("All");
+  const [stageIdx,     setStageIdx]     = useState(0);
+
+  const setStyleP = (s) => {
+    setStyle(s);
+    try { localStorage.setItem("vanta_sv_style", s); } catch {}
+  };
 
   const [config, setConfig] = useState(() => {
     try { return JSON.parse(localStorage.getItem("vanta_sv_config") || "{}"); } catch { return {}; }
@@ -240,8 +357,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
     try { localStorage.setItem("vanta_sv_config", JSON.stringify(c)); } catch {}
   };
 
-  const isSunset        = (p) => p.phase?.toLowerCase() === "sunsetted";
-  const allPhases       = ["All", ...new Set(portfolio.map((p) => p.phase).filter(Boolean))];
+  const allPhases        = ["All", ...new Set(portfolio.map((p) => p.phase).filter(Boolean))];
   const displayPortfolio = (cfg.showSunsetted ? portfolio : portfolio.filter((p) => !isSunset(p)))
     .filter((p) => fPhase === "All" || p.phase === fPhase);
 
@@ -257,111 +373,111 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
   ).length;
   const totalDep = displayPortfolio.reduce((s, p) => s + (p.capitalDeployed || 0), 0);
 
-  // ── Derived colours for the presentation surface ───────────────────────────
-  const bg      = mprDark ? "#0D0D0B" : "#ECEAE5";
-  const cardBg  = mprDark ? "#1C1C1A" : "#F4F2EE";
-  const border  = mprDark ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.78)";
-  const text    = mprDark ? "#F2F0EB" : "#1A1A18";
-  const textSub = mprDark ? "#9A9894" : "#6B6865";
-  const btnBg   = mprDark ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.55)";
-  const btnBrd  = mprDark ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.75)";
-  const hdrBg   = mprDark ? "rgba(8,8,6,0.90)" : "rgba(236,234,229,0.90)";
-  const hdrShadow = mprDark
-    ? "0 4px 24px rgba(0,0,0,0.55)"
-    : "0 4px 24px rgba(163,160,154,0.25), 0 1px 0 rgba(255,255,255,0.8)";
-
-  const ctrlBtn = (active) => ({
-    background: active ? "rgba(249,115,22,0.12)" : btnBg,
-    color: active ? O : textSub,
-    border: `1px solid ${active ? "rgba(249,115,22,0.28)" : btnBrd}`,
-    borderRadius: 7,
-    padding: "4px 11px",
-    fontSize: 11, fontWeight: 700,
-    cursor: "pointer", fontFamily: "inherit",
-    boxShadow: active ? "0 4px 14px rgba(249,115,22,0.22)" : "none",
-    transition: "all 0.15s ease",
-  });
-
-  const SV_COLS = visibleStages
+  const SV_COLS = useMemo(() => visibleStages
     .map((s) => ({
       key:   s,
       label: stageById(s).label || stageById(s).short || s,
+      short: stageById(s).short || STAGE_META[s]?.short || s,
       sub:   stageById(s).sub   || "",
       color: stageById(s).color || STAGE_META[s]?.color || "#888780",
       ideas: displayPortfolio.filter((p) => p.stage === s),
     }))
-    .filter((c) => c.ideas.length > 0);
+    .filter((c) => c.ideas.length > 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [portfolio, configRows, fPhase, JSON.stringify(cfg.stageTabs), cfg.showSunsetted]);
 
+  // Keep the focus index valid when filters shrink the stage list
+  useEffect(() => {
+    if (stageIdx >= SV_COLS.length) setStageIdx(Math.max(0, SV_COLS.length - 1));
+  }, [SV_COLS.length, stageIdx]);
+
+  const goStage = (i) => setStageIdx(Math.min(Math.max(i, 0), Math.max(SV_COLS.length - 1, 0)));
+
+  // ← → keyboard navigation in focus mode
+  useEffect(() => {
+    const onKey = (e) => {
+      if (style !== "focus") return;
+      const t = e.target.tagName;
+      if (t === "INPUT" || t === "SELECT" || t === "TEXTAREA") return;
+      if (e.key === "ArrowRight") setStageIdx((i) => Math.min(i + 1, SV_COLS.length - 1));
+      if (e.key === "ArrowLeft")  setStageIdx((i) => Math.max(i - 1, 0));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [style, SV_COLS.length]);
+
+  const activeCol = SV_COLS[stageIdx] || null;
+
+  const iconBtn = {
+    background: "transparent", border: "none", cursor: "pointer",
+    color: "var(--textMuted)", borderRadius: 9, padding: "6px 7px",
+    display: "inline-flex", alignItems: "center", fontFamily: "inherit",
+  };
+
+  const stageDeployed = (col) => col.ideas.reduce((s, p) => s + (p.capitalDeployed || 0), 0);
+  const stageSunset   = (col) => col.ideas.filter(isSunset).length;
+
+  // ── RENDER ───────────────────────────────────────────────────────────────────
   return (
-    <div style={{
-      position: "fixed", inset: 0,
-      background: bg, zIndex: 200,
-      display: "flex", flexDirection: "column",
-      fontFamily: "'Lato',sans-serif",
-      overflow: "hidden",
-    }}>
+    <div data-theme={mprDark ? "dark" : "light"} style={{ position: "fixed", inset: 0, zIndex: 200 }}>
 
-      {/* ── Glassmorphic header ── */}
-      <div style={{
-        background: hdrBg,
-        backdropFilter: "blur(20px) saturate(160%)",
-        WebkitBackdropFilter: "blur(20px) saturate(160%)",
-        borderBottom: `1px solid ${border}`,
-        boxShadow: hdrShadow,
-        padding: "0 18px",
-        height: 52,
-        display: "flex", alignItems: "center", gap: 14,
-        flexShrink: 0,
+      {/* ════ SCREEN UI ════ */}
+      <div className="sv-screen" style={{
+        position: "absolute", inset: 0,
+        background: "var(--bg)", color: "var(--text)",
+        display: "flex", flexDirection: "column",
+        fontFamily: "'Lato',sans-serif",
+        overflow: "hidden",
       }}>
-        {/* Brand */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-          <div style={{
-            width: 26, height: 26,
-            background: `linear-gradient(135deg, ${O} 0%, #EA6A0A 100%)`,
-            borderRadius: 7,
-            display: "flex", alignItems: "center", justifyContent: "center",
-            fontSize: 11, fontWeight: 900, color: "#fff",
-            boxShadow: "0 3px 12px rgba(249,115,22,0.40)",
-          }}>V</div>
-          <div>
-            <div style={{ fontSize: 9, color: textSub, letterSpacing: "1.8px", textTransform: "uppercase" }}>
-              TRIUM LIMITED · CONFIDENTIAL
-            </div>
-            <div style={{ fontSize: 14, fontWeight: 900, letterSpacing: "0.1px", color: text, lineHeight: 1.2 }}>
-              Single View
+
+        {/* ── Header ── */}
+        <div style={{
+          background: "var(--card)",
+          borderBottom: "1px solid var(--cardBorder)",
+          boxShadow: "var(--cardShadowSm)",
+          padding: "0 20px", height: 60,
+          display: "flex", alignItems: "center", gap: 16,
+          flexShrink: 0, zIndex: 2,
+        }}>
+          {/* Brand */}
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
+            <div style={{
+              width: 34, height: 34,
+              background: `linear-gradient(135deg, ${O} 0%, #EA6A0A 100%)`,
+              borderRadius: 10,
+              display: "flex", alignItems: "center", justifyContent: "center",
+              fontSize: 15, fontWeight: 900, color: "#fff",
+              boxShadow: "var(--accentGlow)",
+            }}>V</div>
+            <div>
+              <div className="font-display" style={{ fontSize: 16, fontWeight: 800, color: "var(--text)", lineHeight: 1.2 }}>
+                Single View
+              </div>
+              <div style={{ fontSize: 9, color: "var(--textDim)", letterSpacing: "1.6px", textTransform: "uppercase" }}>
+                Trium Limited · Confidential · {new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}
+              </div>
             </div>
           </div>
-          <div style={{
-            fontSize: 11, fontWeight: 600, color: textSub,
-            paddingLeft: 12,
-            borderLeft: `1px solid ${border}`,
-          }}>
-            {new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" })}
-          </div>
-        </div>
 
-        <div style={{ flex: 1 }}/>
+          <div style={{ flex: 1 }} />
 
-        {/* Controls */}
-        <div style={{ display: "flex", gap: 5, alignItems: "center", flexWrap: "wrap" }}>
-          {/* Style toggle */}
+          {/* Style segmented control */}
           <div style={{
-            display: "inline-flex", gap: 1,
-            background: mprDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.06)",
-            borderRadius: 8, padding: 2, border: `1px solid ${border}`,
+            display: "inline-flex", gap: 2,
+            background: "var(--bgSub)",
+            borderRadius: 999, padding: 3,
           }}>
-            {[["table","Table"],["cards","Cards"]].map(([id, lbl]) => (
+            {[["focus", "Focus"], ["table", "Table"], ["cards", "Cards"]].map(([id, lbl]) => (
               <button
                 key={id}
-                onClick={() => setStyle(id)}
+                onClick={() => setStyleP(id)}
                 style={{
-                  background: style === id
-                    ? mprDark ? "rgba(249,115,22,0.18)" : O
-                    : "transparent",
-                  color: style === id ? (mprDark ? O : "#fff") : textSub,
-                  border: "none", borderRadius: 5,
-                  padding: "3px 10px", fontSize: 11, fontWeight: 700,
+                  background: style === id ? "var(--card)" : "transparent",
+                  color: style === id ? "var(--accent)" : "var(--textMuted)",
+                  border: "none", borderRadius: 999,
+                  padding: "5px 14px", fontSize: 11.5, fontWeight: style === id ? 800 : 600,
                   cursor: "pointer", fontFamily: "inherit",
+                  boxShadow: style === id ? "var(--cardShadowSm)" : "none",
                   transition: "all 0.15s",
                 }}
               >{lbl}</button>
@@ -373,307 +489,458 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
             value={fPhase}
             onChange={(e) => setFPhase(e.target.value)}
             style={{
-              background: btnBg, color: text,
-              border: `1px solid ${btnBrd}`,
-              backdropFilter: "blur(8px)",
-              borderRadius: 7, padding: "4px 9px",
-              fontSize: 11, cursor: "pointer", fontFamily: "inherit", outline: "none",
-              boxShadow: "2px 2px 6px rgba(0,0,0,0.08),-2px -2px 6px rgba(255,255,255,0.5)",
+              background: "var(--inputBg)", color: "var(--text)",
+              border: "1px solid var(--inputBorder)",
+              borderRadius: 9, padding: "5px 10px",
+              fontSize: 11.5, cursor: "pointer", fontFamily: "inherit", outline: "none",
             }}
           >
             {allPhases.map((p) => <option key={p} value={p}>{p === "All" ? "All phases" : p}</option>)}
           </select>
 
-          <button onClick={() => setMprDark((d) => !d)} style={ctrlBtn(false)}>
-            {mprDark ? "☀ Light" : "◐ Dark"}
-          </button>
-
-          <button onClick={() => setShowBuilder((b) => !b)} style={ctrlBtn(showBuilder)}>
-            {showBuilder ? "✕ Close" : "⊞ Customise"}
-          </button>
-
-          <button onClick={() => window.print()} style={ctrlBtn(false)}>⎙ Print</button>
+          {/* Icon controls */}
+          <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
+            <button onClick={() => setMprDark((d) => !d)} style={iconBtn} title={mprDark ? "Light mode" : "Dark mode"}>
+              <Icon name={mprDark ? "light_mode" : "dark_mode"} size={19} />
+            </button>
+            <button
+              onClick={() => setShowBuilder((b) => !b)}
+              style={{ ...iconBtn, color: showBuilder ? "var(--accent)" : "var(--textMuted)", background: showBuilder ? "var(--accentBg)" : "transparent" }}
+              title="Customise"
+            >
+              <Icon name="tune" size={19} />
+            </button>
+            <button onClick={() => window.print()} style={iconBtn} title="Print all stages">
+              <Icon name="print" size={19} />
+            </button>
+          </div>
 
           <button
             onClick={onExitMPR}
             style={{
-              background: "transparent", color: textSub,
-              border: `1px solid ${border}`,
-              borderRadius: 7, padding: "4px 11px",
-              fontSize: 11, cursor: "pointer", fontFamily: "inherit",
-              transition: "all 0.15s",
+              background: "transparent", color: "var(--textMuted)",
+              border: "1px solid var(--inputBorder)",
+              borderRadius: 9, padding: "5px 14px",
+              fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
             }}
           >Exit</button>
         </div>
-      </div>
 
-      {/* ── Body ── */}
-      <div style={{ flex: 1, display: "flex", overflow: "hidden" }}>
+        {/* ── Body ── */}
+        <div style={{ flex: 1, display: "flex", overflow: "hidden" }}>
 
-        {/* ── Customise sidebar ── */}
-        {showBuilder && (
-          <div style={{
-            width: 200, flexShrink: 0,
-            borderRight: `1px solid ${border}`,
-            padding: "12px 14px",
-            overflowY: "auto",
-            background: mprDark ? "rgba(255,255,255,0.03)" : "rgba(255,255,255,0.72)",
-            backdropFilter: "blur(16px) saturate(140%)",
-            WebkitBackdropFilter: "blur(16px) saturate(140%)",
-            fontSize: 12,
-          }}>
-            <div style={{ fontSize: 10, fontWeight: 800, color: textSub, marginBottom: 12, textTransform: "uppercase", letterSpacing: "1px" }}>
-              Customise
-            </div>
-
-            {[
-              ["showFinancials",   "Financials row"],
-              ["showDistribution", "Stage bar"],
-              ["showSunsetted",    "Include sunsetted"],
-            ].map(([k, lbl]) => (
-              <label key={k} style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 8, cursor: "pointer" }}>
-                <input type="checkbox" checked={!!cfg[k]} onChange={() => saveConfig({ ...cfg, [k]: !cfg[k] })} style={{ cursor: "pointer", accentColor: O }} />
-                <span style={{ color: textSub }}>{lbl}</span>
-              </label>
-            ))}
-
-            <div style={{ borderTop: `1px solid ${border}`, marginTop: 10, paddingTop: 10 }}>
-              <div style={{ fontSize: 10, fontWeight: 800, color: textSub, marginBottom: 8, textTransform: "uppercase", letterSpacing: "1px" }}>Metrics</div>
-              {[
-                ["total",          "Total"],
-                ["ideas",          "Ideas"],
-                ["pretotypes",     "Pretotypes"],
-                ["mvp",            "MVPs"],
-                ["ventures",       "Ventures"],
-                ["capitalDeployed","Capital deployed"],
-              ].map(([k, lbl]) => (
-                <label key={k} style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 8, cursor: "pointer" }}>
-                  <input type="checkbox" checked={!!cfg.stats[k]} onChange={() => saveConfig({ ...cfg, stats: { ...cfg.stats, [k]: !cfg.stats[k] } })} style={{ cursor: "pointer", accentColor: O }} />
-                  <span style={{ color: textSub }}>{lbl}</span>
-                </label>
-              ))}
-            </div>
-
-            <div style={{ borderTop: `1px solid ${border}`, marginTop: 10, paddingTop: 10 }}>
-              <div style={{ fontSize: 10, fontWeight: 800, color: textSub, marginBottom: 8, textTransform: "uppercase", letterSpacing: "1px" }}>Stages</div>
-              {STAGES.map((s) => (
-                <label key={s} style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 8, cursor: "pointer" }}>
-                  <input type="checkbox" checked={!!cfg.stageTabs[s]} onChange={() => saveConfig({ ...cfg, stageTabs: { ...cfg.stageTabs, [s]: !cfg.stageTabs[s] } })} style={{ cursor: "pointer", accentColor: O }} />
-                  <div style={{ width: 7, height: 7, borderRadius: "50%", background: STAGE_META[s]?.color || "#888", flexShrink: 0 }}/>
-                  <span style={{ color: textSub }}>{STAGE_META[s]?.short || s}</span>
-                </label>
-              ))}
-            </div>
-
-            <div style={{ borderTop: `1px solid ${border}`, marginTop: 10, paddingTop: 10 }}>
-              <div style={{ fontSize: 10, fontWeight: 800, color: textSub, marginBottom: 8, textTransform: "uppercase", letterSpacing: "1px" }}>Card fields</div>
-              {[
-                ["rag",            "RAG status"],
-                ["phase",          "Phase tag"],
-                ["lead",           "Lead"],
-                ["capitalDeployed","Capital"],
-                ["milestones",     "Update"],
-                ["nextStep",       "Next milestone"],
-              ].map(([k, lbl]) => (
-                <label key={k} style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 8, cursor: "pointer" }}>
-                  <input type="checkbox" checked={!!cfg.fields[k]} onChange={() => saveConfig({ ...cfg, fields: { ...cfg.fields, [k]: !cfg.fields[k] } })} style={{ cursor: "pointer", accentColor: O }} />
-                  <span style={{ color: textSub }}>{lbl}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* ── Main content ── */}
-        <div style={{ flex: 1, overflowY: "auto", padding: "12px 16px" }}>
-
-          {/* ── Stat cards ── */}
-          {cfg.showFinancials && (
+          {/* ── Customise sidebar ── */}
+          {showBuilder && (
             <div style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit,minmax(120px,1fr))",
-              gap: 8, marginBottom: 10,
+              width: 232, flexShrink: 0,
+              borderRight: "1px solid var(--cardBorder)",
+              padding: "16px 18px",
+              overflowY: "auto",
+              background: "var(--card)",
+              fontSize: 12,
             }}>
-              {[
-                cfg.stats.total          && ["Total",          displayPortfolio.length, text],
-                cfg.stats.ideas          && ["Ideas",          ideaCount,      stageById("Idea").color              || "#8B5CF6"],
-                cfg.stats.pretotypes     && ["Pretotypes",     pretotypeCount, stageById("Pretotype").color         || "#D97706"],
-                cfg.stats.mvp            && ["MVPs",           mvpCount,       stageById("MVP").color               || "#0D9488"],
-                cfg.stats.ventures       && ["Ventures",       ventureCount,   stageById("Venture/Platform (Built)").color || "#2DD4BF"],
-                cfg.stats.capitalDeployed && ["Capital Deployed", fmt(totalDep), O],
-              ].filter(Boolean).map(([lbl, val, col]) => (
-                <SVStatCard key={lbl} label={lbl} value={val} color={col} dark={mprDark} />
+              <div className="font-display" style={{ fontSize: 14, fontWeight: 800, color: "var(--accent)", marginBottom: 2 }}>
+                Customise
+              </div>
+              <div style={{ fontSize: 10, color: "var(--textDim)", marginBottom: 14, textTransform: "uppercase", letterSpacing: "0.8px" }}>
+                Applies to all stages
+              </div>
+
+              {[["Display", [
+                  ["showFinancials",   "KPI row"],
+                  ["showDistribution", "Stage bar"],
+                  ["showSunsetted",    "Include sunsetted"],
+                ], (k) => !!cfg[k], (k) => saveConfig({ ...cfg, [k]: !cfg[k] })],
+              ].map(([title, items, checked, toggle]) => (
+                <div key={title} style={{ marginBottom: 14 }}>
+                  <div style={{ fontSize: 10, fontWeight: 800, color: "var(--textDim)", marginBottom: 8, textTransform: "uppercase", letterSpacing: "1px" }}>{title}</div>
+                  {items.map(([k, lbl]) => (
+                    <label key={k} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, cursor: "pointer" }}>
+                      <input type="checkbox" checked={checked(k)} onChange={() => toggle(k)} style={{ cursor: "pointer", accentColor: O }} />
+                      <span style={{ color: "var(--textMuted)" }}>{lbl}</span>
+                    </label>
+                  ))}
+                </div>
               ))}
+
+              <div style={{ borderTop: "1px solid var(--cardBorder)", paddingTop: 12, marginBottom: 14 }}>
+                <div style={{ fontSize: 10, fontWeight: 800, color: "var(--textDim)", marginBottom: 8, textTransform: "uppercase", letterSpacing: "1px" }}>Metrics</div>
+                {[
+                  ["total",           "Total"],
+                  ["ideas",           "Ideas"],
+                  ["pretotypes",      "Pretotypes"],
+                  ["mvp",             "MVPs"],
+                  ["ventures",        "Ventures"],
+                  ["capitalDeployed", "Capital deployed"],
+                ].map(([k, lbl]) => (
+                  <label key={k} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, cursor: "pointer" }}>
+                    <input type="checkbox" checked={!!cfg.stats[k]} onChange={() => saveConfig({ ...cfg, stats: { ...cfg.stats, [k]: !cfg.stats[k] } })} style={{ cursor: "pointer", accentColor: O }} />
+                    <span style={{ color: "var(--textMuted)" }}>{lbl}</span>
+                  </label>
+                ))}
+              </div>
+
+              <div style={{ borderTop: "1px solid var(--cardBorder)", paddingTop: 12, marginBottom: 14 }}>
+                <div style={{ fontSize: 10, fontWeight: 800, color: "var(--textDim)", marginBottom: 8, textTransform: "uppercase", letterSpacing: "1px" }}>Stages</div>
+                {STAGES.map((s) => (
+                  <label key={s} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, cursor: "pointer" }}>
+                    <input type="checkbox" checked={!!cfg.stageTabs[s]} onChange={() => saveConfig({ ...cfg, stageTabs: { ...cfg.stageTabs, [s]: !cfg.stageTabs[s] } })} style={{ cursor: "pointer", accentColor: O }} />
+                    <span style={{ width: 7, height: 7, borderRadius: "50%", background: STAGE_META[s]?.color || "#888", flexShrink: 0 }} />
+                    <span style={{ color: "var(--textMuted)" }}>{STAGE_META[s]?.short || s}</span>
+                  </label>
+                ))}
+              </div>
+
+              <div style={{ borderTop: "1px solid var(--cardBorder)", paddingTop: 12 }}>
+                <div style={{ fontSize: 10, fontWeight: 800, color: "var(--textDim)", marginBottom: 8, textTransform: "uppercase", letterSpacing: "1px" }}>Card fields</div>
+                {[
+                  ["rag",             "RAG status"],
+                  ["phase",           "Phase tag"],
+                  ["lead",            "Lead"],
+                  ["capitalDeployed", "Capital"],
+                  ["milestones",      "Update"],
+                  ["nextStep",        "Next milestone"],
+                ].map(([k, lbl]) => (
+                  <label key={k} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, cursor: "pointer" }}>
+                    <input type="checkbox" checked={!!cfg.fields[k]} onChange={() => saveConfig({ ...cfg, fields: { ...cfg.fields, [k]: !cfg.fields[k] } })} style={{ cursor: "pointer", accentColor: O }} />
+                    <span style={{ color: "var(--textMuted)" }}>{lbl}</span>
+                  </label>
+                ))}
+              </div>
             </div>
           )}
 
-          {/* ── Stage distribution bar ── */}
-          {cfg.showDistribution && (
-            <div style={{
-              background: mprDark ? "rgba(255,255,255,0.05)" : "rgba(255,255,255,0.80)",
-              backdropFilter: "blur(10px)",
-              border: `1px solid ${border}`,
-              borderRadius: 10,
-              padding: "9px 13px",
-              marginBottom: 10,
-              boxShadow: mprDark
-                ? "4px 4px 10px rgba(0,0,0,0.60),-4px -4px 10px rgba(35,35,33,0.50)"
-                : "4px 4px 10px rgba(163,160,154,0.35),-4px -4px 10px rgba(255,255,255,0.88)",
-            }}>
-              <div style={{
-                display: "flex", height: 7, borderRadius: 5,
-                overflow: "hidden", gap: 2, marginBottom: 8,
-              }}>
-                {visibleStages.map((s) => {
-                  const c = displayPortfolio.filter((p) => p.stage === s).length;
-                  if (!c || !visibleTotal) return null;
-                  const pct   = (c / visibleTotal) * 100;
-                  const color = stageById(s).color || STAGE_META[s]?.color || "#888";
-                  return (
-                    <div
-                      key={s}
-                      title={`${s}: ${c}`}
+          {/* ── Main content ── */}
+          <div style={{ flex: 1, overflowY: "auto", padding: "16px 22px 24px" }}>
+            <div style={{ maxWidth: 1240, margin: "0 auto" }}>
+
+              {/* KPI row */}
+              {cfg.showFinancials && (
+                <div style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))",
+                  gap: 12, marginBottom: 14,
+                }}>
+                  {[
+                    cfg.stats.total           && ["Total",            displayPortfolio.length, "var(--text)"],
+                    cfg.stats.ideas           && ["Ideas",            ideaCount,      stageById("Idea").color              || "#7F77DD"],
+                    cfg.stats.pretotypes      && ["Pretotypes",       pretotypeCount, stageById("Pretotype").color         || "#BA7517"],
+                    cfg.stats.mvp             && ["MVPs",             mvpCount,       stageById("MVP").color               || "#1D9E75"],
+                    cfg.stats.ventures        && ["Ventures",         ventureCount,   stageById("Venture/Platform (Built)").color || "#185FA5"],
+                    cfg.stats.capitalDeployed && ["Capital Deployed", fmt(totalDep),  O],
+                  ].filter(Boolean).map(([lbl, val, col]) => (
+                    <SVStatCard key={lbl} label={lbl} value={val} color={col} />
+                  ))}
+                </div>
+              )}
+
+              {/* Stage distribution bar — doubles as navigation in focus mode */}
+              {cfg.showDistribution && (
+                <div style={{
+                  background: "var(--card)",
+                  border: "1px solid var(--cardBorder)",
+                  borderRadius: 12,
+                  padding: "10px 14px",
+                  marginBottom: 16,
+                  boxShadow: "var(--cardShadowSm)",
+                }}>
+                  <div style={{ display: "flex", height: 8, borderRadius: 5, overflow: "hidden", gap: 2, marginBottom: 8 }}>
+                    {SV_COLS.map((col, i) => {
+                      const pct = visibleTotal ? (col.ideas.length / visibleTotal) * 100 : 0;
+                      const active = style !== "focus" || i === stageIdx;
+                      return (
+                        <div
+                          key={col.key}
+                          title={`${col.label}: ${col.ideas.length}`}
+                          onClick={() => { if (style === "focus") goStage(i); }}
+                          style={{
+                            width: pct + "%",
+                            background: col.color,
+                            opacity: active ? 1 : 0.30,
+                            cursor: style === "focus" ? "pointer" : "default",
+                            transition: "opacity 0.25s ease, width 0.4s ease",
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                  <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                    {SV_COLS.map((col, i) => (
+                      <div
+                        key={col.key}
+                        onClick={() => { if (style === "focus") goStage(i); }}
+                        style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10.5, cursor: style === "focus" ? "pointer" : "default" }}
+                      >
+                        <span style={{ width: 6, height: 6, borderRadius: "50%", background: col.color }} />
+                        <span style={{ color: "var(--textMuted)" }}>{col.short}</span>
+                        <span style={{ fontWeight: 800, color: "var(--text)" }}>{col.ideas.length}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Empty state */}
+              {SV_COLS.length === 0 && (
+                <div style={{ textAlign: "center", padding: "60px 0", color: "var(--textDim)", fontSize: 13 }}>
+                  No initiatives match the current filters.
+                </div>
+              )}
+
+              {/* ── FOCUS VIEW — one stage at a time ── */}
+              {style === "focus" && activeCol && (
+                <>
+                  {/* Stage navigator */}
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20, flexWrap: "wrap" }}>
+                    <button
+                      onClick={() => goStage(stageIdx - 1)}
+                      disabled={stageIdx === 0}
                       style={{
-                        width: pct + "%",
-                        background: `linear-gradient(90deg, ${color}cc, ${color})`,
-                        transition: "width 0.4s ease",
+                        ...iconBtn,
+                        background: "var(--card)", boxShadow: "var(--cardShadowSm)",
+                        border: "1px solid var(--cardBorder)", borderRadius: "50%",
+                        width: 34, height: 34, justifyContent: "center",
+                        opacity: stageIdx === 0 ? 0.35 : 1,
+                        cursor: stageIdx === 0 ? "default" : "pointer",
                       }}
-                    />
-                  );
-                })}
-              </div>
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                {visibleStages.map((s) => {
-                  const c = displayPortfolio.filter((p) => p.stage === s).length;
-                  if (!c) return null;
-                  const cfgS  = stageById(s);
-                  const color = cfgS.color || STAGE_META[s]?.color || "#888";
-                  const label = cfgS.short || cfgS.label || STAGE_META[s]?.short || s;
-                  return (
-                    <div key={s} style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10 }}>
-                      <div style={{ width: 6, height: 6, borderRadius: "50%", background: color, boxShadow: `0 0 4px ${color}88` }}/>
-                      <span style={{ color: textSub }}>{label}</span>
-                      <span style={{ fontWeight: 800, color: text }}>{c}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+                      title="Previous stage (←)"
+                    ><Icon name="chevron_left" size={20} /></button>
 
-          {/* ── TABLE VIEW ── */}
-          {style === "table" && (
-            <div style={{
-              display: "grid",
-              gridTemplateColumns: `repeat(${Math.min(SV_COLS.length, 5)}, minmax(160px, 1fr))`,
-              gap: 8, overflowX: "auto",
-            }}>
-              {SV_COLS.map((col) => {
-                const sunCount = col.ideas.filter((p) => isSunset(p)).length;
-                const useGrid  = col.ideas.length > 5;
-                const gridCols = col.ideas.length > 10 ? 3 : col.ideas.length > 5 ? 2 : 1;
-                return (
-                  <div key={col.key} style={{ borderRadius: 12, overflow: "hidden", boxShadow: mprDark ? "6px 6px 16px rgba(0,0,0,0.70),-6px -6px 16px rgba(40,40,38,0.55)" : "6px 6px 14px rgba(163,160,154,0.42),-6px -6px 14px rgba(255,255,255,0.92)" }}>
-                    {/* Header with gradient */}
                     <div style={{
-                      background: `linear-gradient(135deg, ${col.color} 0%, ${col.color}cc 100%)`,
-                      padding: "10px 13px",
-                      position: "relative", overflow: "hidden",
+                      display: "inline-flex", gap: 3, flexWrap: "wrap",
+                      background: "var(--bgSub)", borderRadius: 999, padding: 3,
                     }}>
-                      <div style={{
-                        position: "absolute", top: -15, right: -15, width: 60, height: 60,
-                        borderRadius: "50%", background: "rgba(255,255,255,0.10)", pointerEvents: "none",
-                      }}/>
-                      <div style={{ fontSize: 12, fontWeight: 800, color: "#fff", letterSpacing: "0.2px" }}>{col.label}</div>
-                      <div style={{ fontSize: 9, color: "rgba(255,255,255,0.70)", marginTop: 2 }}>
-                        {col.sub && `${col.sub} · `}{col.ideas.length} initiatives
-                        {sunCount > 0 ? ` · ${sunCount} sunset` : ""}
+                      {SV_COLS.map((col, i) => {
+                        const act = i === stageIdx;
+                        return (
+                          <button
+                            key={col.key}
+                            onClick={() => goStage(i)}
+                            style={{
+                              background: act ? "var(--card)" : "transparent",
+                              color: act ? col.color : "var(--textMuted)",
+                              border: "none", borderRadius: 999,
+                              padding: "6px 14px", fontSize: 11.5, fontWeight: act ? 800 : 600,
+                              cursor: "pointer", fontFamily: "inherit",
+                              boxShadow: act ? "var(--cardShadowSm)" : "none",
+                              display: "inline-flex", alignItems: "center", gap: 6,
+                              transition: "all 0.15s",
+                            }}
+                          >
+                            <span style={{ width: 7, height: 7, borderRadius: "50%", background: col.color }} />
+                            {col.short} ({col.ideas.length})
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <button
+                      onClick={() => goStage(stageIdx + 1)}
+                      disabled={stageIdx === SV_COLS.length - 1}
+                      style={{
+                        ...iconBtn,
+                        background: "var(--card)", boxShadow: "var(--cardShadowSm)",
+                        border: "1px solid var(--cardBorder)", borderRadius: "50%",
+                        width: 34, height: 34, justifyContent: "center",
+                        opacity: stageIdx === SV_COLS.length - 1 ? 0.35 : 1,
+                        cursor: stageIdx === SV_COLS.length - 1 ? "default" : "pointer",
+                      }}
+                      title="Next stage (→)"
+                    ><Icon name="chevron_right" size={20} /></button>
+
+                    <span style={{ fontSize: 11, fontWeight: 700, color: "var(--textDim)", marginLeft: "auto" }}>
+                      Stage {stageIdx + 1} of {SV_COLS.length}
+                    </span>
+                  </div>
+
+                  {/* Active stage panel */}
+                  <div key={activeCol.key} className="sv-stage-panel">
+                    <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 18 }}>
+                      <div>
+                        <h2 className="font-display" style={{ fontSize: 40, fontWeight: 800, color: activeCol.color, lineHeight: 1.05, margin: 0 }}>
+                          {activeCol.label}
+                        </h2>
+                        {activeCol.sub && (
+                          <p style={{ fontSize: 13.5, color: "var(--textMuted)", margin: "6px 0 0", maxWidth: 560 }}>
+                            {activeCol.sub}
+                          </p>
+                        )}
+                      </div>
+                      <div style={{ display: "flex", gap: 26, textAlign: "right" }}>
+                        <div>
+                          <div style={{ fontSize: 9.5, fontWeight: 800, color: "var(--textDim)", textTransform: "uppercase", letterSpacing: "0.8px" }}>Volume</div>
+                          <div className="font-display" style={{ fontSize: 17, fontWeight: 800, color: "var(--text)" }}>{activeCol.ideas.length} initiative{activeCol.ideas.length !== 1 ? "s" : ""}</div>
+                        </div>
+                        {stageDeployed(activeCol) > 0 && (
+                          <div>
+                            <div style={{ fontSize: 9.5, fontWeight: 800, color: "var(--textDim)", textTransform: "uppercase", letterSpacing: "0.8px" }}>Deployed</div>
+                            <div className="font-display" style={{ fontSize: 17, fontWeight: 800, color: "var(--accent)" }}>{fmt(stageDeployed(activeCol))}</div>
+                          </div>
+                        )}
+                        {stageSunset(activeCol) > 0 && (
+                          <div>
+                            <div style={{ fontSize: 9.5, fontWeight: 800, color: "var(--textDim)", textTransform: "uppercase", letterSpacing: "0.8px" }}>Health</div>
+                            <div className="font-display" style={{ fontSize: 17, fontWeight: 800, color: "var(--text)" }}>{stageSunset(activeCol)} sunsetted</div>
+                          </div>
+                        )}
                       </div>
                     </div>
 
-                    {/* Rows */}
                     <div style={{
-                      border: `1px solid ${border}`, borderTop: "none",
-                      borderRadius: "0 0 12px 12px", overflow: "hidden",
-                      background: mprDark ? "#1C1C1A" : "#F4F2EE",
-                      display: useGrid ? "grid" : "block",
-                      gridTemplateColumns: useGrid ? `repeat(${gridCols},1fr)` : "none",
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fill,minmax(290px,1fr))",
+                      gap: 16,
                     }}>
-                      {col.ideas.length === 0 && (
-                        <div style={{ padding: 14, textAlign: "center", fontSize: 11, color: textSub }}>—</div>
-                      )}
-                      {col.ideas.map((idea) => (
-                        <SVCard
+                      {activeCol.ideas.map((idea) => (
+                        <FocusCard
                           key={idea.id}
                           idea={idea}
-                          col={col}
+                          color={activeCol.color}
                           cfg={cfg}
-                          dark={mprDark}
                           isExp={selectedIdea?.id === idea.id}
                           onClick={() => setSelectedIdea(selectedIdea?.id === idea.id ? null : idea)}
                         />
                       ))}
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
+                </>
+              )}
 
-          {/* ── CARDS VIEW ── */}
-          {style === "cards" && (
-            <div style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fill,minmax(200px,1fr))",
-              gap: 10,
-            }}>
-              {visiblePortfolio.map((idea) => {
-                const m = STAGE_META[idea.stage] || STAGE_META["Idea"];
-                return (
-                  <div
-                    key={idea.id}
-                    style={{
-                      background: mprDark ? "#1C1C1A" : "#F4F2EE",
-                      border: `1px solid ${border}`,
-                      borderRadius: 12,
-                      overflow: "hidden",
-                      boxShadow: mprDark
-                        ? "4px 4px 10px rgba(0,0,0,0.60),-4px -4px 10px rgba(35,35,33,0.50)"
-                        : "4px 4px 10px rgba(163,160,154,0.35),-4px -4px 10px rgba(255,255,255,0.88)",
-                    }}
-                  >
-                    <div style={{ height: 3, background: m.color }}/>
-                    <SVCard
-                      idea={idea}
-                      col={{ color: m.color, label: m.short }}
-                      cfg={cfg}
-                      dark={mprDark}
-                      isExp={selectedIdea?.id === idea.id}
-                      onClick={() => setSelectedIdea(selectedIdea?.id === idea.id ? null : idea)}
-                    />
-                  </div>
-                );
-              })}
+              {/* ── TABLE VIEW — all stages side-by-side ── */}
+              {style === "table" && SV_COLS.length > 0 && (
+                <div style={{
+                  display: "grid",
+                  gridTemplateColumns: `repeat(${Math.min(SV_COLS.length, 5)}, minmax(160px, 1fr))`,
+                  gap: 12, overflowX: "auto",
+                }}>
+                  {SV_COLS.map((col) => {
+                    const sunCount = stageSunset(col);
+                    const useGrid  = col.ideas.length > 5;
+                    const gridCols = col.ideas.length > 10 ? 3 : col.ideas.length > 5 ? 2 : 1;
+                    return (
+                      <div key={col.key} style={{
+                        borderRadius: 14, overflow: "hidden",
+                        boxShadow: "var(--cardShadowSm)",
+                        border: "1px solid var(--cardBorder)",
+                      }}>
+                        <div style={{ background: col.color, padding: "10px 14px" }}>
+                          <div style={{ fontSize: 12.5, fontWeight: 800, color: "#fff", letterSpacing: "0.2px" }}>{col.label}</div>
+                          <div style={{ fontSize: 9.5, color: "rgba(255,255,255,0.75)", marginTop: 2 }}>
+                            {col.sub && `${col.sub} · `}{col.ideas.length} initiatives
+                            {sunCount > 0 ? ` · ${sunCount} sunset` : ""}
+                          </div>
+                        </div>
+                        <div style={{
+                          background: "var(--card)",
+                          display: useGrid ? "grid" : "block",
+                          gridTemplateColumns: useGrid ? `repeat(${gridCols},1fr)` : "none",
+                        }}>
+                          {col.ideas.map((idea) => (
+                            <CompactCard
+                              key={idea.id}
+                              idea={idea}
+                              color={col.color}
+                              cfg={cfg}
+                              isExp={selectedIdea?.id === idea.id}
+                              onClick={() => setSelectedIdea(selectedIdea?.id === idea.id ? null : idea)}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* ── CARDS VIEW — flat grid of every initiative ── */}
+              {style === "cards" && (
+                <div style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill,minmax(270px,1fr))",
+                  gap: 14,
+                }}>
+                  {visiblePortfolio.map((idea) => {
+                    const m = stageById(idea.stage);
+                    const color = m.color || STAGE_META[idea.stage]?.color || "#888780";
+                    const short = m.short || STAGE_META[idea.stage]?.short || idea.stage;
+                    return (
+                      <FocusCard
+                        key={idea.id}
+                        idea={idea}
+                        color={color}
+                        cfg={cfg}
+                        stageTag={short}
+                        isExp={selectedIdea?.id === idea.id}
+                        onClick={() => setSelectedIdea(selectedIdea?.id === idea.id ? null : idea)}
+                      />
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          )}
+          </div>
+        </div>
+
+        {/* ── Footer ── */}
+        <div style={{
+          height: 32,
+          background: "var(--card)",
+          borderTop: "1px solid var(--cardBorder)",
+          padding: "0 18px",
+          display: "flex", alignItems: "center", justifyContent: "space-between",
+          fontSize: 10.5, color: "var(--textMuted)", flexShrink: 0,
+          letterSpacing: "0.3px",
+        }}>
+          <span>
+            <span style={{ color: "var(--accent)", fontWeight: 800 }}>Vanta</span> · Trium Limited · {displayPortfolio.length} initiatives
+          </span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            {style === "focus" && (
+              <>
+                <kbd style={{ border: "1px solid var(--inputBorder)", borderRadius: 4, padding: "0px 5px", fontSize: 10, fontFamily: "inherit" }}>←</kbd>
+                <kbd style={{ border: "1px solid var(--inputBorder)", borderRadius: 4, padding: "0px 5px", fontSize: 10, fontFamily: "inherit" }}>→</kbd>
+                <span>to navigate stages ·</span>
+              </>
+            )}
+            <span>Click any card to expand</span>
+          </span>
         </div>
       </div>
 
-      {/* ── Footer ── */}
-      <div style={{
-        height: 28,
-        background: mprDark ? "rgba(0,0,0,0.30)" : "rgba(255,255,255,0.65)",
-        backdropFilter: "blur(10px)",
-        borderTop: `1px solid ${border}`,
-        padding: "0 16px",
-        display: "flex", alignItems: "center", justifyContent: "space-between",
-        fontSize: 10, color: textSub, flexShrink: 0,
-        letterSpacing: "0.3px",
-      }}>
-        <span>
-          <span style={{ color: O, fontWeight: 800 }}>Vanta</span> · Trium Limited · {displayPortfolio.length} initiatives
-        </span>
-        <span>Click any card to expand · <span style={{ color: O }}>⊞ Customise</span> to configure</span>
+      {/* ════ PRINT STACK — every stage sequentially, always full report ════ */}
+      <div className="sv-print-stack" style={{ background: "#fff", color: "#1D1B18", fontFamily: "'Lato',sans-serif", padding: 24 }}>
+        <div style={{ marginBottom: 4, fontSize: 22, fontWeight: 900 }}>Vanta — Single View</div>
+        <div style={{ fontSize: 11, color: "#605E5B", marginBottom: 18 }}>
+          Trium Limited · Confidential · {new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" })}
+          {" · "}{displayPortfolio.length} initiatives · {fmt(totalDep)} deployed
+        </div>
+        {SV_COLS.map((col, i) => (
+          <div key={col.key} className={i < SV_COLS.length - 1 ? "sv-print-page" : undefined} style={{ marginBottom: 22 }}>
+            <div style={{
+              borderBottom: `3px solid ${col.color}`,
+              paddingBottom: 6, marginBottom: 12,
+              display: "flex", justifyContent: "space-between", alignItems: "baseline",
+            }}>
+              <span style={{ fontSize: 17, fontWeight: 900, color: col.color }}>{col.label}</span>
+              <span style={{ fontSize: 11, color: "#605E5B" }}>
+                {col.ideas.length} initiatives{stageDeployed(col) > 0 ? ` · ${fmt(stageDeployed(col))} deployed` : ""}
+              </span>
+            </div>
+            {col.ideas.map((idea) => (
+              <div key={idea.id} style={{ marginBottom: 12, paddingBottom: 10, borderBottom: "1px solid #E6E2DC", breakInside: "avoid" }}>
+                <div style={{ fontSize: 13, fontWeight: 800 }}>
+                  {(idea.fullName || idea.name || "Untitled initiative").trim()}
+                  {idea.rag ? <span style={{ fontWeight: 700, color: (RAG_META[idea.rag] || RAG_META.Amber).dot }}> · {idea.rag}</span> : null}
+                </div>
+                <div style={{ fontSize: 10.5, color: "#605E5B", margin: "2px 0 4px" }}>
+                  {[idea.phase, idea.lead, idea.capitalDeployed > 0 ? `${fmt(idea.capitalDeployed)} deployed` : null].filter(Boolean).join(" · ")}
+                </div>
+                {idea.milestones && <div style={{ fontSize: 11, lineHeight: 1.55 }}><b>Update:</b> {idea.milestones}</div>}
+                {idea.nextStep   && <div style={{ fontSize: 11, lineHeight: 1.55 }}><b>Next:</b> {idea.nextStep}</div>}
+              </div>
+            ))}
+          </div>
+        ))}
       </div>
     </div>
   );
