@@ -101,9 +101,6 @@ export default function TopNav({
   isMobile,
   onAdminAccess,
   onExitAdmin,
-  onRefreshData,
-  onImportSheets,
-  importingSheets,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
@@ -257,24 +254,6 @@ export default function TopNav({
 
       {/* Right controls */}
       <div style={{ display: "flex", gap: 3, alignItems: "center", flexShrink: 0 }}>
-
-        {onRefreshData && (
-          <button onClick={onRefreshData} title="Refresh data" style={iconBtn}
-            onMouseEnter={(e) => { e.currentTarget.style.color = O; e.currentTarget.style.background = "var(--accentBg)"; }}
-            onMouseLeave={(e) => { e.currentTarget.style.color = "var(--textMuted)"; e.currentTarget.style.background = "transparent"; }}
-          ><Icon name="refresh" /></button>
-        )}
-
-        {isAdmin && onImportSheets && (
-          <button
-            onClick={onImportSheets}
-            disabled={importingSheets}
-            title={importingSheets ? "Syncing…" : "Re-sync from Google Sheets"}
-            style={{ ...iconBtn, opacity: importingSheets ? 0.4 : 1 }}
-            onMouseEnter={(e) => { if (!importingSheets) { e.currentTarget.style.color = O; e.currentTarget.style.background = "var(--accentBg)"; } }}
-            onMouseLeave={(e) => { e.currentTarget.style.color = "var(--textMuted)"; e.currentTarget.style.background = "transparent"; }}
-          ><Icon name="sync" /></button>
-        )}
 
         {isAdmin ? (
           <>

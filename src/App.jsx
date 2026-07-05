@@ -640,9 +640,6 @@ export default function App() {
             onToggleTheme={toggle}
             onAdminAccess={() => { setShowPin(true); setPinErr(""); setPin(""); }}
             onExitAdmin={() => { setIsAdmin(false); setShowPin(false); }}
-            onRefreshData={loadFromSheets}
-            onImportSheets={importFromSheets}
-            importingSheets={importingSheets}
           />
         );
       case "dashboard":
@@ -930,9 +927,6 @@ export default function App() {
             isMobile={isMobile}
             onAdminAccess={() => { setShowPin(true); setPinErr(""); setPin(""); }}
             onExitAdmin={() => { setIsAdmin(false); setShowPin(false); }}
-            onRefreshData={loadFromSheets}
-            onImportSheets={importFromSheets}
-            importingSheets={importingSheets}
           />
         )}
         {renderView()}
