@@ -176,7 +176,7 @@ export default function Home({
   portfolio, bank, services, decisions, actions,
   investors, engagements, fundraising,
   isAdmin, isMobile, bp,
-  onNav,
+  onNav, onImportSheets, importingSheets, importMsg,
 }) {
   const isTablet = bp === "tablet";
 
@@ -440,6 +440,59 @@ export default function Home({
             <NavCard key={item.id} item={item} onNav={onNav} delay={280 + i * 35} />
           ))}
         </div>
+
+        {/* ── Admin: data administration (deliberately subdued) ── */}
+        {isAdmin && onImportSheets && (
+          <div style={{
+            marginTop: 28,
+            border: "1.5px dashed var(--inputBorder)",
+            borderRadius: 14,
+            padding: "13px 18px",
+            display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap",
+            opacity: 0.85,
+          }}>
+            <MIcon name="database" size={18} style={{ color: "var(--textDim)", flexShrink: 0 }} />
+            <div style={{ flex: 1, minWidth: 240 }}>
+              <div style={{ fontSize: 11.5, fontWeight: 800, color: "var(--textMuted)", textTransform: "uppercase", letterSpacing: "0.8px" }}>
+                Data administration
+              </div>
+              <div style={{ fontSize: 11, color: "var(--textDim)", marginTop: 2, lineHeight: 1.5 }}>
+                Re-import the portfolio from Google Sheets. This <b>replaces all initiative data</b> currently in Vanta.
+              </div>
+            </div>
+            {importMsg && (
+              <span style={{ fontSize: 11, color: importMsg.startsWith("✓") ? "var(--green)" : "var(--red)", maxWidth: 260 }}>
+                {importMsg}
+              </span>
+            )}
+            <button
+              onClick={() => {
+                const ok = window.confirm(
+                  "⚠️ WARNING — Re-sync from Google Sheets\n\n" +
+                  "This will REPLACE all portfolio data in Vanta with the current contents of the Google Sheet.\n\n" +
+                  "Any edits made directly in Vanta since the last sync may be overwritten. This cannot be undone.\n\n" +
+                  "Do you really want to continue?"
+                );
+                if (ok) onImportSheets();
+              }}
+              disabled={importingSheets}
+              style={{
+                background: "transparent",
+                color: "var(--textMuted)",
+                border: "1px solid var(--inputBorder)",
+                borderRadius: 9, padding: "7px 16px",
+                fontSize: 11.5, fontWeight: 700,
+                cursor: importingSheets ? "default" : "pointer",
+                fontFamily: "inherit",
+                opacity: importingSheets ? 0.5 : 1,
+                display: "inline-flex", alignItems: "center", gap: 6,
+              }}
+            >
+              <MIcon name="sync" size={15} />
+              {importingSheets ? "Syncing…" : "Re-sync from Sheets"}
+            </button>
+          </div>
+        )}
 
         {/* ── Footer ── */}
         <div style={{

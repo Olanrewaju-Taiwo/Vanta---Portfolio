@@ -640,6 +640,9 @@ export default function App() {
             onToggleTheme={toggle}
             onAdminAccess={() => { setShowPin(true); setPinErr(""); setPin(""); }}
             onExitAdmin={() => { setIsAdmin(false); setShowPin(false); }}
+            onImportSheets={importFromSheets}
+            importingSheets={importingSheets}
+            importMsg={importMsg}
           />
         );
       case "dashboard":

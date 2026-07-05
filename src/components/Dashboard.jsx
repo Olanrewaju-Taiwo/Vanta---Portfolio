@@ -12,7 +12,6 @@ import React, { useEffect, useMemo, useState } from "react";
 import { STAGES, STAGE_META, RAG_META, PIPELINE_PHASE_META } from "../constants.js";
 import { fmt } from "../utils.js";
 import { card, btn } from "../styles.js";
-import ImportButton from "./ui/ImportButton.jsx";
 
 const O = "#F97316";
 
@@ -575,9 +574,6 @@ export default function Dashboard({
             {new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" })}
           </div>
         </div>
-        {onImport && (
-          <ImportButton tab="portfolio" onImport={onImport} label="Refresh Portfolio" />
-        )}
       </div>
 
       {/* ── Portfolio Manager modal ── */}

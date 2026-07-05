@@ -18,9 +18,141 @@
  *   onClose  {function} — closes the modal without saving
  */
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
+import { useQuery, useMutation } from "convex/react";
+import { api } from "../../convex/_generated/api";
 import { STAGES } from "../constants.js";
 import { IS, lbl, btn } from "../styles.js";
+
+// ── EDITABLE DROPDOWN OPTIONS ──────────────────────────────────────────────────
+// Default option lists for the dropdowns whose values are editable. Once a
+// field's options are customised they live in the Convex appConfig row
+// "fieldOptions" and override these defaults everywhere, instantly.
+const DEFAULT_FIELD_OPTIONS = {
+  phase:     ["IC", "In-development", "Live", "Sunsetted", "Reserved", "Awaiting Review"],
+  ragDriver: ["Product", "Tech", "GTM", "People", "Legal/Regulatory", "Other"],
+  source:    ["internal", "external"],
+};
+
+const miniBtn = (active) => ({
+  background: active ? "var(--accentBg)" : "transparent",
+  border: "none", borderRadius: 6, cursor: "pointer",
+  color: active ? "var(--accent)" : "var(--textDim)",
+  fontSize: 12, width: 22, height: 20, lineHeight: 1,
+  fontFamily: "inherit", padding: 0,
+});
+
+/**
+ * Select whose option list can be extended and edited in place.
+ * "＋" adds a new option (and selects it); "✎" opens a manage panel where
+ * every option can be renamed or removed. Changes persist to Convex via
+ * onSaveOptions so they apply to all initiatives and users immediately.
+ */
+function EditableSelect({ field, label, value, onChange, options, onSaveOptions, onError }) {
+  const [mode,     setMode]     = useState(null); // null | "add" | "manage"
+  const [newOpt,   setNewOpt]   = useState("");
+  const [editList, setEditList] = useState([]);
+  const [busy,     setBusy]     = useState(false);
+
+  const cur  = value ?? "";
+  const opts = cur && !options.includes(cur) ? [cur, ...options] : options;
+
+  const persist = async (list, nextValue) => {
+    setBusy(true);
+    try {
+      await onSaveOptions(list);
+      if (nextValue !== undefined) onChange(nextValue);
+      setMode(null);
+      setNewOpt("");
+    } catch (e) {
+      onError?.(e.message || String(e));
+    }
+    setBusy(false);
+  };
+
+  const addNew = () => {
+    const v = newOpt.trim();
+    if (!v) return;
+    const existing = opts.find((o) => o.toLowerCase() === v.toLowerCase());
+    if (existing) { onChange(existing); setMode(null); setNewOpt(""); return; }
+    persist([...options, v], v);
+  };
+
+  return (
+    <div key={field}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <label style={{ ...lbl, marginBottom: 8 }}>{label}</label>
+        <span style={{ display: "inline-flex", gap: 2, marginBottom: 8 }}>
+          <button type="button" title={`Add a new ${label.toLowerCase()} option`}
+            onClick={() => setMode(mode === "add" ? null : "add")}
+            style={miniBtn(mode === "add")}>＋</button>
+          <button type="button" title={`Edit ${label.toLowerCase()} options`}
+            onClick={() => { setEditList(options.slice()); setMode(mode === "manage" ? null : "manage"); }}
+            style={miniBtn(mode === "manage")}>✎</button>
+        </span>
+      </div>
+
+      <select
+        value={cur}
+        onChange={(e) => onChange(e.target.value)}
+        style={{ ...IS, resize: "none", cursor: "pointer" }}
+      >
+        {!cur && <option value="">— select —</option>}
+        {opts.map((o) => <option key={o} value={o}>{o}</option>)}
+      </select>
+
+      {mode === "add" && (
+        <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+          <input
+            autoFocus
+            placeholder={`New ${label.toLowerCase()} option…`}
+            value={newOpt}
+            onChange={(e) => setNewOpt(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addNew(); } }}
+            style={{ ...IS, padding: "7px 10px", fontSize: 13 }}
+          />
+          <button type="button" onClick={addNew} disabled={busy}
+            style={{ ...btn(true), padding: "6px 14px", fontSize: 12, whiteSpace: "nowrap" }}>
+            {busy ? "…" : "Add"}
+          </button>
+        </div>
+      )}
+
+      {mode === "manage" && (
+        <div style={{
+          marginTop: 6, border: "1px solid var(--inputBorder)",
+          borderRadius: 10, padding: 10,
+          display: "flex", flexDirection: "column", gap: 6,
+        }}>
+          {editList.map((o, i) => (
+            <div key={i} style={{ display: "flex", gap: 6 }}>
+              <input
+                value={o}
+                onChange={(e) => setEditList((l) => l.map((x, j) => (j === i ? e.target.value : x)))}
+                style={{ ...IS, padding: "6px 10px", fontSize: 13 }}
+              />
+              <button type="button" title="Remove option"
+                onClick={() => setEditList((l) => l.filter((_, j) => j !== i))}
+                style={{ ...btn(false, true), padding: "4px 10px", fontSize: 12 }}>✕</button>
+            </div>
+          ))}
+          <div style={{ fontSize: 10.5, color: "var(--textDim)", lineHeight: 1.5 }}>
+            Renaming an option does not change initiatives that already use the old value.
+          </div>
+          <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", marginTop: 2 }}>
+            <button type="button" onClick={() => setMode(null)}
+              style={{ ...btn(false, false, true), padding: "5px 12px", fontSize: 12 }}>Cancel</button>
+            <button type="button" disabled={busy}
+              onClick={() => persist(editList.map((s) => s.trim()).filter(Boolean).filter((v, i, a) => a.indexOf(v) === i))}
+              style={{ ...btn(true), padding: "5px 14px", fontSize: 12 }}>
+              {busy ? "Saving…" : "Save options"}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
@@ -29,6 +161,39 @@ export default function EditModal({ idea, dark, isMobile, onSave, onClose }) {
   const [draft,  setDraft]  = useState({ ...idea });
   const [saving, setSaving] = useState(false);
   const [err,    setErr]    = useState("");
+
+  // Custom dropdown options — shared app-wide via Convex appConfig
+  const configRows   = useQuery(api.appConfig.list);
+  const setConfigMut = useMutation(api.appConfig.set);
+  const fieldOptions = useMemo(() => {
+    try {
+      const row = (configRows || []).find((r) => r.key === "fieldOptions");
+      return row ? JSON.parse(row.value) : {};
+    } catch { return {}; }
+  }, [configRows]);
+
+  const optionsFor  = (f) => fieldOptions[f] || DEFAULT_FIELD_OPTIONS[f] || [];
+  const saveOptions = (f) => async (list) => {
+    await setConfigMut({ key: "fieldOptions", value: JSON.stringify({ ...fieldOptions, [f]: list }) });
+  };
+  const optionErr = (m) =>
+    setErr(String(m).includes("Forbidden")
+      ? "Only super admins can edit dropdown options."
+      : "Could not save options: " + m);
+
+  /** Editable-options dropdown bound to a draft field. */
+  const ES = (field, label) => (
+    <EditableSelect
+      key={field}
+      field={field}
+      label={label}
+      value={draft[field]}
+      onChange={(v) => setDraft((d) => ({ ...d, [field]: v }))}
+      options={optionsFor(field)}
+      onSaveOptions={saveOptions(field)}
+      onError={optionErr}
+    />
+  );
 
   // ── Field renderer ─────────────────────────────────────────────────────────
   // Returns a labelled form control (input, textarea, or select)
@@ -44,6 +209,9 @@ export default function EditModal({ idea, dark, isMobile, onSave, onClose }) {
           }
           style={{ ...IS, resize: "none", cursor: "pointer" }}
         >
+          {draft[field] != null && draft[field] !== "" && !options.includes(draft[field]) && (
+            <option value={draft[field]}>{draft[field]}</option>
+          )}
           {options.map((o) => (
             <option key={o} value={o}>
               {o}
@@ -178,7 +346,7 @@ export default function EditModal({ idea, dark, isMobile, onSave, onClose }) {
               {F("inceptionYear", "Inception year", "number")}
               {F("sector",        "Sector / Theme")}
               {F("lead",          "Lead")}
-              {F("source",        "Source", undefined, ["internal", "external"])}
+              {ES("source",       "Source")}
             </div>
           </div>
 
@@ -194,9 +362,9 @@ export default function EditModal({ idea, dark, isMobile, onSave, onClose }) {
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               {F("stage",            "Stage",             undefined, STAGES)}
-              {F("phase",            "Phase",             undefined, ["IC", "In-development", "Live", "Sunsetted", "Reserved", "Awaiting Review"])}
+              {ES("phase",           "Phase")}
               {F("rag",              "RAG Status",        undefined, ["Green", "Amber", "Red"])}
-              {F("ragDriver",        "RAG Driver",        undefined, ["Product", "Tech", "GTM", "People", "Legal/Regulatory", "Other"])}
+              {ES("ragDriver",       "RAG Driver")}
               {F("rating",           "Rating (1–5)",      "number")}
               {F("assessmentStatus", "Assessment Status", undefined, ["not_assessed", "awaiting", "assessed"])}
             </div>
