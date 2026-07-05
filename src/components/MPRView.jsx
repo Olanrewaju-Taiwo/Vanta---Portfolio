@@ -671,6 +671,18 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
         overflow: "hidden",
       }}>
 
+        {/* ── Confidentiality watermark — faint, corner, never in the way ── */}
+        <div style={{
+          position: "absolute", right: 14, bottom: 8,
+          zIndex: 25, pointerEvents: "none",
+          fontSize: 9.5, fontWeight: 700,
+          letterSpacing: "1.4px", textTransform: "uppercase",
+          color: "var(--text)", opacity: 0.22,
+          whiteSpace: "nowrap", userSelect: "none",
+        }}>
+          Vanta · Trium Limited · Confidential
+        </div>
+
         {/* ── Auto-hide top bar — a thin sliver until the cursor nears the top ── */}
         <div
           onMouseEnter={() => setBarOpen(true)}
