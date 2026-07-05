@@ -314,10 +314,12 @@ function CompactCard({ idea, color, cfg, isExp, onClick }) {
 }
 
 // ── FIT BOX — scales its content down (like a slide) so it never overflows ────
+// Scale floors at 0.7 for legibility; if even that cannot fit the content,
+// the box falls back to scrolling so text is never clipped or unreachable.
 function FitBox({ deps, children }) {
   const outerRef = useRef(null);
   const innerRef = useRef(null);
-  const [scale, setScale] = useState(1);
+  const [fit, setFit] = useState({ scale: 1, need: 0, avail: 0 });
 
   useEffect(() => {
     const measure = () => {
@@ -326,8 +328,13 @@ function FitBox({ deps, children }) {
       const avail = o.clientHeight;
       const need  = inn.scrollHeight;
       if (!avail || !need) return;
-      const raw = need > avail ? Math.max(avail / need, 0.7) : 1;
-      setScale((s) => (Math.abs(raw - s) > 0.02 ? raw : s));
+      // 0.985 safety factor guards against sub-pixel rounding clipping a line
+      const raw = need > avail ? Math.max((avail / need) * 0.985, 0.7) : 1;
+      setFit((f) => (
+        Math.abs(raw - f.scale) > 0.005 || Math.abs(need - f.need) > 4 || Math.abs(avail - f.avail) > 4
+          ? { scale: raw, need, avail }
+          : f
+      ));
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -338,19 +345,26 @@ function FitBox({ deps, children }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 
+  const { scale, need, avail } = fit;
+  const scaledH     = need * scale;
+  const overflowing = scale < 1 && scaledH > avail + 2; // floor hit, still too tall
+
   return (
-    <div ref={outerRef} style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
-      <div
-        ref={innerRef}
-        style={{
-          transform: scale < 1 ? `scale(${scale})` : "none",
-          transformOrigin: "top left",
-          width: scale < 1 ? `${100 / scale}%` : "100%",
-          height: scale < 1 ? "auto" : "100%",
-          display: "flex", flexDirection: "column",
-        }}
-      >
-        {children}
+    <div ref={outerRef} style={{ flex: 1, minHeight: 0, overflowY: overflowing ? "auto" : "hidden" }}>
+      {/* Sizer keeps the scroll range equal to the *visual* (scaled) height */}
+      <div style={{ height: scale < 1 ? scaledH : "100%" }}>
+        <div
+          ref={innerRef}
+          style={{
+            transform: scale < 1 ? `scale(${scale})` : "none",
+            transformOrigin: "top left",
+            width: scale < 1 ? `${100 / scale}%` : "100%",
+            height: scale < 1 ? "auto" : "100%",
+            display: "flex", flexDirection: "column",
+          }}
+        >
+          {children}
+        </div>
       </div>
     </div>
   );
