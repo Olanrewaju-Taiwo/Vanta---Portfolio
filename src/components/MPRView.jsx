@@ -22,6 +22,13 @@ import { DEFAULT_STAGE_CONFIG, DEFAULT_PHASE_CONFIG } from "../../convex/appConf
 
 const O = "#F97316";
 
+/**
+ * Table and Cards views are temporarily hidden per admin decision — Focus is
+ * the only presentation mode. All their code is intact; flip this to true to
+ * restore the segmented control and both views.
+ */
+const ENABLE_ALT_VIEWS = false;
+
 // ── HELPERS ────────────────────────────────────────────────────────────────────
 
 /** Two-letter monogram used as the card avatar when no logo exists. */
@@ -444,6 +451,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
 
   const [mprDark,      setMprDark]      = useState(false);
   const [style,        setStyle]        = useState(() => {
+    if (!ENABLE_ALT_VIEWS) return "focus";
     const s = localStorage.getItem("vanta_sv_style");
     return ["focus", "table", "cards"].includes(s) ? s : "focus";
   });
@@ -620,7 +628,8 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
 
           <div style={{ flex: 1 }} />
 
-          {/* Style segmented control */}
+          {/* Style segmented control — hidden while alt views are disabled */}
+          {ENABLE_ALT_VIEWS && (
           <div style={{
             display: "inline-flex", gap: 2,
             background: "var(--bgSub)",
@@ -643,6 +652,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
               ><Icon name={ic} size={15} />{lbl}</button>
             ))}
           </div>
+          )}
 
           {/* Phase filter */}
           <select
