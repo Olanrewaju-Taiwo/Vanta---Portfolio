@@ -13,7 +13,7 @@
  * Printing always renders every stage sequentially via the .sv-print-stack.
  */
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { STAGES, STAGE_META, RAG_META } from "../constants.js";
@@ -309,6 +309,49 @@ function CompactCard({ idea, color, cfg, isExp, onClick }) {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+// ── FIT BOX — scales its content down (like a slide) so it never overflows ────
+function FitBox({ deps, children }) {
+  const outerRef = useRef(null);
+  const innerRef = useRef(null);
+  const [scale, setScale] = useState(1);
+
+  useEffect(() => {
+    const measure = () => {
+      const o = outerRef.current, inn = innerRef.current;
+      if (!o || !inn) return;
+      const avail = o.clientHeight;
+      const need  = inn.scrollHeight;
+      if (!avail || !need) return;
+      const raw = need > avail ? Math.max(avail / need, 0.55) : 1;
+      setScale((s) => (Math.abs(raw - s) > 0.02 ? raw : s));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (outerRef.current) ro.observe(outerRef.current);
+    if (innerRef.current) ro.observe(innerRef.current);
+    window.addEventListener("resize", measure);
+    return () => { ro.disconnect(); window.removeEventListener("resize", measure); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+
+  return (
+    <div ref={outerRef} style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
+      <div
+        ref={innerRef}
+        style={{
+          transform: scale < 1 ? `scale(${scale})` : "none",
+          transformOrigin: "top left",
+          width: scale < 1 ? `${100 / scale}%` : "100%",
+          height: scale < 1 ? "auto" : "100%",
+          display: "flex", flexDirection: "column",
+        }}
+      >
+        {children}
+      </div>
     </div>
   );
 }
@@ -1036,9 +1079,10 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                           boxShadow: "var(--cardShadow)",
                           padding: "clamp(16px, 2.8vh, 26px) 30px",
                           display: "flex", flexDirection: "column",
-                          overflowY: "auto",
+                          overflow: "hidden",
                         }}
                       >
+                        <FitBox deps={[idea.id, activeCol.key, focusLen, JSON.stringify(cfg.fields)]}>
                         {/* Canvas header */}
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap", marginBottom: 14 }}>
                           <div>
@@ -1168,6 +1212,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                           )}
                           <JourneyStepper idea={idea} color={activeCol.color} stageById={stageById} />
                         </div>
+                        </FitBox>
                       </div>
                     </div>
                   </>
