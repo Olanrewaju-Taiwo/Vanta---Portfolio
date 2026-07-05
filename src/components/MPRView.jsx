@@ -13,7 +13,7 @@
  * Printing always renders every stage sequentially via the .sv-print-stack.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { STAGES, STAGE_META, RAG_META } from "../constants.js";
@@ -316,30 +316,44 @@ function CompactCard({ idea, color, cfg, isExp, onClick }) {
 // ── FIT BOX — scales its content down (like a slide) so it never overflows ────
 // Scale floors at 0.7 for legibility; if even that cannot fit the content,
 // the box falls back to scrolling so text is never clipped or unreachable.
+//
+// Stability: content is ALWAYS measured at its natural (unscaled, 100%-width)
+// size, and only the outer box is resize-observed — the applied scale can
+// never feed back into the measurement, so no oscillation is possible.
 function FitBox({ deps, children }) {
   const outerRef = useRef(null);
   const innerRef = useRef(null);
   const [fit, setFit] = useState({ scale: 1, need: 0, avail: 0 });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const measure = () => {
       const o = outerRef.current, inn = innerRef.current;
       if (!o || !inn) return;
+      // Temporarily reset to natural size so the measurement is independent
+      // of the currently applied scale / compensated width.
+      const prev = { transform: inn.style.transform, width: inn.style.width, height: inn.style.height };
+      inn.style.transform = "none";
+      inn.style.width = "100%";
+      inn.style.height = "auto";
       const avail = o.clientHeight;
       const need  = inn.scrollHeight;
+      inn.style.transform = prev.transform;
+      inn.style.width = prev.width;
+      inn.style.height = prev.height;
       if (!avail || !need) return;
       // 0.985 safety factor guards against sub-pixel rounding clipping a line
       const raw = need > avail ? Math.max((avail / need) * 0.985, 0.7) : 1;
       setFit((f) => (
-        Math.abs(raw - f.scale) > 0.005 || Math.abs(need - f.need) > 4 || Math.abs(avail - f.avail) > 4
+        Math.abs(raw - f.scale) > 0.01 || Math.abs(avail - f.avail) > 4
           ? { scale: raw, need, avail }
           : f
       ));
     };
     measure();
+    // Observe ONLY the outer box (viewport-driven changes) — never the inner
+    // content, whose size changes as a result of the scale we apply.
     const ro = new ResizeObserver(measure);
     if (outerRef.current) ro.observe(outerRef.current);
-    if (innerRef.current) ro.observe(innerRef.current);
     window.addEventListener("resize", measure);
     return () => { ro.disconnect(); window.removeEventListener("resize", measure); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
