@@ -326,7 +326,7 @@ function FitBox({ deps, children }) {
       const avail = o.clientHeight;
       const need  = inn.scrollHeight;
       if (!avail || !need) return;
-      const raw = need > avail ? Math.max(avail / need, 0.55) : 1;
+      const raw = need > avail ? Math.max(avail / need, 0.7) : 1;
       setScale((s) => (Math.abs(raw - s) > 0.02 ? raw : s));
     };
     measure();
@@ -505,6 +505,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
   const [selIdx,       setSelIdx]       = useState(0);      // focus: selected initiative in stage
   const [playing,      setPlaying]      = useState(false);  // focus: auto-play boardroom mode
   const [navDir,       setNavDir]       = useState("fwd");  // slide direction for transitions
+  const [showSummary,  setShowSummary]  = useState(false);  // focus: summary collapsed by default
 
   const setStyleP = (s) => {
     setStyle(s);
@@ -584,6 +585,8 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
 
   // Reset the selected initiative when the stage or filters change
   useEffect(() => { setSelIdx(0); }, [stageIdx, fPhase]);
+  // Collapse the summary whenever the displayed initiative changes
+  useEffect(() => { setShowSummary(false); }, [selIdx, stageIdx]);
   useEffect(() => {
     if (focusLen > 0 && selIdx >= focusLen) setSelIdx(focusLen - 1);
   }, [focusLen, selIdx]);
@@ -1137,8 +1140,8 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                                 {idea.milestones ? "Latest update" : "Summary"}
                               </div>
                               <p style={{
-                                fontSize: focusLen <= 2 ? "clamp(15px, 2.2vh, 19px)" : "clamp(13.5px, 1.9vh, 16.5px)",
-                                lineHeight: 1.65, color: "var(--text)", margin: 0,
+                                fontSize: focusLen <= 2 ? "clamp(17px, 2.6vh, 21px)" : "clamp(15px, 2.2vh, 18px)",
+                                lineHeight: 1.7, color: "var(--text)", margin: 0,
                                 paddingRight: 12,
                               }}>
                                 {idea.milestones || idea.description}
@@ -1169,7 +1172,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                                 Next milestone
                               </div>
                               <p className="font-display" style={{
-                                fontSize: focusLen <= 2 ? "clamp(18px, 2.8vh, 24px)" : "clamp(15px, 2.2vh, 19px)",
+                                fontSize: focusLen <= 2 ? "clamp(20px, 3.1vh, 26px)" : "clamp(17px, 2.5vh, 21px)",
                                 fontWeight: 700, lineHeight: 1.45, color: "#fff", margin: 0, position: "relative",
                               }}>
                                 {idea.nextStep}
@@ -1178,40 +1181,53 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                           )}
                         </div>
 
-                        {/* Secondary summary when the update already used the main slot */}
+                        {/* Secondary summary — collapsed by default, click to expand */}
                         {idea.milestones && (idea.description || idea.valueProposition) && (
-                          <p style={{ fontSize: 12.5, lineHeight: 1.6, color: "var(--textMuted)", margin: "0 0 12px" }}>
-                            <span style={{ fontWeight: 800, color: "var(--textDim)", textTransform: "uppercase", fontSize: 9.5, letterSpacing: "1px" }}>Summary · </span>
-                            {idea.description}{idea.description && idea.valueProposition ? " " : ""}{idea.valueProposition}
-                          </p>
+                          <div style={{ margin: "0 0 10px" }}>
+                            <button
+                              onClick={() => setShowSummary((s) => !s)}
+                              style={{
+                                background: "none", border: "none", cursor: "pointer",
+                                display: "inline-flex", alignItems: "center", gap: 4,
+                                padding: 0, fontFamily: "inherit",
+                                fontSize: 10.5, fontWeight: 800, color: "var(--textDim)",
+                                textTransform: "uppercase", letterSpacing: "1px",
+                              }}
+                            >
+                              <Icon name={showSummary ? "expand_less" : "expand_more"} size={15} />
+                              Summary
+                            </button>
+                            {showSummary && (
+                              <p style={{ fontSize: 13, lineHeight: 1.6, color: "var(--textMuted)", margin: "6px 0 0" }}>
+                                {idea.description}{idea.description && idea.valueProposition ? " " : ""}{idea.valueProposition}
+                              </p>
+                            )}
+                          </div>
                         )}
 
                         <div style={{ flex: 1 }} />
 
-                        {/* Bottom: capital + journey */}
-                        <div style={{ borderTop: "1px solid var(--cardBorder)", paddingTop: "clamp(10px, 1.8vh, 18px)", display: "flex", flexDirection: "column", gap: "clamp(12px, 2vh, 20px)", flexShrink: 0 }}>
-                          {cfg.fields.capitalDeployed && (dep > 0 || need > 0) && (
-                            <div>
-                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 9 }}>
-                                <span style={{ fontSize: 9.5, fontWeight: 800, color: "var(--textDim)", textTransform: "uppercase", letterSpacing: "1.2px" }}>
-                                  Capital efficiency
-                                </span>
-                                <span>
-                                  <span className="font-display" style={{ fontSize: 19, fontWeight: 800, color: "var(--text)" }}>{fmt(dep)}</span>
-                                  {need > 0 && <span style={{ fontSize: 12, color: "var(--textMuted)" }}> deployed of {fmt(need)}</span>}
-                                </span>
-                              </div>
-                              <div style={{ height: 10, borderRadius: 6, background: "var(--bgSub)", overflow: "hidden" }}>
-                                <div style={{
-                                  width: `${capPct}%`, height: "100%", borderRadius: 6,
-                                  background: `linear-gradient(90deg, ${O}, #EA6A0A)`,
-                                  transition: "width 0.9s cubic-bezier(0.22,1,0.36,1)",
-                                }} />
-                              </div>
+                        {/* Bottom: capital strip (journey timeline removed for breathing room) */}
+                        {cfg.fields.capitalDeployed && (dep > 0 || need > 0) && (
+                          <div style={{ borderTop: "1px solid var(--cardBorder)", paddingTop: "clamp(10px, 1.8vh, 16px)", flexShrink: 0 }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 9 }}>
+                              <span style={{ fontSize: 9.5, fontWeight: 800, color: "var(--textDim)", textTransform: "uppercase", letterSpacing: "1.2px" }}>
+                                Capital efficiency
+                              </span>
+                              <span>
+                                <span className="font-display" style={{ fontSize: 19, fontWeight: 800, color: "var(--text)" }}>{fmt(dep)}</span>
+                                {need > 0 && <span style={{ fontSize: 12, color: "var(--textMuted)" }}> deployed of {fmt(need)}</span>}
+                              </span>
                             </div>
-                          )}
-                          <JourneyStepper idea={idea} color={activeCol.color} stageById={stageById} />
-                        </div>
+                            <div style={{ height: 10, borderRadius: 6, background: "var(--bgSub)", overflow: "hidden" }}>
+                              <div style={{
+                                width: `${capPct}%`, height: "100%", borderRadius: 6,
+                                background: `linear-gradient(90deg, ${O}, #EA6A0A)`,
+                                transition: "width 0.9s cubic-bezier(0.22,1,0.36,1)",
+                              }} />
+                            </div>
+                          </div>
+                        )}
                         </FitBox>
                       </div>
                     </div>
