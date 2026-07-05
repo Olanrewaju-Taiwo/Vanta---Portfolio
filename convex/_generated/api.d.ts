@@ -15,6 +15,7 @@ import type * as assessments from "../assessments.js";
 import type * as auth from "../auth.js";
 import type * as authz from "../authz.js";
 import type * as http from "../http.js";
+import type * as integrations from "../integrations.js";
 import type * as portfolio from "../portfolio.js";
 import type * as userRoles from "../userRoles.js";
 
@@ -32,6 +33,7 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   authz: typeof authz;
   http: typeof http;
+  integrations: typeof integrations;
   portfolio: typeof portfolio;
   userRoles: typeof userRoles;
 }>;
