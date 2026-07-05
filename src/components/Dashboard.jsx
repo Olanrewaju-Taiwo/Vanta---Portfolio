@@ -25,13 +25,12 @@ function StatCard({ label, value, sub, accentColor, clickable, onClick, dark }) 
         borderRadius: 14,
         padding: "14px 16px",
         cursor: clickable ? "pointer" : "default",
-        border: `1px solid ${hov && clickable ? "rgba(249,115,22,0.30)" : "var(--cardBorder)"}`,
+        border: `1px solid ${hov && clickable ? "rgba(249,115,22,0.30)" : "transparent"}`,
         boxShadow: hov
           ? "var(--cardShadowHover)" + (clickable ? ", 0 4px 20px rgba(249,115,22,0.12)" : "")
           : "var(--cardShadow)",
         transform: hov ? "translateY(-2px)" : "translateY(0)",
         transition: "all 0.2s cubic-bezier(0.34,1.56,0.64,1)",
-        borderTop: `3px solid ${accentColor || "var(--cardBorder)"}`,
         position: "relative",
         overflow: "hidden",
       }}
@@ -51,7 +50,10 @@ function StatCard({ label, value, sub, accentColor, clickable, onClick, dark }) 
         letterSpacing: "1.2px", textTransform: "uppercase", marginBottom: 5,
         display: "flex", alignItems: "center", justifyContent: "space-between",
       }}>
-        {label}
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          {accentColor && <span style={{ width: 6, height: 6, borderRadius: "50%", background: accentColor, flexShrink: 0 }} />}
+          {label}
+        </span>
         {clickable && (
           <span style={{ fontSize: 9, color: O, opacity: hov ? 1 : 0.6, transition: "opacity 0.15s" }}>
             Manage →

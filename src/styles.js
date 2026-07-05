@@ -11,7 +11,7 @@
 // ── NEO CARD — raised from the ash/carbon surface ─────────────────────────────
 export const card = {
   background: "var(--card)",
-  border: "1px solid var(--cardBorder)",
+  border: "none",
   borderRadius: 16,
   padding: "24px 26px",
   boxShadow: "var(--cardShadow)",
@@ -123,13 +123,12 @@ export const btn = (primary, danger, ghost) => {
 };
 
 // ── STAT CARD — neomorphic metric box ─────────────────────────────────────────
-export const statCard = (accent) => ({
+export const statCard = () => ({
   background: "var(--card)",
-  border: "1px solid var(--cardBorder)",
+  border: "none",
   borderRadius: 14,
   padding: "14px 16px",
   boxShadow: "var(--cardShadow)",
-  borderTop: accent ? `3px solid ${accent}` : "1px solid var(--cardBorder)",
   cursor: "default",
   transition: "box-shadow 0.2s, transform 0.15s",
 });

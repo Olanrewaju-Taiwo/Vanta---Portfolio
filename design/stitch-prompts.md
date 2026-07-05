@@ -35,13 +35,23 @@ Main area: a bento grid of navigation cards, grouped by section color dots — P
 
 ---
 
-## SCREEN 3 — Portfolio (main dashboard — NOT stage columns)
+## SCREEN 3 — Portfolio Dashboard (living summary — NOT a list of initiatives)
 
-Portfolio management workspace. Persistent top bar. Header row: page title "Portfolio", phase + stage + RAG filter chips, a search field, view density toggle, and an orange "Add Initiative" button.
+Portfolio pulse dashboard. Persistent top bar. IMPORTANT: this screen must NOT explicitly list all portfolio initiatives — no full table, no kanban, no card grid of everything. It is a summary of what is happening across the portfolio, with motion, and every element can be drilled into.
 
-Main layout: a rich interactive data table on white card (soft shadow), NOT a kanban board, NOT stage columns. Columns: Initiative (name + monogram avatar), Stage (colored pill), Phase, RAG (dot + label), Lead, Capital Deployed, Last Update (truncated), Next Milestone (truncated), Days in Stage (small heat-colored chip). Rows are airy (56px), zebra-free, separated only by hairline dividers; row hover tints warm and reveals quick actions (view, edit, promote). Clicking a row slides in a right-side detail drawer (420px): initiative name, stage progress stepper (Idea → Pretotype → MVP → Venture with the current stage glowing), full Update and Next text, capital figures, RAG history mini-timeline, and action buttons. The drawer animates in with a spring; the table compresses slightly.
+Layout, top to bottom:
 
-Above the table: a slim insights strip — total count, capital deployed, stage distribution bar (segmented, animated widths), and RAG summary donut, all in one horizontal white card. Sortable headers with animated sort arrows. Light and dark variants.
+1. **Pulse header**: "Portfolio" title with a one-line health sentence ("22 initiatives · 3 need attention · $4.2M deployed"), a date range chip, and an orange "Add Initiative" button.
+
+2. **Live summary band** (one row of white cards): animated stage distribution bar (segmented, stage colors, counts on hover), RAG donut that sweeps in, capital deployed vs needed progress bar, and a "momentum" tile (initiatives that moved stage this month, with up-arrows).
+
+3. **"What's happening" — the hero element (60% of the canvas)**: an auto-sliding updates feed. Large carousel cards that rotate every 6 seconds (with a thin progress ring and pause-on-hover): each slide is one initiative's latest story — monogram + name + stage pill on top, then its Latest Update in large comfortable reading type (18px+), Next Milestone in an accent-tinted panel, RAG status and capital chip. Slide transition: horizontal glide with direction. Below the carousel, dot indicators plus a small "view all updates" ghost link. Clicking a slide expands it in place (or opens a spring drawer) with the full initiative detail — stage journey stepper, capital figures, RAG history — WITHOUT navigating away.
+
+4. **Key milestones rail** (right column, 320px): a vertical timeline of upcoming/next milestones across the portfolio, soonest first — each entry: date chip, initiative name, milestone text, stage-colored dot on the timeline spine. The rail auto-scrolls slowly; hovering pauses it.
+
+5. **Attention strip** (bottom): compact horizontally-scrolling chips for red-flag initiatives and overdue actions; clicking a chip drills into that initiative's expanded view.
+
+Everything is a summary that moves; details appear only on selection (expand-in-place or drawer), never as a default list. Light and dark variants.
 
 ---
 
@@ -49,7 +59,15 @@ Above the table: a slim insights strip — total count, capital deployed, stage 
 
 Full-screen boardroom presentation mode (no persistent top bar; it has its own slim header with Focus/Table/Cards segmented control, phase filter, dark toggle, customise, print, exit). Keep the existing stage navigation concept: pill navigator with stage colors + prev/next round buttons + "Stage 2 of 5" + a clickable distribution bar. THIS PART IS APPROVED — do not change its logic, only polish it.
 
-Redesign the initiative display inside the active stage panel as a master-detail stage board: left rail (300px) lists the stage's initiatives as compact rows (monogram, name, RAG dot, capital) with the selected one highlighted by a sliding orange indicator; the rest of the canvas is a large detail stage for the selected initiative — its name in display type, phase + lead + RAG pills, a big two-column story block: "Latest Update" (full text, comfortable 16px reading size) and "Next Milestone" (stage-colored panel), a capital strip (deployed vs needed, animated progress bar), and a small "journey" stepper showing its path through stages with dates. Selecting another initiative crossfades + slides the detail stage (280ms). Auto-play mode: a subtle play button cycles through initiatives every 8s with a thin progress ring. Per-stage header above: huge stage title in the stage color (Plus Jakarta Sans), stage description, and mini-stats (Volume, Deployed, Sunsetted). Everything breathes; nothing is truncated. Light and dark variants.
+PURPOSE: this view exists to put the viewer's eyes on the KEY INFORMATION — Latest Update and Next Milestone above all, then RAG and capital. The initiative content must DOMINATE the viewport no matter how many initiatives the stage has. A stage with one initiative must still fill the canvas — never a lone small card floating in empty space.
+
+Redesign the initiative display inside the active stage panel as an adaptive master-detail stage board:
+
+- **Detail canvas (always ≥70% of the viewport)**: the selected initiative rendered large — its name in display type, phase + lead + RAG pills, then the two key blocks side by side: "Latest Update" (large comfortable reading type, 18–20px, generous line height, full text) and "Next Milestone" (stage-colored panel, equally large type). Below: a capital strip (deployed vs needed, animated progress bar) and a "journey" stepper showing its path through the stages with dates. Typography scales fluidly: the fewer initiatives and the shorter the text, the LARGER the type — a single-initiative stage reads like a keynote slide.
+- **Initiative selector — adaptive**: when the stage has 4+ initiatives, a left rail (280px) of compact rows (monogram, name, RAG dot, capital) with a sliding orange selection indicator; when the stage has 1–3 initiatives, NO rail — just small selector chips above the detail canvas, so the full width belongs to the content.
+- Selecting another initiative crossfades + slides the detail canvas (280ms, direction-aware). Auto-play mode: a subtle play button cycles through initiatives every 8s with a thin progress ring — built for a boardroom screen.
+
+Per-stage header above: huge stage title in the stage color (Plus Jakarta Sans), stage description, and mini-stats (Volume, Deployed, Sunsetted). Everything breathes; nothing is truncated; no wasted empty space. Light and dark variants. Show TWO example states: an MVP stage with exactly one initiative filling the canvas keynote-style, and a Pretotype stage with six initiatives using the left rail.
 
 ---
 
