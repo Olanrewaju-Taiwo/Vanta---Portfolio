@@ -14,7 +14,7 @@
  */
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "convex/react";
+import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { STAGES, STAGE_META, RAG_META } from "../constants.js";
 import { fmt } from "../utils.js";
@@ -536,6 +536,16 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
   const [showSummary,  setShowSummary]  = useState(false);  // focus: summary collapsed by default
   const [barOpen,      setBarOpen]      = useState(false);  // auto-hide top control bar
 
+  // Activity tracking — fire-and-forget, never allowed to break the view
+  const logActivityMut = useMutation(api.activity.log);
+  const act = (event, detail) => { try { logActivityMut({ event, detail }).catch(() => {}); } catch {} };
+  const actRef = useRef(act);
+  actRef.current = act;
+  useEffect(() => {
+    actRef.current("singleview", "entered");
+    return () => actRef.current("singleview", "exited");
+  }, []);
+
   const setStyleP = (s) => {
     setStyle(s);
     try { localStorage.setItem("vanta_sv_style", s); } catch {}
@@ -758,7 +768,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
               >
                 <Icon name="tune" size={19} />
               </button>
-              <button onClick={() => window.print()} style={iconBtn} title="Print all stages">
+              <button onClick={() => { act("print", "Single View report"); window.print(); }} style={iconBtn} title="Print all stages">
                 <Icon name="print" size={19} />
               </button>
             </div>

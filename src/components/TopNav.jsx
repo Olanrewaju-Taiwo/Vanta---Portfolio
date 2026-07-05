@@ -49,9 +49,10 @@ const NAV_SECTIONS = (isAdmin) => [
   ...(isAdmin ? [{
     label: "Admin", color: "#64748B",
     items: [
-      { id: "team",   icon: "admin_panel_settings", label: "Team Access" },
-      { id: "config", icon: "settings",             label: "Display Settings" },
-      { id: "crm",    icon: "checklist",            label: "CRM Framework" },
+      { id: "team",     icon: "admin_panel_settings", label: "Team Access" },
+      { id: "config",   icon: "settings",             label: "Display Settings" },
+      { id: "activity", icon: "monitoring",           label: "Activity" },
+      { id: "crm",      icon: "checklist",            label: "CRM Framework" },
     ],
   }] : []),
 ];

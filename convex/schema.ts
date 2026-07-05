@@ -57,6 +57,21 @@ export default defineSchema({
     value: v.string(), // JSON-encoded value
   }).index("by_key", ["key"]),
 
+  // ── Activity tracking ────────────────────────────────────────────────────
+  activityLog: defineTable({
+    email:  v.string(),
+    event:  v.string(),           // signin | signout | view | initiative | edit | print | resync | singleview …
+    detail: v.optional(v.string()),
+    ts:     v.number(),
+  })
+    .index("by_ts",    ["ts"])
+    .index("by_email", ["email"]),
+
+  presence: defineTable({
+    email:    v.string(),
+    lastSeen: v.number(),
+  }).index("by_email", ["email"]),
+
   portfolio: defineTable({
     // Core identity
     name:             v.string(),

@@ -53,6 +53,7 @@ import MPRView           from "./components/MPRView.jsx";
 import DuplicateModal    from "./components/DuplicateModal.jsx";
 import Home              from "./components/Home.jsx";
 import AppConfig         from "./components/AppConfig.jsx";
+import ActivityView      from "./components/ActivityView.jsx";
 
 // ── CONSTANTS ──────────────────────────────────────────────────────────────────
 
@@ -77,6 +78,7 @@ const VIEW_LABELS = {
   crm:         "CRM Framework",
   team:        "Team Access",
   config:      "Display Settings",
+  activity:    "Activity",
   mpr:         "Single View",
 };
 
@@ -115,6 +117,25 @@ export default function App() {
   // Keep the module-level token store in sync with the Convex JWT
   useEffect(() => { setToken(authToken); }, [authToken]);
 
+  // ── Activity tracking ──────────────────────────────────────────────────────
+  // Fire-and-forget: tracking must never break the app (e.g. before the
+  // activity backend is deployed), so every call swallows failures.
+  const logActivityMut = useMutation(api.activity.log);
+  const beatMut        = useMutation(api.activity.beat);
+  const track = useCallback((event, detail) => {
+    try { logActivityMut({ event, detail }).catch(() => {}); } catch {}
+  }, [logActivityMut]);
+  const trackRef = useRef(track);
+  useEffect(() => { trackRef.current = track; }, [track]);
+
+  // Session start + presence heartbeat every 4 minutes while the app is open
+  useEffect(() => {
+    trackRef.current("signin", "session started");
+    const hb = setInterval(() => { try { beatMut().catch(() => {}); } catch {} }, 4 * 60 * 1000);
+    return () => clearInterval(hb);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // ── URL-based routing ─────────────────────────────────────────────────────
   const navigate = useNavigate();
   const location = useLocation();
@@ -138,6 +159,7 @@ export default function App() {
     "/crm":         "crm",
     "/team":        "team",
     "/config":      "config",
+    "/activity":    "activity",
     "/mpr":         "mpr",
   };
   const VIEW_TO_PATH = Object.fromEntries(Object.entries(PATH_TO_VIEW).map(([k, v]) => [v, k]));
@@ -148,11 +170,25 @@ export default function App() {
   // Navigate to a view by name, clearing selected idea
   const navTo = useCallback((v) => {
     setSelectedIdea(null);
+    if (v !== "home") track("view", VIEW_LABELS[v] || v);
     navigate(VIEW_TO_PATH[v] ?? "/" + v);
-  }, [navigate]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navigate, track]);
 
   const [selectedIdea, setSelectedIdea] = useState(null); // open initiative profile
   const [editingItem,  setEditingItem]  = useState(null); // open edit modal
+
+  // Opens an initiative profile and records who looked at it
+  const openIdea = useCallback((idea) => {
+    if (idea) track("initiative", (idea.fullName || idea.name || "").trim());
+    setSelectedIdea(idea);
+  }, [track]);
+
+  // Sign-out wrapper so manual sign-outs land in the activity log
+  const doSignOut = useCallback(() => {
+    track("signout", "manual");
+    signOut();
+  }, [signOut, track]);
 
   // ── Session timeout ────────────────────────────────────────────────────────
   const [sessionWarning, setSessionWarning] = useState(false);
@@ -167,7 +203,7 @@ export default function App() {
     // Poll every 30 s; sign out if idle > SESSION_TIMEOUT_MS, warn if > SESSION_WARN_MS
     const tick = setInterval(() => {
       const idle = Date.now() - lastActivityRef.current;
-      if (idle >= SESSION_TIMEOUT_MS)      { signOut(); }
+      if (idle >= SESSION_TIMEOUT_MS)      { trackRef.current("signout", "auto — session timeout"); signOut(); }
       else if (idle >= SESSION_WARN_MS)    { setSessionWarning(true); }
       else                                 { setSessionWarning(false); }
     }, 30_000);
@@ -333,6 +369,7 @@ export default function App() {
   const importFromSheets = async () => {
     setImportingSheets(true);
     setImportMsg("");
+    track("resync", "Google Sheets → Convex full replace");
     try {
       const res = await authFetch("/api/state");
       if (res.status === 401) throw new Error("Session expired — please sign out and sign back in.");
@@ -474,10 +511,12 @@ export default function App() {
     if (field) setAuditLog((prev) => [...prev, newAudit(field, oldVal, newVal, id)]);
     try {
       await updPortfolioMut({ id, fields: changes });
+      const item = (cvxPortfolio ?? []).find((p) => p._id === id || p.id === id);
+      track("edit", (item?.fullName || item?.name || changes.name || "initiative").toString());
     } catch (e) {
       console.error("Update error:", e.message);
     }
-  }, [updPortfolioMut]);
+  }, [updPortfolioMut, cvxPortfolio, track]);
 
   /**
    * Adds a new idea to the bank (ideas always enter via the bank).
@@ -636,7 +675,7 @@ export default function App() {
             isAdmin={isAdmin}      isMobile={isMobile}    bp={bp}
             dark={dark}
             onNav={(v) => navTo(v)}
-            onSignOut={signOut}
+            onSignOut={doSignOut}
             onToggleTheme={toggle}
             onAdminAccess={() => { setShowPin(true); setPinErr(""); setPin(""); }}
             onExitAdmin={() => { setIsAdmin(false); setShowPin(false); }}
@@ -650,7 +689,7 @@ export default function App() {
           <Dashboard
             portfolio={portfolio} bank={bank} dark={dark}
             decisions={decisions} actions={actions}
-            onSelectIdea={setSelectedIdea}
+            onSelectIdea={openIdea}
             onNav={(v) => navTo(v)}
             onImport={null}
             isMobile={isMobile} bp={bp}
@@ -664,6 +703,8 @@ export default function App() {
         return isAdmin ? <TeamAccess /> : null;
       case "config":
         return isAdmin ? <AppConfig /> : null;
+      case "activity":
+        return isAdmin ? <ActivityView /> : null;
       case "bank_view":
         return (
           <BankView
@@ -924,7 +965,7 @@ export default function App() {
             onHome={() => navTo("home")}
             onNav={navTo}
             onToggleTheme={toggle}
-            onSignOut={signOut}
+            onSignOut={doSignOut}
             dark={dark}
             isAdmin={isAdmin}
             isMobile={isMobile}

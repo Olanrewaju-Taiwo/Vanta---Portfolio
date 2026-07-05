@@ -209,9 +209,10 @@ export default function Home({
     { id: "engagements", icon: "event",       label: "Engagements",     desc: `${(engagements || []).filter((e) => e.status === "Pending").length} pending meetings`, color: "#6B56E8", badge: 0 },
     { id: "fundraising", icon: "trending_up", label: "Fundraising",     desc: `${(fundraising || []).filter((f) => f.status === "Active").length} active raises`,     color: "#6B56E8", badge: 0 },
     ...(isAdmin ? [
-      { id: "team",   icon: "admin_panel_settings", label: "Team Access",      desc: "Users and permissions",           color: "#64748B", badge: 0 },
-      { id: "config", icon: "settings",             label: "Display Settings", desc: "Stage labels, colors and UI text", color: "#64748B", badge: 0 },
-      { id: "crm",    icon: "checklist",            label: "CRM Framework",    desc: "Platform evaluation scorecard",    color: "#64748B", badge: 0 },
+      { id: "team",     icon: "admin_panel_settings", label: "Team Access",      desc: "Users and permissions",            color: "#64748B", badge: 0 },
+      { id: "config",   icon: "settings",             label: "Display Settings", desc: "Stage labels, colors and UI text", color: "#64748B", badge: 0 },
+      { id: "activity", icon: "monitoring",           label: "Activity",         desc: "Who's using Vanta and what they touch", color: "#64748B", badge: 0 },
+      { id: "crm",      icon: "checklist",            label: "CRM Framework",    desc: "Platform evaluation scorecard",    color: "#64748B", badge: 0 },
     ] : []),
   ];
 
