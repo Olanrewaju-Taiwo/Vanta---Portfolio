@@ -48,33 +48,95 @@ http.route({
       return json({ ok: true, ignored: type });
     }
 
-    const name = String(event.pulseName ?? event.itemName ?? "").trim();
+    let name = String(event.pulseName ?? event.itemName ?? "").trim();
     if (!name) return json({ ok: true, ignored: "unnamed item" });
 
-    // Best-effort flatten of Monday column values into readable lines
-    const lines: string[] = [];
-    const cols = event.columnValues ?? {};
-    for (const [key, raw] of Object.entries(cols as Record<string, any>)) {
-      const text =
-        raw?.text ??
-        raw?.value?.text ??
-        raw?.label?.text ??
-        (typeof raw?.value === "string" ? raw.value : null) ??
-        (typeof raw === "string" ? raw : null);
-      if (text && String(text).trim()) lines.push(`${key}: ${String(text).trim()}`);
+    const itemId = event.pulseId ?? event.itemId;
+    const trace  = `Imported from Monday.com — board ${event.boardId ?? "?"}, item ${itemId ?? "?"}`;
+
+    // ── Rich mapping: fetch the item's columns (with titles) from the Monday
+    //    API when MONDAY_API_TOKEN is configured on the deployment ──────────
+    const fields: Record<string, string | undefined> = {};
+    let mapped = false;
+    const token = process.env.MONDAY_API_TOKEN;
+
+    if (token && itemId) {
+      try {
+        const resp = await fetch("https://api.monday.com/v2", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: token },
+          body: JSON.stringify({
+            query: "query ($ids: [ID!]) { items (ids: $ids) { name column_values { text column { title } } } }",
+            variables: { ids: [String(itemId)] },
+          }),
+        });
+        const data: any = await resp.json();
+        const item = data?.data?.items?.[0];
+        if (item) {
+          if (item.name) name = String(item.name).trim() || name;
+          let submitter = "", email = "";
+          const extras: string[] = [];
+
+          for (const cv of item.column_values ?? []) {
+            const title = String(cv?.column?.title ?? "").toLowerCase();
+            const text  = String(cv?.text ?? "").trim();
+            if (!text || !title) continue;
+
+            if (/subitem|upload file|form_name|assessment|status|node coordinator/.test(title)) continue;
+            else if (/idea.?s name/.test(title))            name = text;
+            else if (/what is your idea/.test(title))       fields.description = text;
+            else if (/problem are you solving/.test(title)) fields.problem = text;
+            else if (/similar solution/.test(title))        fields.similarSolutions = text;
+            else if (/who is the solution/.test(title))     fields.targetCustomer = text;
+            else if (/go to market/.test(title))            fields.goToMarket = text;
+            else if (/drivers for our ecos/.test(title))    fields.valueDrivers = text;
+            else if (/monetize/.test(title))                fields.expectedRevenue = text;
+            else if (/categorize/.test(title))              fields.sector = text;
+            else if (/idea node/.test(title))               fields.ideaNode = text;
+            else if (/^your name/.test(title))              submitter = text;
+            else if (/email/.test(title))                   email = text;
+            else if (/additional details/.test(title))      extras.push(text);
+            else                                            extras.push(`${cv.column.title}: ${text}`);
+          }
+
+          if (submitter || email) fields.submitterName = submitter + (email ? `${submitter ? " " : ""}(${email})` : "");
+          fields.additionalContext = [...extras, trace].join("\n");
+          mapped = true;
+        }
+      } catch {
+        // API enrichment is best-effort; fall through to the flatten below
+      }
     }
+
+    // ── Fallback: flatten whatever the webhook payload itself carried ──────
+    if (!mapped) {
+      const lines: string[] = [];
+      const cols = event.columnValues ?? {};
+      for (const [key, raw] of Object.entries(cols as Record<string, any>)) {
+        const text =
+          raw?.text ??
+          raw?.value?.text ??
+          raw?.label?.text ??
+          (typeof raw?.value === "string" ? raw.value : null) ??
+          (typeof raw === "string" ? raw : null);
+        if (text && String(text).trim()) lines.push(`${key}: ${String(text).trim()}`);
+      }
+      if (lines.length) fields.description = lines.join("\n");
+      fields.additionalContext = trace;
+      if (event.userId) fields.submitterName = `Monday user ${event.userId}`;
+    }
+
+    // Drop empty values so Convex stores only real data
+    const clean: Record<string, string> = {};
+    for (const [k, v] of Object.entries(fields)) if (v) clean[k] = v;
 
     const result = await ctx.runMutation(internal.integrations.ingestIdea, {
       name,
       source: "monday",
-      fields: {
-        description: lines.length ? lines.join("\n") : undefined,
-        additionalContext: `Imported from Monday.com — board ${event.boardId ?? "?"}, item ${event.pulseId ?? event.itemId ?? "?"}`,
-        submitterName: event.userId ? `Monday user ${event.userId}` : undefined,
-      },
+      fields: clean,
     });
 
-    return json({ ok: true, ...result });
+    return json({ ok: true, mapped, ...result });
   }),
 });
 
