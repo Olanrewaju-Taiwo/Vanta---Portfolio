@@ -71,7 +71,44 @@ function dayLabel(ts) {
   return d.toLocaleDateString("en-GB", { weekday: "long", day: "2-digit", month: "long" });
 }
 
+/**
+ * Error boundary: if the activity backend isn't deployed yet (or a query
+ * fails), show actionable guidance instead of a blank page.
+ */
+class ActivityBoundary extends React.Component {
+  constructor(props) { super(props); this.state = { error: null }; }
+  static getDerivedStateFromError(error) { return { error }; }
+  render() {
+    if (!this.state.error) return this.props.children;
+    const msg = String(this.state.error?.message || this.state.error);
+    const notDeployed = /Could not find|not found|does not exist/i.test(msg);
+    return (
+      <div style={{ ...card, textAlign: "center", padding: "56px 24px" }}>
+        <MIcon name="cloud_off" size={38} style={{ color: "var(--textDim)", opacity: 0.5 }} />
+        <div style={{ fontSize: 16, fontWeight: 800, color: "var(--text)", marginTop: 12 }}>
+          {notDeployed ? "Activity backend not deployed yet" : "Activity failed to load"}
+        </div>
+        <div style={{ fontSize: 12.5, color: "var(--textMuted)", marginTop: 6, lineHeight: 1.6, maxWidth: 520, margin: "6px auto 0" }}>
+          {notDeployed ? (
+            <>The tracking tables and functions need a one-time deploy to Convex.
+            Run <code style={{ background: "var(--bgSub)", padding: "1px 6px", borderRadius: 4 }}>npx convex deploy</code> in
+            the project folder (with CONVEX_DEPLOY_KEY set in .env.local), then reload this page.</>
+          ) : msg}
+        </div>
+      </div>
+    );
+  }
+}
+
 export default function ActivityView() {
+  return (
+    <ActivityBoundary>
+      <ActivityInner />
+    </ActivityBoundary>
+  );
+}
+
+function ActivityInner() {
   const events   = useQuery(api.activity.recent, { limit: 400 });
   const presence = useQuery(api.activity.presenceList);
   const [fUser, setFUser] = useState("All");
