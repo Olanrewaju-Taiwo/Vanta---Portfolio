@@ -200,25 +200,23 @@ export default function App() {
   // Items with bank phases always belong in the bank regardless of stage.
   const isBankPhase = (p) => BANK_PHASES.has((p.phase || "").toLowerCase().trim());
 
-  // Active pipeline: excludes hidden/banked items and non-IC ideas
+  // Active pipeline: excludes hidden/banked items; portfolioTab is authoritative
   const portfolio = (cvxPortfolio ?? [])
     .filter((p) => {
       if (p.portfolioTab === "hidden") return false;
       if (p.portfolioTab === "bank")   return false;
       if (isBankPhase(p))              return false;
-      if (p.stage === "Idea" && p.phase?.trim() !== "IC") return false;
       return true;
     })
     .map((p) => ({ ...p, id: p._id }))
     .sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999));
 
-  // Bank: items explicitly tagged as bank, or with bank phases, or non-IC ideas
+  // Bank: items explicitly tagged as bank or with bank phases
   const bank = (cvxPortfolio ?? [])
     .filter((p) => {
       if (p.portfolioTab === "hidden") return false;
       if (p.portfolioTab === "bank")   return true;
       if (isBankPhase(p))              return true;
-      if (p.stage === "Idea" && p.phase?.trim() !== "IC") return true;
       return false;
     })
     .map((p) => ({ ...p, id: p._id }));

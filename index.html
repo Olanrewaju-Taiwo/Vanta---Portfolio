@@ -9,63 +9,185 @@
   <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;0,900;1,400;1,700&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet"/>
   <style>
     *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+    /* ── LIGHT MODE — Ash White Neomorphism ─────────────────────────────────── */
     :root{
-      /* Surfaces */
-      --bg:#F1F5F9;
-      --sidebar:#0F172A;
-      --card:#FFFFFF;
-      --cardBorder:#E2E8F0;
-      --cardShadow:0 0 0 1px rgba(0,0,0,0.03),0 1px 4px rgba(0,0,0,0.04),0 8px 24px rgba(0,0,0,0.04);
+      /* Base surfaces */
+      --bg:#ECEAE5;
+      --bgSub:#E2E0DB;
+      --card:#F4F2EE;
+      --sidebar:#0A0A0A;
+
+      /* Neomorphic shadows — light ash pops from warm white */
+      --cardShadow:6px 6px 14px rgba(163,160,154,0.45),-6px -6px 14px rgba(255,255,255,0.95);
+      --cardShadowSm:4px 4px 10px rgba(163,160,154,0.38),-4px -4px 10px rgba(255,255,255,0.90);
+      --cardShadowHover:8px 8px 22px rgba(148,145,140,0.52),-8px -8px 22px rgba(255,255,255,1);
+      --cardShadowPress:inset 3px 3px 8px rgba(163,160,154,0.42),inset -3px -3px 8px rgba(255,255,255,0.88);
+      --cardBorder:rgba(255,255,255,0.80);
+
+      /* Glass — frosted panels */
+      --glassBg:rgba(244,242,238,0.82);
+      --glassNavBg:rgba(236,234,229,0.90);
+      --glassCardBg:rgba(255,255,255,0.58);
+      --glassBorder:rgba(255,255,255,0.72);
+
       /* Text */
-      --text:#0F172A;--textMuted:#64748B;--textDim:#94A3B8;
-      /* Accent — professional blue */
-      --accent:#2563EB;--accentBg:#EFF6FF;
+      --text:#1A1A18;
+      --textMuted:#6B6865;
+      --textDim:#9E9C98;
+
+      /* Orange accent — primary brand */
+      --accent:#F97316;
+      --accentDark:#EA6A0A;
+      --accentBg:rgba(249,115,22,0.10);
+      --accentBorder:rgba(249,115,22,0.28);
+      --accentGlow:0 4px 20px rgba(249,115,22,0.30);
+      --accentGlowLg:0 0 40px rgba(249,115,22,0.22),0 4px 20px rgba(249,115,22,0.28);
+
       /* Semantic */
-      --teal:#0D9488;--tealBg:#F0FDFA;
-      --gold:#B45309;--goldBg:#FFFBEB;
-      --red:#DC2626;--redBg:#FEF2F2;
-      --purple:#7C3AED;--purpleBg:#F5F3FF;
-      --green:#16A34A;--greenBg:#F0FDF4;
+      --teal:#0D9488;    --tealBg:rgba(13,148,136,0.10);
+      --gold:#D97706;    --goldBg:rgba(217,119,6,0.10);
+      --red:#EF4444;     --redBg:rgba(239,68,68,0.10);
+      --purple:#8B5CF6;  --purpleBg:rgba(139,92,246,0.10);
+      --green:#10B981;   --greenBg:rgba(16,185,129,0.10);
+
       /* Inputs */
-      --inputBg:#F8FAFC;--scrollbar:#CBD5E1;
-      /* Sidebar-specific (always dark) */
-      --sidebarFg:#F1F5F9;
-      --sidebarMuted:#64748B;
+      --inputBg:rgba(255,255,255,0.65);
+      --inputBorder:rgba(200,198,194,0.7);
+      --scrollbar:#C8C6C0;
+
+      /* Sidebar */
+      --sidebarFg:#F2F0EB;
+      --sidebarMuted:#6B6865;
       --sidebarDivider:rgba(255,255,255,0.07);
-      --sidebarActive:rgba(59,130,246,0.12);
-      --sidebarActiveBorder:#3B82F6;
-      --sidebarActiveText:#93C5FD;
+      --sidebarActive:rgba(249,115,22,0.12);
+      --sidebarActiveBorder:#F97316;
+      --sidebarActiveText:#FDBA74;
     }
+
+    /* ── DARK MODE — Carbon Black Neomorphism ───────────────────────────────── */
     [data-theme="dark"]{
-      --bg:#060B14;
-      --sidebar:#030712;
-      --card:#0F172A;
-      --cardBorder:rgba(255,255,255,0.07);
-      --cardShadow:0 0 0 1px rgba(255,255,255,0.05),0 4px 20px rgba(0,0,0,0.5);
-      --text:#F1F5F9;--textMuted:#94A3B8;--textDim:#475569;
-      --accent:#3B82F6;--accentBg:#1E3A5F;
-      --teal:#2DD4BF;--tealBg:#042f2e;
-      --gold:#FCD34D;--goldBg:#1c1509;
-      --red:#F87171;--redBg:#1c0a0a;
-      --purple:#A78BFA;--purpleBg:#1e0a3c;
-      --green:#34D399;--greenBg:#052e16;
-      --inputBg:#0F172A;--scrollbar:#1E293B;
-      --sidebarFg:#E2E8F0;
-      --sidebarMuted:#475569;
+      --bg:#111111;
+      --bgSub:#181816;
+      --card:#1C1C1A;
+      --sidebar:#080808;
+
+      --cardShadow:6px 6px 16px rgba(0,0,0,0.72),-6px -6px 16px rgba(40,40,38,0.60);
+      --cardShadowSm:4px 4px 10px rgba(0,0,0,0.65),-4px -4px 10px rgba(35,35,33,0.55);
+      --cardShadowHover:9px 9px 22px rgba(0,0,0,0.80),-9px -9px 22px rgba(44,44,42,0.68);
+      --cardShadowPress:inset 3px 3px 8px rgba(0,0,0,0.65),inset -3px -3px 8px rgba(35,35,33,0.55);
+      --cardBorder:rgba(255,255,255,0.065);
+
+      --glassBg:rgba(11,11,9,0.88);
+      --glassNavBg:rgba(8,8,6,0.90);
+      --glassCardBg:rgba(255,255,255,0.04);
+      --glassBorder:rgba(255,255,255,0.07);
+
+      --text:#F2F0EB;
+      --textMuted:#9A9894;
+      --textDim:#555450;
+
+      --accent:#F97316;
+      --accentDark:#EA6A0A;
+      --accentBg:rgba(249,115,22,0.12);
+      --accentBorder:rgba(249,115,22,0.30);
+      --accentGlow:0 4px 24px rgba(249,115,22,0.24);
+      --accentGlowLg:0 0 40px rgba(249,115,22,0.18),0 4px 20px rgba(249,115,22,0.22);
+
+      --teal:#2DD4BF;    --tealBg:rgba(45,212,191,0.09);
+      --gold:#FCD34D;    --goldBg:rgba(252,211,77,0.09);
+      --red:#F87171;     --redBg:rgba(248,113,113,0.09);
+      --purple:#A78BFA;  --purpleBg:rgba(167,139,250,0.09);
+      --green:#34D399;   --greenBg:rgba(52,211,153,0.09);
+
+      --inputBg:rgba(255,255,255,0.07);
+      --inputBorder:rgba(255,255,255,0.10);
+      --scrollbar:#2E2E2C;
+
+      --sidebarFg:#E2E0DB;
+      --sidebarMuted:#555452;
       --sidebarDivider:rgba(255,255,255,0.06);
-      --sidebarActive:rgba(59,130,246,0.18);
-      --sidebarActiveBorder:#3B82F6;
-      --sidebarActiveText:#93C5FD;
+      --sidebarActive:rgba(249,115,22,0.15);
+      --sidebarActiveBorder:#F97316;
+      --sidebarActiveText:#FDBA74;
     }
-    html,body,#root{height:100%;font-family:'Lato',sans-serif;background:var(--bg);color:var(--text);font-size:16px;line-height:1.6}
-    input,select,textarea,button{font-family:'Lato',sans-serif;font-size:15px}
-    button:not(:disabled):active{transform:scale(0.975)}
-    button{transition:opacity 0.13s,transform 0.1s}
-    input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)!important;box-shadow:0 0 0 3px rgba(37,99,235,0.12)}
+
+    /* ── GLOBALS ────────────────────────────────────────────────────────────── */
+    html,body,#root{
+      height:100%;
+      font-family:'Lato',sans-serif;
+      background:var(--bg);
+      color:var(--text);
+      font-size:16px;
+      line-height:1.6;
+    }
+
+    input,select,textarea,button{
+      font-family:'Lato',sans-serif;
+      font-size:15px;
+    }
+
+    /* Smooth theme transitions */
+    *{
+      transition:
+        background-color 0.22s ease,
+        border-color 0.18s ease,
+        box-shadow 0.22s ease,
+        color 0.15s ease;
+    }
+
+    /* Override transition for transforms (should be fast) */
+    button,a,[role="button"]{
+      transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease,
+        box-shadow 0.2s ease,
+        color 0.12s ease,
+        transform 0.12s cubic-bezier(0.34,1.56,0.64,1),
+        opacity 0.12s ease;
+    }
+
+    button:not(:disabled):active{
+      transform:scale(0.965) !important;
+      box-shadow:var(--cardShadowPress) !important;
+    }
+
+    /* Orange focus ring */
+    input:focus,select:focus,textarea:focus{
+      outline:none;
+      border-color:var(--accent) !important;
+      box-shadow:0 0 0 3px rgba(249,115,22,0.16) !important;
+    }
+
+    /* Scrollbar */
     ::-webkit-scrollbar{width:4px;height:4px}
     ::-webkit-scrollbar-track{background:transparent}
     ::-webkit-scrollbar-thumb{background:var(--scrollbar);border-radius:4px}
+    ::-webkit-scrollbar-thumb:hover{background:var(--accent)}
+
     a{color:inherit;text-decoration:none}
+
+    /* ── NEO CARD UTILITY ── (can be used via className in future) */
+    .neo-card{
+      background:var(--card);
+      box-shadow:var(--cardShadow);
+      border-radius:16px;
+      border:1px solid var(--cardBorder);
+    }
+
+    /* ── GLASS UTILITY ── */
+    .glass{
+      background:var(--glassBg);
+      backdrop-filter:blur(18px) saturate(160%);
+      -webkit-backdrop-filter:blur(18px) saturate(160%);
+      border:1px solid var(--glassBorder);
+    }
+
+    /* Print overrides */
+    @media print{
+      *{transition:none !important}
+      ::-webkit-scrollbar{display:none}
+    }
   </style>
 </head>
 <body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body>
