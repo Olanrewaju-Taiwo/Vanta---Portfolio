@@ -1331,42 +1331,6 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
           </div>
         </div>
 
-        {/* ── Bottom bar — branding and keyboard hints only ── */}
-        <div style={{
-          height: 30,
-          background: "var(--card)",
-          borderTop: "1px solid var(--cardBorder)",
-          padding: "0 18px",
-          display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14,
-          fontSize: 10.5, color: "var(--textMuted)", flexShrink: 0,
-          letterSpacing: "0.3px",
-        }}>
-          <span style={{ whiteSpace: "nowrap" }}>
-            <span style={{ color: "var(--accent)", fontWeight: 800 }}>Vanta</span> · Trium Limited · Confidential
-            {" · "}{new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}
-            {" · "}{displayPortfolio.length} initiatives
-          </span>
-
-          <span style={{
-            display: "flex", alignItems: "center", gap: 6,
-            overflow: "hidden", whiteSpace: "nowrap", minWidth: 0,
-          }}>
-            {style === "focus" && (
-              <>
-                <kbd style={{ border: "1px solid var(--inputBorder)", borderRadius: 4, padding: "0px 5px", fontSize: 10, fontFamily: "inherit" }}>←</kbd>
-                <kbd style={{ border: "1px solid var(--inputBorder)", borderRadius: 4, padding: "0px 5px", fontSize: 10, fontFamily: "inherit" }}>→</kbd>
-                <span>stages ·</span>
-                <kbd style={{ border: "1px solid var(--inputBorder)", borderRadius: 4, padding: "0px 5px", fontSize: 10, fontFamily: "inherit" }}>↑</kbd>
-                <kbd style={{ border: "1px solid var(--inputBorder)", borderRadius: 4, padding: "0px 5px", fontSize: 10, fontFamily: "inherit" }}>↓</kbd>
-                <span>initiatives ·</span>
-                <kbd style={{ border: "1px solid var(--inputBorder)", borderRadius: 4, padding: "0px 6px", fontSize: 10, fontFamily: "inherit" }}>space</kbd>
-                <span>auto-play ·</span>
-                <kbd style={{ border: "1px solid var(--inputBorder)", borderRadius: 4, padding: "0px 6px", fontSize: 10, fontFamily: "inherit" }}>esc</kbd>
-                <span>exit · hover the top edge for controls</span>
-              </>
-            )}
-          </span>
-        </div>
       </div>
 
       {/* ════ PRINT STACK — every stage sequentially, always full report ════ */}
