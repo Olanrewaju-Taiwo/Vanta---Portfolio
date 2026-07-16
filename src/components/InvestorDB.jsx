@@ -56,8 +56,8 @@ export default function InvestorDB({ investors, setInvestors, isAdmin }) {
   });
 
   // ── Colour maps ────────────────────────────────────────────────────────────
-  const warmthColor = { Hot: "var(--red)",  Warm: "var(--gold)", Cold: "var(--accent)" };
-  const warmthBg    = { Hot: "var(--redBg)", Warm: "var(--goldBg)", Cold: "var(--accentBg)" };
+  const warmthColor = { Hot: "var(--accent)",  Warm: "var(--accent)", Cold: "var(--accent)" };
+  const warmthBg    = { Hot: "var(--accentBg)", Warm: "var(--accentBg)", Cold: "var(--accentBg)" };
 
   /**
    * Saves a new contact to the investors list.

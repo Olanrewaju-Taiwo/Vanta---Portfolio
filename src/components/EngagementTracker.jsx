@@ -51,8 +51,8 @@ export default function EngagementTracker({ engagements, setEngagements, isAdmin
   );
 
   // Status colour maps for badge and left border
-  const statusColor = { Completed: "var(--teal)", Pending: "var(--gold)", "In Progress": "var(--accent)" };
-  const statusBg    = { Completed: "var(--tealBg)", Pending: "var(--goldBg)", "In Progress": "var(--accentBg)" };
+  const statusColor = { Completed: "var(--accent)", Pending: "var(--accent)", "In Progress": "var(--accent)" };
+  const statusBg    = { Completed: "var(--accentBg)", Pending: "var(--accentBg)", "In Progress": "var(--accentBg)" };
 
   /**
    * Saves a new engagement to the list with a generated ID.
@@ -84,8 +84,8 @@ export default function EngagementTracker({ engagements, setEngagements, isAdmin
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 14, marginBottom: 20 }}>
         {[
           ["Total Engagements",    engagements.length,                                  "var(--text)"],
-          ["Pending Follow-ups",   engagements.filter((e) => e.status === "Pending").length,   "var(--gold)"],
-          ["Completed",            engagements.filter((e) => e.status === "Completed").length, "var(--teal)"],
+          ["Pending Follow-ups",   engagements.filter((e) => e.status === "Pending").length,   "var(--accent)"],
+          ["Completed",            engagements.filter((e) => e.status === "Completed").length, "var(--accent)"],
         ].map(([l, v, c]) => (
           <div
             key={l}
@@ -285,14 +285,14 @@ export default function EngagementTracker({ engagements, setEngagements, isAdmin
               {e.nextAction && (
                 <div
                   style={{
-                    fontSize: 13, color: overdue ? "var(--red)" : "var(--accent)",
+                    fontSize: 13, color: overdue ? "var(--accent)" : "var(--accent)",
                     display: "flex", alignItems: "center", gap: 6,
                   }}
                 >
                   <span style={{ fontWeight: 600 }}>Next: </span>
                   {e.nextAction}
                   {e.nextDate && (
-                    <span style={{ fontSize: 11, color: overdue ? "var(--red)" : "var(--textMuted)", marginLeft: 4 }}>
+                    <span style={{ fontSize: 11, color: overdue ? "var(--accent)" : "var(--textMuted)", marginLeft: 4 }}>
                       {overdue ? "OVERDUE — " : ""}
                       {new Date(e.nextDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}
                     </span>

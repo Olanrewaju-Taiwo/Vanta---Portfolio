@@ -34,8 +34,8 @@ export default function Decisions({ decisions, actions, isAdmin, onUpdateDecisio
    */
   const urgColor = (dateStr) => {
     const dd = daysDue(dateStr);
-    if (dd !== null && dd <= 0) return "var(--red)";
-    if (dd !== null && dd <= 7) return "var(--gold)";
+    if (dd !== null && dd <= 0) return "var(--accent)";
+    if (dd !== null && dd <= 7) return "var(--accent)";
     return "var(--textMuted)";
   };
 
@@ -111,11 +111,11 @@ export default function Decisions({ decisions, actions, isAdmin, onUpdateDecisio
                       style={{
                         fontSize: 12, fontWeight: 600, padding: "3px 10px", borderRadius: 20,
                         background:
-                          d.status === "Approved" ? "var(--tealBg)" :
-                          d.status === "Declined" ? "var(--redBg)" : "var(--goldBg)",
+                          d.status === "Approved" ? "var(--accentBg)" :
+                          d.status === "Declined" ? "var(--accentBg)" : "var(--accentBg)",
                         color:
-                          d.status === "Approved" ? "var(--teal)" :
-                          d.status === "Declined" ? "var(--red)"  : "var(--gold)",
+                          d.status === "Approved" ? "var(--accent)" :
+                          d.status === "Declined" ? "var(--accent)"  : "var(--accent)",
                       }}
                     >
                       {d.status}
@@ -208,11 +208,11 @@ export default function Decisions({ decisions, actions, isAdmin, onUpdateDecisio
                       style={{
                         fontSize: 12, fontWeight: 600, padding: "3px 10px", borderRadius: 20,
                         background:
-                          a.priority === "High"   ? "var(--redBg)"  :
-                          a.priority === "Medium" ? "var(--goldBg)" : "var(--tealBg)",
+                          a.priority === "High"   ? "var(--accentBg)"  :
+                          a.priority === "Medium" ? "var(--accentBg)" : "var(--accentBg)",
                         color:
-                          a.priority === "High"   ? "var(--red)"  :
-                          a.priority === "Medium" ? "var(--gold)" : "var(--teal)",
+                          a.priority === "High"   ? "var(--accent)"  :
+                          a.priority === "Medium" ? "var(--accent)" : "var(--accent)",
                       }}
                     >
                       {a.priority}
@@ -225,11 +225,11 @@ export default function Decisions({ decisions, actions, isAdmin, onUpdateDecisio
                       style={{
                         fontSize: 12, fontWeight: 600, padding: "3px 10px", borderRadius: 20,
                         background:
-                          a.status === "On Track" ? "var(--tealBg)"  :
-                          a.status === "Closed"   ? "var(--inputBg)" : "var(--goldBg)",
+                          a.status === "On Track" ? "var(--accentBg)"  :
+                          a.status === "Closed"   ? "var(--inputBg)" : "var(--accentBg)",
                         color:
-                          a.status === "On Track" ? "var(--teal)"      :
-                          a.status === "Closed"   ? "var(--textMuted)" : "var(--gold)",
+                          a.status === "On Track" ? "var(--accent)"      :
+                          a.status === "Closed"   ? "var(--textMuted)" : "var(--accent)",
                       }}
                     >
                       {a.status}

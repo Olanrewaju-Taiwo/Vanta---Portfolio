@@ -36,24 +36,28 @@ import BankView          from "./components/BankView.jsx";
 import InitiativeProfile from "./components/InitiativeProfile.jsx";
 import Intake            from "./components/Intake.jsx";
 import EditModal         from "./components/EditModal.jsx";
-import AssessmentHub     from "./components/AssessmentHub.jsx";
-import FinancialSummary  from "./components/FinancialSummary.jsx";
-import RiskRadar         from "./components/RiskRadar.jsx";
-import MonthlyReport     from "./components/MonthlyReport.jsx";
-import TeamAccess        from "./components/TeamAccess.jsx";
-import AiAsk             from "./components/AiAsk.jsx";
-import Decisions         from "./components/Decisions.jsx";
-import ServicesView      from "./components/ServicesView.jsx";
 import IdeaBank          from "./components/IdeaBank.jsx";
-import InvestorDB        from "./components/InvestorDB.jsx";
-import EngagementTracker from "./components/EngagementTracker.jsx";
-import FundraisingPipeline from "./components/FundraisingPipeline.jsx";
-import CRMView           from "./components/CRMView.jsx";
-import MPRView           from "./components/MPRView.jsx";
 import DuplicateModal    from "./components/DuplicateModal.jsx";
 import Home              from "./components/Home.jsx";
-import AppConfig         from "./components/AppConfig.jsx";
-import ActivityView      from "./components/ActivityView.jsx";
+
+// Secondary workspaces are loaded only when opened. The executive home,
+// portfolio and idea-bank views remain immediate; heavier tools no longer
+// delay a first visit to Vanta.
+const AssessmentHub       = React.lazy(() => import("./components/AssessmentHub.jsx"));
+const FinancialSummary    = React.lazy(() => import("./components/FinancialSummary.jsx"));
+const RiskRadar           = React.lazy(() => import("./components/RiskRadar.jsx"));
+const MonthlyReport       = React.lazy(() => import("./components/MonthlyReport.jsx"));
+const TeamAccess          = React.lazy(() => import("./components/TeamAccess.jsx"));
+const AiAsk               = React.lazy(() => import("./components/AiAsk.jsx"));
+const Decisions           = React.lazy(() => import("./components/Decisions.jsx"));
+const ServicesView        = React.lazy(() => import("./components/ServicesView.jsx"));
+const InvestorDB          = React.lazy(() => import("./components/InvestorDB.jsx"));
+const EngagementTracker   = React.lazy(() => import("./components/EngagementTracker.jsx"));
+const FundraisingPipeline = React.lazy(() => import("./components/FundraisingPipeline.jsx"));
+const CRMView             = React.lazy(() => import("./components/CRMView.jsx"));
+const MPRView             = React.lazy(() => import("./components/MPRView.jsx"));
+const AppConfig           = React.lazy(() => import("./components/AppConfig.jsx"));
+const ActivityView        = React.lazy(() => import("./components/ActivityView.jsx"));
 
 // ── CONSTANTS ──────────────────────────────────────────────────────────────────
 
@@ -75,7 +79,7 @@ const VIEW_LABELS = {
   investors:   "Investor Database",
   engagements: "Engagements",
   fundraising: "Fundraising Pipeline",
-  crm:         "CRM Framework",
+  crm:         "CRM Readiness",
   team:        "Team Access",
   config:      "Display Settings",
   activity:    "Activity",
@@ -102,6 +106,14 @@ const LOADING_MSGS = [
   "Consulting the data gods. Please hold.",
   "Running portfolio diagnostics…",
 ];
+
+function WorkspaceLoading() {
+  return (
+    <div style={{ minHeight: 280, display: "grid", placeItems: "center", color: "var(--textMuted)", fontSize: 13, fontFamily: "'Lato',sans-serif" }}>
+      Opening workspace…
+    </div>
+  );
+}
 
 
 // ── MAIN APP COMPONENT ─────────────────────────────────────────────────────────
@@ -625,13 +637,15 @@ export default function App() {
   // ── Full-screen Single View (MPR) ──────────────────────────────────────────
   if (mprOpen) {
     return (
-      <MPRView
-        portfolio={portfolio}
-        decisions={decisions}
-        actions={actions}
-        isAdmin={isAdmin}
-        onExitMPR={() => navigate(-1)}
-      />
+      <React.Suspense fallback={<WorkspaceLoading />}>
+        <MPRView
+          portfolio={portfolio}
+          decisions={decisions}
+          actions={actions}
+          isAdmin={isAdmin}
+          onExitMPR={() => navigate(-1)}
+        />
+      </React.Suspense>
     );
   }
 
@@ -835,7 +849,7 @@ export default function App() {
               autoFocus
             />
             {pinErr && (
-              <div style={{ fontSize: 12, color: "#FCA5A5", marginBottom: 10 }}>{pinErr}</div>
+              <div style={{ fontSize: 12, color: "#F97316", marginBottom: 10 }}>{pinErr}</div>
             )}
             <div style={{ display: "flex", gap: 8 }}>
               <button
@@ -867,15 +881,15 @@ export default function App() {
       {syncStatus === "error" && (
         <div
           style={{
-            background: "var(--redBg)", borderBottom: "1px solid var(--red)",
+            background: "var(--accentBg)", borderBottom: "1px solid var(--accent)",
             padding: "10px 18px", display: "flex", alignItems: "center", justifyContent: "space-between",
-            gap: 12, fontSize: 13, color: "var(--red)", zIndex: 200, flexShrink: 0,
+            gap: 12, fontSize: 13, color: "var(--accent)", zIndex: 200, flexShrink: 0,
           }}
         >
           <span><strong>Connection error:</strong> {syncError || "Could not reach Google Sheets."} — Data may be stale.</span>
           <button
             onClick={loadFromSheets}
-            style={{ background: "var(--red)", color: "#fff", border: "none", borderRadius: 6, padding: "4px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+            style={{ background: "var(--accent)", color: "#fff", border: "none", borderRadius: 6, padding: "4px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
           >
             Retry
           </button>
@@ -886,7 +900,7 @@ export default function App() {
       {sessionWarning && (
         <div
           style={{
-            background: "#1c1917", borderBottom: "1px solid #d97706",
+            background: "#1D1B18", borderBottom: "1px solid #F97316",
             padding: "9px 18px", display: "flex", alignItems: "center", justifyContent: "space-between",
             gap: 12, fontSize: 13, color: "#fef3c7", zIndex: 201, flexShrink: 0,
           }}
@@ -894,7 +908,7 @@ export default function App() {
           <span>⏱ Your session will expire in about 5 minutes due to inactivity.</span>
           <button
             onClick={() => { lastActivityRef.current = Date.now(); setSessionWarning(false); }}
-            style={{ background: "#d97706", color: "#fff", border: "none", borderRadius: 6, padding: "4px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer", flexShrink: 0 }}
+            style={{ background: "#F97316", color: "#fff", border: "none", borderRadius: 6, padding: "4px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer", flexShrink: 0 }}
           >
             Stay signed in
           </button>
@@ -905,7 +919,7 @@ export default function App() {
       {needsSync && (
         <div
           style={{
-            background: "#78350f", borderBottom: "2px solid #d97706",
+            background: "#1D1B18", borderBottom: "2px solid #F97316",
             padding: "12px 20px", display: "flex", alignItems: "center", justifyContent: "space-between",
             gap: 12, fontSize: 13, color: "#fef3c7", zIndex: 200, flexShrink: 0, flexWrap: "wrap",
           }}
@@ -918,7 +932,7 @@ export default function App() {
           <button
             onClick={fixActivePortfolio}
             disabled={importingSheets}
-            style={{ background: "#d97706", color: "#fff", border: "none", borderRadius: 7, padding: "8px 20px", fontSize: 13, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }}
+            style={{ background: "#F97316", color: "#fff", border: "none", borderRadius: 7, padding: "8px 20px", fontSize: 13, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }}
           >
             {importingSheets ? "Fixing…" : "↺ Fix Now"}
           </button>
@@ -943,9 +957,9 @@ export default function App() {
           onClick={() => setImportMsg("")}
           style={{
             position: "fixed", bottom: 24, right: 24, zIndex: 999,
-            background: importMsg.startsWith("✓") ? "#052e16" : "#1c0a0a",
+            background: importMsg.startsWith("✓") ? "#1D1B18" : "#1D1B18",
             color:      importMsg.startsWith("✓") ? "#34d399"  : "#f87171",
-            border:     `1px solid ${importMsg.startsWith("✓") ? "#166534" : "#991b1b"}`,
+            border:     `1px solid ${importMsg.startsWith("✓") ? "#F97316" : "#F97316"}`,
             borderRadius: 10, padding: "14px 20px", fontSize: 13, fontWeight: 600,
             maxWidth: 380, boxShadow: "0 4px 20px rgba(0,0,0,0.4)", cursor: "pointer", lineHeight: 1.5,
           }}
@@ -973,7 +987,7 @@ export default function App() {
             onExitAdmin={() => { setIsAdmin(false); setShowPin(false); }}
           />
         )}
-        {renderView()}
+        <React.Suspense fallback={<WorkspaceLoading />}>{renderView()}</React.Suspense>
       </main>
     </div>
   );

@@ -59,7 +59,7 @@ export default function FinancialSummary({ portfolio, isAdmin, onUpdate }) {
           label="Revenue MTD"
           // revenueMTD is stored in ₦000 — multiply by 1000 for the fmt() call
           value={totalRev > 0 ? fmt(totalRev * 1000) : "—"}
-          color="var(--teal)"
+          color="var(--accent)"
         />
         <StatCard
           label="Active Initiatives"
@@ -101,9 +101,9 @@ export default function FinancialSummary({ portfolio, isAdmin, onUpdate }) {
               // Traffic-light runway colour: < 3 months = red, < 6 = amber
               const runwayColor =
                 runway !== null && runway < 3
-                  ? "var(--red)"
+                  ? "var(--accent)"
                   : runway !== null && runway < 6
-                  ? "var(--gold)"
+                  ? "var(--accent)"
                   : "var(--textMuted)";
 
               return (

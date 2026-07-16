@@ -26,15 +26,15 @@ function MIcon({ name, size = 18, style }) {
 
 /** Event metadata: icon + color + human label. */
 const EVENT_META = {
-  signin:     { icon: "login",       color: "var(--green)",  label: "Signed in" },
+  signin:     { icon: "login",       color: "var(--accent)",  label: "Signed in" },
   signout:    { icon: "logout",      color: "var(--textDim)", label: "Signed out" },
-  view:       { icon: "visibility",  color: "#1B6FC8",       label: "Opened" },
-  initiative: { icon: "folder_open", color: "#6B56E8",       label: "Viewed initiative" },
+  view:       { icon: "visibility",  color: "#F97316",       label: "Opened" },
+  initiative: { icon: "folder_open", color: "#F97316",       label: "Viewed initiative" },
   edit:       { icon: "edit",        color: O,                label: "Edited" },
-  singleview: { icon: "slideshow",   color: "#12A67A",       label: "Single View" },
+  singleview: { icon: "slideshow",   color: "#F97316",       label: "Single View" },
   print:      { icon: "print",       color: "var(--textMuted)", label: "Printed" },
-  resync:     { icon: "sync",        color: "var(--gold)",   label: "Data re-sync" },
-  integration:{ icon: "webhook",     color: "#0D9488",       label: "Integration" },
+  resync:     { icon: "sync",        color: "var(--accent)",   label: "Data re-sync" },
+  integration:{ icon: "webhook",     color: "#F97316",       label: "Integration" },
 };
 
 function initials(email) {
@@ -45,7 +45,7 @@ function initials(email) {
 }
 
 /** Deterministic accent colour per user so the feed is scannable. */
-const USER_COLORS = ["#F97316", "#1B6FC8", "#12A67A", "#6B56E8", "#BA7517", "#0D9488", "#B4553F"];
+const USER_COLORS = ["#F97316", "#F97316", "#F97316", "#F97316", "#F97316", "#F97316", "#F97316"];
 function userColor(email) {
   let h = 0;
   for (const c of email || "") h = (h * 31 + c.charCodeAt(0)) % 997;
@@ -158,7 +158,7 @@ function ActivityInner() {
             Activity
           </div>
           <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 3, display: "flex", alignItems: "center", gap: 8 }}>
-            <span className="pulse-dot" style={{ background: onlineCount > 0 ? "var(--green)" : "var(--textDim)" }} />
+            <span className="pulse-dot" style={{ background: onlineCount > 0 ? "var(--accent)" : "var(--textDim)" }} />
             {onlineCount > 0 ? `${onlineCount} online now` : "Nobody online right now"} · {people.length} known user{people.length !== 1 ? "s" : ""}
           </div>
         </div>
@@ -205,7 +205,7 @@ function ActivityInner() {
               <span style={{
                 position: "absolute", right: -1, bottom: -1,
                 width: 11, height: 11, borderRadius: "50%",
-                background: p.online ? "var(--green)" : "var(--scrollbar)",
+                background: p.online ? "var(--accent)" : "var(--scrollbar)",
                 border: "2px solid var(--card)",
               }} />
             </div>
@@ -214,7 +214,7 @@ function ActivityInner() {
                 fontSize: 12.5, fontWeight: 800, color: "var(--text)",
                 whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
               }}>{p.email}</div>
-              <div style={{ fontSize: 10.5, color: p.online ? "var(--green)" : "var(--textDim)", fontWeight: p.online ? 700 : 400 }}>
+              <div style={{ fontSize: 10.5, color: p.online ? "var(--accent)" : "var(--textDim)", fontWeight: p.online ? 700 : 400 }}>
                 {p.online ? "online now" : `last seen ${timeAgo(p.lastSeen, now)}`}
               </div>
             </div>

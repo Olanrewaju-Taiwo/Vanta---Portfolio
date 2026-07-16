@@ -1,366 +1,167 @@
-/**
- * components/BankView.jsx
- *
- * Full-page view of the Idea Bank (initiatives that are in the pipeline /
- * evaluation phase, loaded from the "Bank" tab in Google Sheets).
- *
- * Features:
- *   - Search by name, description, or sector
- *   - Filter by sector
- *   - Expandable cards showing full idea details
- *   - "Move to Portfolio" button (admin only)
- *   - Refresh button via ImportButton
- *
- * Props:
- *   bank             {Array}    — array of idea-bank items
- *   isAdmin          {boolean}  — when true shows the "Move to Portfolio" action
- *   onMoveToDashboard {function} — callback(item) to promote an idea to the portfolio
- *   onImport         {function|null} — import handler for the refresh button
- */
-
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { fmt } from "../utils.js";
-import { card, IS, lbl, btn } from "../styles.js";
+import { IS, btn } from "../styles.js";
 import ImportButton from "./ui/ImportButton.jsx";
 
-// ── COMPONENT ────────────────────────���─────────────────────────────────────────
+const LANES = [
+  { key: "awaiting review", label: "Awaiting review", color: "#F97316", bg: "#FFF4ED", icon: "schedule" },
+  { key: "passed", label: "Passed", color: "#F97316", bg: "#FFF4ED", icon: "check_circle" },
+  { key: "reserved", label: "Reserved", color: "#7C6FDC", bg: "#FFF4ED", icon: "bookmark" },
+  { key: "declined", label: "Declined", color: "#F97316", bg: "#FFF4ED", icon: "cancel" },
+];
 
-const RESULT_STYLE = {
-  passed:   { bg: "#E1F5EE", color: "#0F6E56", label: "Passed" },
-  reserved: { bg: "#FAEEDA", color: "#854F0B", label: "Reserved" },
-  declined: { bg: "#FDECEA", color: "#9B2020", label: "Declined" },
-};
+function Icon({ name, size = 18, style }) {
+  return <span className="material-symbols-outlined" style={{ fontSize: size, ...style }}>{name}</span>;
+}
+
+function normaliseResult(item) {
+  const value = (item.assessmentResult || item.phase || "awaiting review").toLowerCase().trim();
+  if (value.includes("pass")) return "passed";
+  if (value.includes("reserve")) return "reserved";
+  if (value.includes("declin")) return "declined";
+  return "awaiting review";
+}
+
+function IdeaTile({ idea, lane, selected, onSelect }) {
+  const [hover, setHover] = useState(false);
+  const summary = idea.valueProposition || idea.description || "No summary has been recorded yet.";
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(idea)}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      style={{
+        textAlign: "left", width: "100%", cursor: "pointer", fontFamily: "inherit",
+        background: selected ? "var(--card)" : hover ? "var(--card)" : "rgba(255,255,255,.64)",
+        border: `1px solid ${selected ? lane.color : "var(--cardBorder)"}`,
+        borderRadius: 12, padding: "14px 14px 13px", color: "var(--text)",
+        boxShadow: selected || hover ? "var(--cardShadowSm)" : "none",
+        transform: hover ? "translateY(-2px)" : "translateY(0)", transition: "all .16s ease",
+      }}
+    >
+      <div style={{ display: "flex", gap: 8, alignItems: "flex-start", justifyContent: "space-between" }}>
+        <span style={{ fontSize: 13.5, lineHeight: 1.35, fontWeight: 800 }}>{idea.name || "Untitled idea"}</span>
+        <span style={{ width: 8, height: 8, marginTop: 5, flexShrink: 0, borderRadius: "50%", background: lane.color }} />
+      </div>
+      <div style={{ fontSize: 11, color: "var(--textDim)", marginTop: 5, minHeight: 16 }}>
+        {idea.sector || "Uncategorised"}
+      </div>
+      <p style={{ fontSize: 11.5, lineHeight: 1.5, color: "var(--textMuted)", margin: "10px 0 12px", display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+        {summary}
+      </p>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, borderTop: "1px solid var(--cardBorder)", paddingTop: 10 }}>
+        <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--textMuted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {idea.lead || "Unassigned"}
+        </span>
+        {idea.assessmentScore != null && <span style={{ fontSize: 10.5, fontWeight: 800, color: lane.color }}>{idea.assessmentScore}/5</span>}
+      </div>
+    </button>
+  );
+}
 
 export default function BankView({ bank, isAdmin, onMoveToDashboard, onImport }) {
-  const [search,  setSearch]  = useState("");
-  const [fSector, setFSector] = useState("All");
-  // expanded holds the id of the currently-open card (only one at a time)
-  const [expanded, setExpanded] = useState(null);
+  const [search, setSearch] = useState("");
+  const [sector, setSector] = useState("All");
+  const [selected, setSelected] = useState(null);
 
-  // Build unique sector list from the first segment of the sector string
-  const sectors = [
-    "All",
-    ...new Set(
-      bank.map((p) => (p.sector || "").split("/")[0].trim()).filter(Boolean)
-    ),
-  ];
-
-  // Filter items by search query and sector selection
-  const filtered = bank.filter((p) => {
-    const q = search.toLowerCase();
-    return (
-      (!q ||
-        p.name.toLowerCase().includes(q) ||
-        (p.description || "").toLowerCase().includes(q) ||
-        (p.sector || "").toLowerCase().includes(q)) &&
-      (fSector === "All" || (p.sector || "").includes(fSector))
-    );
+  const sectors = useMemo(() => ["All", ...new Set(bank.map((idea) => (idea.sector || "").split("/")[0].trim()).filter(Boolean))], [bank]);
+  const filtered = bank.filter((idea) => {
+    const query = search.toLowerCase().trim();
+    return (!query || [idea.name, idea.description, idea.valueProposition, idea.sector].filter(Boolean).some((value) => value.toLowerCase().includes(query)))
+      && (sector === "All" || (idea.sector || "").includes(sector));
   });
+  const selectedIdea = selected && filtered.find((idea) => idea.id === selected.id) ? selected : null;
+  const counts = Object.fromEntries(LANES.map((lane) => [lane.key, filtered.filter((idea) => normaliseResult(idea) === lane.key).length]));
 
   return (
-    <div>
-      {/* ── Header ── */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          marginBottom: 18,
-          flexWrap: "wrap",
-          gap: 12,
-        }}
-      >
+    <div style={{ maxWidth: 1440, margin: "0 auto", padding: "28px 40px 56px" }}>
+      <header style={{ display: "flex", gap: 20, justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", marginBottom: 22 }}>
         <div>
-          <div style={{ fontSize: 26, fontWeight: 900, letterSpacing: "-0.5px" }}>
-            Idea Bank
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 10px", borderRadius: 20, background: "var(--accentBg)", color: "var(--accent)", fontSize: 10, fontWeight: 800, letterSpacing: ".8px", textTransform: "uppercase" }}>
+            <Icon name="lightbulb" size={14} /> Venture pipeline
           </div>
-          <div style={{ fontSize: 13, color: "var(--textMuted)", marginTop: 3 }}>
-            {bank.length} ideas in reserve — loaded from Bank tab in Google Sheets
-          </div>
+          <h1 className="font-display" style={{ margin: "10px 0 5px", fontSize: 32, letterSpacing: "-.8px", color: "var(--text)" }}>Idea Bank</h1>
+          <p style={{ margin: 0, color: "var(--textMuted)", fontSize: 13.5, lineHeight: 1.55 }}>A decision-ready view of concepts progressing through incubation.</p>
         </div>
-        {/* Refresh from Google Sheets */}
-        <ImportButton
-          tab="bank"
-          onImport={(d) => { if (d.bank) onImport(d.bank); }}
-          label="Refresh Bank"
-        />
-      </div>
+        {onImport && <ImportButton tab="bank" onImport={(data) => data.bank && onImport(data.bank)} label="Refresh ideas" />}
+      </header>
 
-      {/* ── Filters ── */}
-      <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
-        <input
-          style={{ ...IS, width: 220, resize: "none" }}
-          placeholder="Search ideas…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <select
-          value={fSector}
-          onChange={(e) => setFSector(e.target.value)}
-          style={{ ...IS, width: "auto", cursor: "pointer", resize: "none" }}
-        >
-          {sectors.map((o) => (
-            <option key={o} value={o}>
-              {o === "All" ? "All sectors" : o}
-            </option>
-          ))}
-        </select>
-        <span
-          style={{
-            fontSize: 12,
-            color: "var(--textMuted)",
-            alignSelf: "center",
-            marginLeft: "auto",
-          }}
-        >
-          {filtered.length} results
-        </span>
-      </div>
-
-      {/* ── Idea cards ── */}
-      <div style={{ display: "grid", gap: 12 }}>
-        {filtered.map((b) => {
-          const isExp = expanded === b.id;
-          return (
-            <div
-              key={b.id}
-              style={{ ...card, borderLeft: "3px solid var(--purple)", cursor: "pointer" }}
-              onClick={() => setExpanded(isExp ? null : b.id)}
-            >
-              {/* Card header row */}
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "flex-start",
-                  marginBottom: 6,
-                }}
-              >
-                <div>
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 8,
-                      marginBottom: 3,
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <span style={{ fontWeight: 700, fontSize: 15 }}>{b.name}</span>
-                    {b.phase && (
-                      <span
-                        style={{
-                          fontSize: 10, fontWeight: 600,
-                          background: "var(--inputBg)", color: "var(--textMuted)",
-                          padding: "1px 8px", borderRadius: 20,
-                        }}
-                      >
-                        {b.phase}
-                      </span>
-                    )}
-                    {b.assessmentResult && RESULT_STYLE[b.assessmentResult] && (
-                      <span style={{
-                        fontSize: 10, fontWeight: 700,
-                        background: RESULT_STYLE[b.assessmentResult].bg,
-                        color: RESULT_STYLE[b.assessmentResult].color,
-                        padding: "1px 9px", borderRadius: 20,
-                      }}>
-                        {RESULT_STYLE[b.assessmentResult].label}
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ fontSize: 12, color: "var(--textMuted)" }}>{b.sector}</div>
-                </div>
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  {b.origination && (
-                    <span
-                      style={{
-                        fontSize: 11, color: "var(--textMuted)",
-                        background: "var(--inputBg)", padding: "2px 9px", borderRadius: 20,
-                      }}
-                    >
-                      {b.origination}
-                    </span>
-                  )}
-                  {/* Collapse / expand indicator */}
-                  <span style={{ fontSize: 11, color: "var(--textMuted)" }}>
-                    {isExp ? "▲" : "▼"}
-                  </span>
-                </div>
-              </div>
-
-              {/* Always-visible tagline / description excerpt */}
-              <div
-                style={{
-                  fontSize: 13, color: "var(--textMuted)", lineHeight: 1.5,
-                  marginBottom: isExp ? 10 : 0,
-                }}
-              >
-                {(b.valueProposition || b.description || "").slice(0, 120)}
-                {(b.valueProposition || b.description || "").length > 120 ? "…" : ""}
-              </div>
-
-              {/* ── Expanded details ── */}
-              {isExp && (
-                <div
-                  style={{
-                    borderTop: "1px solid var(--cardBorder)",
-                    paddingTop: 14,
-                    marginTop: 8,
-                  }}
-                >
-                  {/* Key metadata grid */}
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "repeat(3,1fr)",
-                      gap: 12,
-                      marginBottom: 12,
-                    }}
-                  >
-                    {[
-                      ["Lead",              b.lead],
-                      ["Inception Year",    b.inceptionYear],
-                      ["Rating",            b.rating ? `${b.rating}/5` : "—"],
-                      ["Capital Needed",    b.capitalNeeded ? fmt(b.capitalNeeded) : "—"],
-                      ["Capital Source",    b.capitalSource],
-                      ["Origination",       b.origination],
-                    ]
-                      .filter(([, v]) => v)
-                      .map(([l, v]) => (
-                        <div key={l}>
-                          <div style={lbl}>{l}</div>
-                          <div style={{ fontSize: 13 }}>{v}</div>
-                        </div>
-                      ))}
-                  </div>
-
-                  {/* Long-form text fields */}
-                  {b.description && (
-                    <div style={{ marginBottom: 10 }}>
-                      <div style={lbl}>Problem Statement</div>
-                      <div style={{ fontSize: 13, color: "var(--textMuted)", lineHeight: 1.6 }}>
-                        {b.description}
-                      </div>
-                    </div>
-                  )}
-                  {b.valueProposition && (
-                    <div style={{ marginBottom: 10 }}>
-                      <div style={lbl}>Value Proposition</div>
-                      <div style={{ fontSize: 13, color: "var(--textMuted)", lineHeight: 1.6 }}>
-                        {b.valueProposition}
-                      </div>
-                    </div>
-                  )}
-                  {b.targetCustomer && (
-                    <div style={{ marginBottom: 10 }}>
-                      <div style={lbl}>Target Customer</div>
-                      <div style={{ fontSize: 13, color: "var(--textMuted)", lineHeight: 1.6 }}>
-                        {b.targetCustomer}
-                      </div>
-                    </div>
-                  )}
-                  {b.expectedRevenue && (
-                    <div style={{ marginBottom: 10 }}>
-                      <div style={lbl}>Expected Path to Value</div>
-                      <div style={{ fontSize: 13, color: "var(--textMuted)", lineHeight: 1.6 }}>
-                        {b.expectedRevenue}
-                      </div>
-                    </div>
-                  )}
-                  {b.strategicPartnerDependency && (
-                    <div style={{ marginBottom: 10 }}>
-                      <div style={lbl}>Strategic Partner Dependency</div>
-                      <div style={{ fontSize: 13, color: "var(--textMuted)", lineHeight: 1.6 }}>
-                        {b.strategicPartnerDependency}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Regulatory flag — highlighted in amber */}
-                  {b.regulatoryFlag && (
-                    <div
-                      style={{
-                        marginBottom: 10, padding: "8px 12px",
-                        background: "var(--goldBg)", borderRadius: 7,
-                      }}
-                    >
-                      <div style={{ ...lbl, color: "var(--gold)" }}>
-                        Regulatory / Compliance Flag
-                      </div>
-                      <div style={{ fontSize: 13, color: "var(--gold)" }}>
-                        {b.regulatoryFlag}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Milestones + Next Step side by side */}
-                  {(b.milestones || b.nextStep) && (
-                    <div
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: "1fr 1fr",
-                        gap: 14,
-                        marginBottom: 12,
-                      }}
-                    >
-                      {b.milestones && (
-                        <div>
-                          <div style={lbl}>Milestones</div>
-                          <div style={{ fontSize: 13, color: "var(--textMuted)", lineHeight: 1.5 }}>
-                            {b.milestones}
-                          </div>
-                        </div>
-                      )}
-                      {b.nextStep && (
-                        <div>
-                          <div style={{ ...lbl, color: "var(--accent)" }}>Next Step</div>
-                          <div style={{ fontSize: 13, color: "var(--accent)", lineHeight: 1.5 }}>
-                            {b.nextStep}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Admin actions */}
-                  {isAdmin && (
-                    <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
-                      {b.assessmentResult === "passed" || b.assessmentResult === "reserved" ? (
-                        <button
-                          onClick={(e) => { e.stopPropagation(); onMoveToDashboard(b); }}
-                          style={{ ...btn(true), fontSize: 13, padding: "7px 18px" }}
-                        >
-                          Send to IC →
-                        </button>
-                      ) : (
-                        <button
-                          onClick={(e) => { e.stopPropagation(); onMoveToDashboard(b); }}
-                          style={{ ...btn(false), fontSize: 13, padding: "7px 18px", border: "1px solid var(--cardBorder)" }}
-                        >
-                          Move to Portfolio →
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
+      <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 12, marginBottom: 20 }}>
+        {LANES.map((lane) => (
+          <div key={lane.key} style={{ background: lane.bg, border: `1px solid ${lane.color}22`, borderRadius: 14, padding: "13px 15px" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", color: lane.color }}>
+              <Icon name={lane.icon} size={18} />
+              <span style={{ fontSize: 22, fontWeight: 900 }}>{counts[lane.key]}</span>
             </div>
-          );
-        })}
-
-        {/* Empty state */}
-        {filtered.length === 0 && (
-          <div
-            style={{
-              fontSize: 14, color: "var(--textMuted)",
-              padding: "20px 0", textAlign: "center",
-            }}
-          >
-            No ideas match your filters
+            <div style={{ color: lane.color, marginTop: 7, fontSize: 11, fontWeight: 800, letterSpacing: ".55px", textTransform: "uppercase" }}>{lane.label}</div>
           </div>
-        )}
-      </div>
+        ))}
+      </section>
+
+      <section style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: 12, borderRadius: 14, background: "var(--bgSub)", border: "1px solid var(--cardBorder)", marginBottom: 20 }}>
+        <div style={{ position: "relative", minWidth: 220, flex: "1 1 260px" }}>
+          <Icon name="search" size={17} style={{ position: "absolute", left: 12, top: 11, color: "var(--textDim)" }} />
+          <input aria-label="Search idea bank" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search ideas, sectors or propositions" style={{ ...IS, paddingLeft: 38, margin: 0 }} />
+        </div>
+        <select aria-label="Filter ideas by sector" value={sector} onChange={(event) => setSector(event.target.value)} style={{ ...IS, width: "auto", margin: 0, cursor: "pointer" }}>
+          {sectors.map((item) => <option key={item} value={item}>{item === "All" ? "All sectors" : item}</option>)}
+        </select>
+        <span style={{ color: "var(--textDim)", fontSize: 12, fontWeight: 700, padding: "0 6px" }}>{filtered.length} ideas</span>
+      </section>
+
+      {filtered.length === 0 ? (
+        <div style={{ padding: "56px 24px", textAlign: "center", border: "1px dashed var(--inputBorder)", borderRadius: 16, color: "var(--textMuted)" }}>
+          No ideas match these filters.
+        </div>
+      ) : (
+        <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: 16, alignItems: "start" }}>
+          {LANES.map((lane) => {
+            const ideas = filtered.filter((idea) => normaliseResult(idea) === lane.key);
+            return (
+              <div key={lane.key} style={{ background: lane.bg, borderRadius: 16, padding: 12, border: `1px solid ${lane.color}18`, minHeight: 180 }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "3px 3px 12px" }}>
+                  <span style={{ color: lane.color, fontSize: 12, fontWeight: 900 }}>{lane.label}</span>
+                  <span style={{ color: lane.color, fontSize: 11, fontWeight: 800 }}>{ideas.length}</span>
+                </div>
+                <div style={{ display: "grid", gap: 10 }}>
+                  {ideas.map((idea) => <IdeaTile key={idea.id} idea={idea} lane={lane} selected={selectedIdea?.id === idea.id} onSelect={setSelected} />)}
+                  {!ideas.length && <div style={{ fontSize: 12, color: "var(--textDim)", padding: "20px 10px", textAlign: "center" }}>No ideas in this lane</div>}
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      )}
+
+      {selectedIdea && (
+        <section style={{ marginTop: 20, background: "var(--card)", border: "1px solid var(--cardBorder)", borderRadius: 16, boxShadow: "var(--cardShadowSm)", padding: "22px 24px" }}>
+          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, marginBottom: 18 }}>
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 800, color: "var(--accent)", letterSpacing: ".8px", textTransform: "uppercase", marginBottom: 5 }}>Idea brief</div>
+              <h2 className="font-display" style={{ margin: 0, fontSize: 23, color: "var(--text)" }}>{selectedIdea.name || "Untitled idea"}</h2>
+              <p style={{ margin: "5px 0 0", color: "var(--textMuted)", fontSize: 12.5 }}>{selectedIdea.sector || "Uncategorised"}{selectedIdea.lead ? ` · ${selectedIdea.lead}` : ""}</p>
+            </div>
+            <button type="button" onClick={() => setSelected(null)} style={{ ...btn(false, false, true), padding: "7px 9px" }} aria-label="Close idea brief"><Icon name="close" size={18} /></button>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 18 }}>
+            <Detail label="Value proposition" value={selectedIdea.valueProposition || selectedIdea.description} />
+            <Detail label="Target customer" value={selectedIdea.targetCustomer} />
+            <Detail label="Next step" value={selectedIdea.nextStep} accent />
+            <Detail label="Capital needed" value={selectedIdea.capitalNeeded ? fmt(selectedIdea.capitalNeeded) : null} />
+          </div>
+          {(selectedIdea.milestones || selectedIdea.regulatoryFlag) && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))", gap: 16, marginTop: 18, paddingTop: 18, borderTop: "1px solid var(--cardBorder)" }}>
+            <Detail label="Current evidence / milestones" value={selectedIdea.milestones} />
+            <Detail label="Regulatory consideration" value={selectedIdea.regulatoryFlag} />
+          </div>}
+          {isAdmin && <div style={{ marginTop: 20, paddingTop: 18, borderTop: "1px solid var(--cardBorder)" }}><button type="button" onClick={() => onMoveToDashboard(selectedIdea)} style={btn(true)}>{normaliseResult(selectedIdea) === "passed" || normaliseResult(selectedIdea) === "reserved" ? "Send to investment committee" : "Move to portfolio"}</button></div>}
+        </section>
+      )}
     </div>
   );
+}
+
+function Detail({ label, value, accent }) {
+  if (!value) return null;
+  return <div><div style={{ fontSize: 10, fontWeight: 800, letterSpacing: ".8px", textTransform: "uppercase", color: accent ? "var(--accent)" : "var(--textDim)", marginBottom: 5 }}>{label}</div><div style={{ fontSize: 13, lineHeight: 1.6, color: accent ? "var(--text)" : "var(--textMuted)" }}>{value}</div></div>;
 }

@@ -37,7 +37,7 @@ export default function DuplicateModal({ duplicates, onClose }) {
       {/* Modal card */}
       <div style={{ ...card, maxWidth: 500, width: "100%" }}>
         {/* Warning title */}
-        <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 6, color: "var(--gold)" }}>
+        <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 6, color: "var(--accent)" }}>
           ⚠ Duplicate initiatives detected
         </div>
         <div style={{ fontSize: 13, color: "var(--textMuted)", marginBottom: 16, lineHeight: 1.6 }}>
@@ -51,8 +51,8 @@ export default function DuplicateModal({ duplicates, onClose }) {
             <div
               key={name}
               style={{
-                padding: "8px 12px", background: "var(--goldBg)",
-                borderRadius: 7, fontSize: 13, fontWeight: 600, color: "var(--gold)",
+                padding: "8px 12px", background: "var(--accentBg)",
+                borderRadius: 7, fontSize: 13, fontWeight: 600, color: "var(--accent)",
               }}
             >
               {name}

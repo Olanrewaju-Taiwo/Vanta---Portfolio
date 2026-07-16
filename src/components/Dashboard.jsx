@@ -9,11 +9,24 @@
  */
 
 import React, { useEffect, useMemo, useState } from "react";
-import { STAGES, STAGE_META, RAG_META, PIPELINE_PHASE_META } from "../constants.js";
+import { STAGES, STAGE_META as EXEC_STAGE_META, RAG_META as EXEC_RAG_META, PIPELINE_PHASE_META as EXEC_PIPELINE_PHASE_META } from "../constants.js";
 import { fmt } from "../utils.js";
 import { card, btn } from "../styles.js";
 
 const O = "#F97316";
+
+// The operational dashboard uses the core monochrome brand system. The
+// presentation-specific colours remain available to Single View only.
+const STAGE_META = Object.fromEntries(STAGES.map((stage, index) => [stage, {
+  ...EXEC_STAGE_META[stage], color: index === 0 ? "#1D1B18" : O,
+  lightBg: "#FFF4ED", lightText: O, darkBg: "#1D1B18", darkText: O,
+}]));
+const RAG_META = Object.fromEntries(Object.entries(EXEC_RAG_META).map(([key, value]) => [key, {
+  ...value, dot: O, lightBg: "#FFF4ED", lightText: O, darkBg: "#1D1B18", darkText: O,
+}]));
+const PIPELINE_PHASE_META = Object.fromEntries(Object.entries(EXEC_PIPELINE_PHASE_META).map(([key, value]) => [key, {
+  ...value, color: O, bg: "#FFF4ED", text: O,
+}]));
 
 /** Material Symbols icon shorthand. */
 function MIcon({ name, size = 20, style }) {
@@ -422,9 +435,9 @@ function PulseRail({ stageFinancials, portfolio, totalDep, totalNeed, redCount }
       }}>
         <div style={{
           width: 34, height: 34, borderRadius: "50%",
-          background: redCount > 0 ? "var(--redBg)" : "var(--greenBg)",
+          background: redCount > 0 ? "var(--accentBg)" : "var(--accentBg)",
           display: "flex", alignItems: "center", justifyContent: "center",
-          color: redCount > 0 ? "var(--red)" : "var(--green)",
+          color: redCount > 0 ? "var(--accent)" : "var(--accent)",
         }}>
           <MIcon name={redCount > 0 ? "warning" : "check_circle"} size={18} />
         </div>
@@ -687,11 +700,11 @@ export default function Dashboard({
       }}>
         {[
           ["Total Initiatives",  portfolio.length, `All stages`,                    "var(--accent)", true],
-          ["Active Initiatives", active.length,    `${portfolio.length - active.length} sunsetted`, "var(--teal)",  false],
-          ["Idea Bank",          bankList.length,  `${bankList.length} in pipeline`, "var(--gold)",   false],
-          ["Ventures",           ventureCount,     "Built & invested",               "#8B5CF6",       false],
+          ["Active Initiatives", active.length,    `${portfolio.length - active.length} sunsetted`, "var(--accent)",  false],
+          ["Idea Bank",          bankList.length,  `${bankList.length} in pipeline`, "var(--accent)",   false],
+          ["Ventures",           ventureCount,     "Built & invested",               "#F97316",       false],
           ["Capital Deployed",   fmt(totalDep),    "Lifetime total",                 O,               false],
-          ["Capital Pipeline",   fmt(totalNeed),   "Target raise",                   "var(--gold)",   false],
+          ["Capital Pipeline",   fmt(totalNeed),   "Target raise",                   "var(--accent)",   false],
         ].map(([label, value, sub, color, clickable]) => (
           <StatCard
             key={label}
@@ -791,7 +804,7 @@ export default function Dashboard({
           <AttentionTile
             key={p.id}
             icon="warning"
-            iconColor="var(--red)"
+            iconColor="var(--accent)"
             title={p.name}
             sub={p.ragDriver || p.nextStep || "Red RAG status — needs attention"}
             onClick={() => onSelectIdea(p)}
@@ -800,7 +813,7 @@ export default function Dashboard({
         {overdueActions.length > 0 && (
           <AttentionTile
             icon="schedule"
-            iconColor="var(--gold)"
+            iconColor="var(--accent)"
             title={`${overdueActions.length} overdue action${overdueActions.length > 1 ? "s" : ""}`}
             sub="Open Decisions & Actions"
             onClick={() => onNav("decisions")}
@@ -982,11 +995,11 @@ export default function Dashboard({
                     </div>
                   </td>
                   <td style={{ padding: "8px 10px", fontWeight: 800 }}>{count}</td>
-                  <td style={{ padding: "8px 10px", color: "var(--teal)", fontWeight: 700 }}>{activeCount}</td>
+                  <td style={{ padding: "8px 10px", color: "var(--accent)", fontWeight: 700 }}>{activeCount}</td>
                   <td style={{ padding: "8px 10px", color: O, fontWeight: 700 }}>
                     {deployed > 0 ? fmt(deployed) : <span style={{ color: "var(--textDim)" }}>—</span>}
                   </td>
-                  <td style={{ padding: "8px 10px", color: "var(--gold)", fontWeight: 700 }}>
+                  <td style={{ padding: "8px 10px", color: "var(--accent)", fontWeight: 700 }}>
                     {needed > 0 ? fmt(needed) : <span style={{ color: "var(--textDim)" }}>—</span>}
                   </td>
                   <td style={{ padding: "8px 10px", color: "var(--textMuted)", fontWeight: 600 }}>
@@ -999,9 +1012,9 @@ export default function Dashboard({
               <tr style={{ borderTop: "2px solid var(--cardBorder)" }}>
                 <td style={{ padding: "9px 10px", fontWeight: 800, color: "var(--text)" }}>Total</td>
                 <td style={{ padding: "9px 10px", fontWeight: 800 }}>{portfolio.length}</td>
-                <td style={{ padding: "9px 10px", color: "var(--teal)", fontWeight: 800 }}>{active.length}</td>
+                <td style={{ padding: "9px 10px", color: "var(--accent)", fontWeight: 800 }}>{active.length}</td>
                 <td style={{ padding: "9px 10px", color: O, fontWeight: 800 }}>{fmt(totalDep)}</td>
-                <td style={{ padding: "9px 10px", color: "var(--gold)", fontWeight: 800 }}>{fmt(totalNeed)}</td>
+                <td style={{ padding: "9px 10px", color: "var(--accent)", fontWeight: 800 }}>{fmt(totalNeed)}</td>
                 <td style={{ padding: "9px 10px", color: "var(--textMuted)", fontWeight: 700 }}>
                   {totalNeed > totalDep ? fmt(totalNeed - totalDep) : <span style={{ color: "var(--textDim)" }}>—</span>}
                 </td>

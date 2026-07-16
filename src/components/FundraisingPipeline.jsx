@@ -43,18 +43,18 @@ export default function FundraisingPipeline({ fundraising, setFundraising, isAdm
   const stageColor = {
     "Pipeline":     "var(--textMuted)",
     "In Progress":  "var(--accent)",
-    "IC Review":    "var(--gold)",
-    "Negotiation":  "var(--teal)",
-    "Closed":       "var(--green)",
-    "On Hold":      "var(--red)",
+    "IC Review":    "var(--accent)",
+    "Negotiation":  "var(--accent)",
+    "Closed":       "var(--accent)",
+    "On Hold":      "var(--accent)",
   };
   const stageBg = {
     "Pipeline":     "var(--inputBg)",
     "In Progress":  "var(--accentBg)",
-    "IC Review":    "var(--goldBg)",
-    "Negotiation":  "var(--tealBg)",
-    "Closed":       "var(--greenBg)",
-    "On Hold":      "var(--redBg)",
+    "IC Review":    "var(--accentBg)",
+    "Negotiation":  "var(--accentBg)",
+    "Closed":       "var(--accentBg)",
+    "On Hold":      "var(--accentBg)",
   };
 
   /**
@@ -79,9 +79,9 @@ export default function FundraisingPipeline({ fundraising, setFundraising, isAdm
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 14, marginBottom: 20 }}>
         {[
           ["Total Target",   fmt(totalTarget),              "var(--accent)"],
-          ["Total Raised",   fmt(totalRaised),              "var(--teal)"],
+          ["Total Raised",   fmt(totalRaised),              "var(--accent)"],
           ["Active Rounds",  active.length,                  "var(--text)"],
-          ["Remaining Gap",  fmt(totalTarget - totalRaised), "var(--gold)"],
+          ["Remaining Gap",  fmt(totalTarget - totalRaised), "var(--accent)"],
         ].map(([l, v, c]) => (
           <div
             key={l}
@@ -217,9 +217,9 @@ export default function FundraisingPipeline({ fundraising, setFundraising, isAdm
 
                   {/* Raised column — value + mini progress bar */}
                   <td style={{ padding: "12px 16px" }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: "var(--teal)", marginBottom: 3 }}>{fmt(f.raisedAmount)}</div>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: "var(--accent)", marginBottom: 3 }}>{fmt(f.raisedAmount)}</div>
                     <div style={{ height: 4, background: "var(--inputBg)", borderRadius: 2, width: 80 }}>
-                      <div style={{ height: "100%", width: `${pct}%`, background: "var(--teal)", borderRadius: 2 }} />
+                      <div style={{ height: "100%", width: `${pct}%`, background: "var(--accent)", borderRadius: 2 }} />
                     </div>
                     <div style={{ fontSize: 10, color: "var(--textMuted)", marginTop: 2 }}>{pct}%</div>
                   </td>

@@ -109,8 +109,8 @@ Write in formal professional English. Be specific about initiative names. 3-4 se
       {err && (
         <div
           style={{
-            fontSize: 13, color: "var(--red)", padding: "10px 14px",
-            background: "var(--redBg)", borderRadius: 8, marginBottom: 14,
+            fontSize: 13, color: "var(--accent)", padding: "10px 14px",
+            background: "var(--accentBg)", borderRadius: 8, marginBottom: 14,
           }}
         >
           {err}

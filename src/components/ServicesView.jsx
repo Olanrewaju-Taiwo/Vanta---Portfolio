@@ -241,9 +241,9 @@ export default function ServicesView({ services, dark, isAdmin, onImport }) {
                     </div>
                   )}
                   {s.blockers && (
-                    <div style={{ padding: "8px 12px", background: "var(--redBg)", borderRadius: 7 }}>
-                      <span style={{ ...lbl, color: "var(--red)" }}>Blockers / Dependencies</span>
-                      <div style={{ fontSize: 13, color: "var(--red)", lineHeight: 1.6 }}>{s.blockers}</div>
+                    <div style={{ padding: "8px 12px", background: "var(--accentBg)", borderRadius: 7 }}>
+                      <span style={{ ...lbl, color: "var(--accent)" }}>Blockers / Dependencies</span>
+                      <div style={{ fontSize: 13, color: "var(--accent)", lineHeight: 1.6 }}>{s.blockers}</div>
                     </div>
                   )}
                 </div>
