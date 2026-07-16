@@ -15,36 +15,57 @@ const O = "#F97316";
 const O_DIM = "rgba(249,115,22,0.12)";
 const O_BORDER = "rgba(249,115,22,0.25)";
 
+// Invitation parameters arrive via the emailed link: /?invite=TOKEN&email=…
+// Read once at module evaluation so a re-render never loses them.
+const INVITE_PARAMS = (() => {
+  const p = new URLSearchParams(window.location.search);
+  return { token: p.get("invite") || "", email: (p.get("email") || "").trim().toLowerCase() };
+})();
+
 export default function Landing() {
   const { signIn } = useAuthActions();
-  const [mode,     setMode]     = useState("signIn");
-  const [email,    setEmail]    = useState("");
+  const invited = !!INVITE_PARAMS.token;
+  const [mode,     setMode]     = useState(invited ? "signUp" : "signIn");
+  const [email,    setEmail]    = useState(INVITE_PARAMS.email);
   const [password, setPassword] = useState("");
   const [confirm,  setConfirm]  = useState("");
   const [loading,  setLoading]  = useState(false);
   const [errMsg,   setErrMsg]   = useState("");
   const isMobile = useIsMobile();
 
+  // The create-password form only exists for invited users — sign-up without
+  // an invitation token is rejected by the backend.
+  const creating = mode === "signUp" && invited;
+
   function switchMode(next) { setMode(next); setErrMsg(""); setPassword(""); setConfirm(""); }
 
   async function handleSubmit(e) {
     e.preventDefault();
     if (!email.trim() || !password) return;
-    if (mode === "signUp") {
+    if (creating) {
       if (password !== confirm) { setErrMsg("Passwords do not match."); return; }
       if (password.length < 8)  { setErrMsg("Password must be at least 8 characters."); return; }
     }
     setLoading(true); setErrMsg("");
     try {
-      await signIn("password", { email: email.trim().toLowerCase(), password, flow: mode });
+      await signIn("password", {
+        email: email.trim().toLowerCase(),
+        password,
+        flow: creating ? "signUp" : "signIn",
+        ...(creating ? { inviteToken: INVITE_PARAMS.token } : {}),
+      });
+      // Scrub the one-time token from the address bar after use
+      if (creating) window.history.replaceState({}, "", window.location.pathname);
     } catch (err) {
       const msg = err.message || "";
-      if (mode === "signIn" && msg.toLowerCase().includes("invalid"))
+      if (!creating && msg.toLowerCase().includes("invalid"))
         setErrMsg("Incorrect email or password.");
       else if (msg.includes("authorised"))
         setErrMsg(msg);
-      else if (mode === "signUp" && (msg.includes("already") || msg.includes("exists")))
-        setErrMsg("An account with this email already exists. Sign in instead.");
+      else if (msg.includes("invitation"))
+        setErrMsg("This invitation is invalid or has expired. Ask a Vanta administrator to send a new one.");
+      else if (creating && (msg.includes("already") || msg.includes("exists")))
+        setErrMsg("An account with this email already exists — sign in with your password instead.");
       else
         setErrMsg(msg || "Something went wrong. Please try again.");
     }
@@ -63,7 +84,7 @@ export default function Landing() {
     color:"rgba(255,255,255,0.38)", letterSpacing:1.5,
     textTransform:"uppercase", marginBottom:8,
   };
-  const disabled = loading || !email.trim() || !password || (mode === "signUp" && !confirm);
+  const disabled = loading || !email.trim() || !password || (creating && !confirm);
 
   return (
     <div style={{ minHeight:"100vh", background:"#080808", color:"#fff", fontFamily:"'Lato', sans-serif", overflowX:"hidden", position:"relative" }}>
@@ -133,12 +154,12 @@ export default function Landing() {
 
             <div style={{ marginBottom:28 }}>
               <h2 style={{ fontSize:20, fontWeight:800, color:"#fff", margin:"0 0 8px", letterSpacing:"-0.3px" }}>
-                {mode === "signIn" ? "Welcome back" : "Create your account"}
+                {creating ? "Create your password" : "Welcome back"}
               </h2>
               <p style={{ fontSize:13, color:"rgba(255,255,255,0.38)", lineHeight:1.65, margin:0 }}>
-                {mode === "signIn"
-                  ? "Sign in to review your pipeline, portfolio signals and investment priorities."
-                  : "Your email must be pre-approved by an admin before you can register."}
+                {creating
+                  ? <>You've been approved for Vanta. Set a password for <span style={{ color:O, fontWeight:700 }}>{email || "your email"}</span> to activate your account.</>
+                  : "Sign in to review your pipeline, portfolio signals and investment priorities."}
               </p>
             </div>
 
@@ -146,24 +167,24 @@ export default function Landing() {
               <div style={{ marginBottom:16 }}>
                 <label style={labelStyle}>Email address</label>
                 <input type="email" value={email} onChange={e=>setEmail(e.target.value)}
-                  placeholder="you@trium.ng" required disabled={loading}
-                  style={inputStyle}
+                  placeholder="you@trium.ng" required disabled={loading || (creating && !!INVITE_PARAMS.email)}
+                  style={{ ...inputStyle, opacity: creating && INVITE_PARAMS.email ? 0.65 : 1 }}
                   onFocus={e=>e.target.style.borderColor=O_BORDER}
                   onBlur={e=>e.target.style.borderColor="rgba(255,255,255,0.08)"}
                 />
               </div>
 
-              <div style={{ marginBottom: mode === "signUp" ? 16 : 0 }}>
+              <div style={{ marginBottom: creating ? 16 : 0 }}>
                 <label style={labelStyle}>Password</label>
                 <input type="password" value={password} onChange={e=>setPassword(e.target.value)}
-                  placeholder={mode === "signUp" ? "Min. 8 characters" : "••••••••"} required disabled={loading}
+                  placeholder={creating ? "Min. 8 characters" : "••••••••"} required disabled={loading}
                   style={inputStyle}
                   onFocus={e=>e.target.style.borderColor=O_BORDER}
                   onBlur={e=>e.target.style.borderColor="rgba(255,255,255,0.08)"}
                 />
               </div>
 
-              {mode === "signUp" && (
+              {creating && (
                 <div>
                   <label style={labelStyle}>Confirm password</label>
                   <input type="password" value={confirm} onChange={e=>setConfirm(e.target.value)}
@@ -184,25 +205,30 @@ export default function Landing() {
               <button type="submit" disabled={disabled}
                 style={{ marginTop:22, width:"100%", padding:"14px 24px", background: disabled ? "rgba(255,255,255,0.06)" : O, color: disabled ? "rgba(255,255,255,0.25)" : "#fff", border:"none", borderRadius:10, fontSize:14, fontWeight:700, cursor: disabled ? "default" : "pointer", letterSpacing:0.5, transition:"background 0.15s, opacity 0.15s", fontFamily:"inherit" }}>
                 {loading
-                  ? (mode === "signIn" ? "Signing in…" : "Creating account…")
-                  : (mode === "signIn" ? "Sign in →" : "Create account →")}
+                  ? (creating ? "Creating your account…" : "Signing in…")
+                  : (creating ? "Create password & sign in →" : "Sign in →")}
               </button>
             </form>
 
             <div style={{ marginTop:20, paddingTop:18, borderTop:"1px solid rgba(255,255,255,0.06)", textAlign:"center" }}>
-              {mode === "signIn" ? (
-                <p style={{ fontSize:13, color:"rgba(255,255,255,0.3)", margin:0 }}>
-                  First time?{" "}
-                  <button onClick={()=>switchMode("signUp")} style={{ background:"none", border:"none", color:O, cursor:"pointer", fontSize:13, fontWeight:700, padding:0, fontFamily:"inherit" }}>
-                    Create your account
-                  </button>
-                </p>
-              ) : (
+              {creating ? (
                 <p style={{ fontSize:13, color:"rgba(255,255,255,0.3)", margin:0 }}>
                   Already have an account?{" "}
                   <button onClick={()=>switchMode("signIn")} style={{ background:"none", border:"none", color:O, cursor:"pointer", fontSize:13, fontWeight:700, padding:0, fontFamily:"inherit" }}>
                     Sign in
                   </button>
+                </p>
+              ) : invited ? (
+                <p style={{ fontSize:13, color:"rgba(255,255,255,0.3)", margin:0 }}>
+                  Here from an invitation email?{" "}
+                  <button onClick={()=>switchMode("signUp")} style={{ background:"none", border:"none", color:O, cursor:"pointer", fontSize:13, fontWeight:700, padding:0, fontFamily:"inherit" }}>
+                    Create your password
+                  </button>
+                </p>
+              ) : (
+                <p style={{ fontSize:13, color:"rgba(255,255,255,0.3)", margin:0 }}>
+                  New to Vanta? Access is by invitation — ask your administrator to approve you
+                  from Team Access and you'll receive a password-setup email.
                 </p>
               )}
             </div>

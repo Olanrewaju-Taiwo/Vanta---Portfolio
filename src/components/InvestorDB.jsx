@@ -10,14 +10,14 @@
  *   - Admins can add new contacts via an inline form
  *   - Warmth colour coding: Hot = red, Warm = gold, Cold = accent (blue/teal)
  *
- * State for the investors list is lifted to App — this component receives
- * `investors` and `setInvestors` as props so that new contacts are persisted
- * to the parent's save cycle.
+ * Data lives in Convex — this component receives the live `investors` list
+ * and an `onAdd` handler that persists new contacts through a Convex mutation
+ * (which also emits an investor.created event onto the platform bus).
  *
  * Props:
- *   investors    {Array}     — array of investor/contact objects
- *   setInvestors {Function}  — state setter passed from App
- *   isAdmin      {boolean}   — whether current user has admin privileges
+ *   investors {Array}    — array of investor/contact objects (from Convex)
+ *   onAdd     {Function} — called with the new contact object to persist it
+ *   isAdmin   {boolean}  — whether current user has admin privileges
  */
 
 import React, { useState } from "react";
@@ -26,7 +26,7 @@ import { card, IS, lbl, btn } from "../styles.js";
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
-export default function InvestorDB({ investors, setInvestors, isAdmin }) {
+export default function InvestorDB({ investors, onAdd, isAdmin }) {
   // ── Filter / search state ──────────────────────────────────────────────────
   const [search,    setSearch]    = useState("");
   const [fType,     setFType]     = useState("All");
@@ -60,11 +60,10 @@ export default function InvestorDB({ investors, setInvestors, isAdmin }) {
   const warmthBg    = { Hot: "var(--accentBg)", Warm: "var(--accentBg)", Cold: "var(--accentBg)" };
 
   /**
-   * Saves a new contact to the investors list.
-   * Generates a temporary client-side ID; App will persist on next save cycle.
+   * Persists a new contact through the Convex mutation supplied by App.
    */
   const save = () => {
-    setInvestors((prev) => [...prev, { ...newContact, id: "i_" + Date.now() }]);
+    onAdd(newContact);
     setAddingNew(false);
     setNewContact({
       name: "", type: "Strategic Partner", contactPerson: "",

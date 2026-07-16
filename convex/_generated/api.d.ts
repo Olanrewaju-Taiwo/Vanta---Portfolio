@@ -8,15 +8,33 @@
  * @module
  */
 
+import type * as actions from "../actions.js";
 import type * as activity from "../activity.js";
 import type * as appConfig from "../appConfig.js";
 import type * as assessQueue from "../assessQueue.js";
 import type * as assessments from "../assessments.js";
 import type * as auth from "../auth.js";
 import type * as authz from "../authz.js";
+import type * as automations from "../automations.js";
+import type * as capitalCalls from "../capitalCalls.js";
+import type * as commitments from "../commitments.js";
+import type * as decisions from "../decisions.js";
+import type * as diligence from "../diligence.js";
+import type * as documents from "../documents.js";
+import type * as engagements from "../engagements.js";
+import type * as engine from "../engine.js";
+import type * as events from "../events.js";
+import type * as fundraising from "../fundraising.js";
 import type * as http from "../http.js";
+import type * as icMemos from "../icMemos.js";
 import type * as integrations from "../integrations.js";
+import type * as investors from "../investors.js";
+import type * as lib_crud from "../lib_crud.js";
+import type * as lpReports from "../lpReports.js";
+import type * as notifications from "../notifications.js";
 import type * as portfolio from "../portfolio.js";
+import type * as services from "../services.js";
+import type * as userInvites from "../userInvites.js";
 import type * as userRoles from "../userRoles.js";
 
 import type {
@@ -26,15 +44,33 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  actions: typeof actions;
   activity: typeof activity;
   appConfig: typeof appConfig;
   assessQueue: typeof assessQueue;
   assessments: typeof assessments;
   auth: typeof auth;
   authz: typeof authz;
+  automations: typeof automations;
+  capitalCalls: typeof capitalCalls;
+  commitments: typeof commitments;
+  decisions: typeof decisions;
+  diligence: typeof diligence;
+  documents: typeof documents;
+  engagements: typeof engagements;
+  engine: typeof engine;
+  events: typeof events;
+  fundraising: typeof fundraising;
   http: typeof http;
+  icMemos: typeof icMemos;
   integrations: typeof integrations;
+  investors: typeof investors;
+  lib_crud: typeof lib_crud;
+  lpReports: typeof lpReports;
+  notifications: typeof notifications;
   portfolio: typeof portfolio;
+  services: typeof services;
+  userInvites: typeof userInvites;
   userRoles: typeof userRoles;
 }>;
 

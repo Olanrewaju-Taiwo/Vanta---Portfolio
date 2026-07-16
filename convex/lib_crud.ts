@@ -1,0 +1,267 @@
+/**
+ * lib_crud.ts — shared CRUD factory for venture-linked operational tables.
+ *
+ * Core rule of the platform: nothing happens silently. Every mutation created
+ * by this factory emits a row onto the `events` bus and mirrors a
+ * human-readable entry into `activityLog`, so downstream consumers
+ * (notifications, automations, AI, reporting) can react to any change.
+ *
+ * Usage (one line per table module):
+ *   export const { list, add, update, remove, bulkImport } =
+ *     makeCrud("decisions", "decision");
+ */
+
+import { query, mutation, MutationCtx, QueryCtx } from "./_generated/server";
+import { v } from "convex/values";
+import { getAuthUserId } from "@convex-dev/auth/server";
+import { internal } from "./_generated/api";
+
+type AnyRecord = Record<string, unknown>;
+
+export function stripNulls(obj: AnyRecord): AnyRecord {
+  return Object.fromEntries(
+    Object.entries(obj).filter(([, val]) => val !== null && val !== undefined)
+  );
+}
+
+export async function requireAuth(ctx: { auth: { getUserIdentity: () => Promise<unknown> } }) {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) throw new Error("Unauthenticated");
+}
+
+/** Email of the calling user — "system" if the account has no email on record. */
+export async function callerEmail(ctx: MutationCtx | QueryCtx): Promise<string> {
+  const userId = await getAuthUserId(ctx);
+  if (!userId) throw new Error("Unauthenticated");
+  const user = await ctx.db.get(userId);
+  return (user as { email?: string } | null)?.email ?? "system";
+}
+
+/** Best human-readable label for an event, whatever shape the record has. */
+function displayName(rec: AnyRecord): string | undefined {
+  for (const f of ["name", "venture", "contact", "decision", "action", "title"]) {
+    const val = rec[f];
+    if (typeof val === "string" && val.trim()) return val.trim();
+  }
+  return undefined;
+}
+
+/**
+ * High-signal event types that always produce a broadcast in-app notification,
+ * even before any automation rules are configured.
+ */
+const NOTIFY_DEFAULTS: Record<string, string> = {
+  "venture.created":       "New venture added",
+  "venture.stage_changed": "Venture moved stage",
+  "ic_memo.submitted":     "IC memo submitted",
+  "ic_memo.vote_cast":     "IC vote cast",
+  "ic_memo.decided":       "Investment Committee decision",
+  "capital_call.created":  "New capital call",
+  "commitment.created":    "New LP commitment",
+  "lp_report.created":     "LP report created",
+};
+
+/** Fill {{type}} / {{entityName}} / {{actor}} placeholders in a template. */
+function fillTemplate(tpl: string, evt: Record<string, unknown>): string {
+  return tpl.replace(/\{\{(\w+)\}\}/g, (_, k) => String(evt[k] ?? ""));
+}
+
+/**
+ * Emit an event onto the bus. Nothing happens silently — every event:
+ *   1. is stored in `events` (the bus),
+ *   2. is mirrored into `activityLog`,
+ *   3. produces built-in in-app notifications for high-signal types,
+ *   4. is matched against user-defined `automations` rules, which fan out to
+ *      in-app notifications, the email outbox (delivered by an action), and
+ *      outbound webhooks.
+ */
+export async function emitEvent(
+  ctx: MutationCtx,
+  evt: { type: string; entity: string; entityId?: string; entityName?: string; payload?: unknown }
+) {
+  const actor = await callerEmail(ctx);
+  const ts = Date.now();
+  await ctx.db.insert("events", {
+    type: evt.type,
+    entity: evt.entity,
+    entityId: evt.entityId,
+    entityName: evt.entityName,
+    payload: evt.payload,
+    actor,
+    ts,
+  });
+  await ctx.db.insert("activityLog", {
+    email: actor,
+    event: evt.type,
+    detail: evt.entityName,
+    ts,
+  });
+
+  const tplCtx = { type: evt.type, entity: evt.entity, entityName: evt.entityName ?? "", actor };
+
+  // 3. Built-in broadcast notification for high-signal events
+  const defaultLabel = NOTIFY_DEFAULTS[evt.type];
+  if (defaultLabel) {
+    await ctx.db.insert("notifications", {
+      title: `${defaultLabel}${evt.entityName ? `: ${evt.entityName}` : ""}`,
+      body: `by ${actor}`,
+      eventType: evt.type,
+      entity: evt.entity,
+      entityId: evt.entityId,
+      read: false,
+      ts,
+    });
+  }
+
+  // 4. User-defined automation rules (exact type match + wildcard)
+  const exact = await ctx.db
+    .query("automations")
+    .withIndex("by_eventType", (q) => q.eq("eventType", evt.type))
+    .collect();
+  const wildcard = await ctx.db
+    .query("automations")
+    .withIndex("by_eventType", (q) => q.eq("eventType", "*"))
+    .collect();
+
+  for (const rule of [...exact, ...wildcard]) {
+    if (rule.enabled === false) continue;
+    const subject = fillTemplate(rule.subject || "Vanta · {{type}} — {{entityName}}", tplCtx);
+    const body = fillTemplate(
+      rule.body || "Event {{type}} on {{entityName}} by {{actor}}.",
+      tplCtx
+    );
+
+    if (rule.channel === "inapp" || !rule.channel) {
+      await ctx.db.insert("notifications", {
+        recipient: rule.recipient || undefined,
+        title: subject,
+        body,
+        eventType: evt.type,
+        entity: evt.entity,
+        entityId: evt.entityId,
+        read: false,
+        ts,
+      });
+    } else if (rule.channel === "email" && rule.recipient) {
+      const emailId = await ctx.db.insert("emailQueue", {
+        to: rule.recipient,
+        subject,
+        body,
+        status: "Queued",
+        attempts: 0,
+        eventType: evt.type,
+        ts,
+      });
+      await ctx.scheduler.runAfter(0, internal.engine.deliver, { emailId });
+    } else if (rule.channel === "webhook" && rule.webhookUrl) {
+      await ctx.scheduler.runAfter(0, internal.engine.deliver, {
+        webhookUrl: rule.webhookUrl,
+        payload: { ...tplCtx, entityId: evt.entityId, payload: evt.payload, ts },
+      });
+    }
+  }
+}
+
+/**
+ * Builds the standard list/add/update/remove/bulkImport functions for a table.
+ *
+ * @param table        Convex table name (e.g. "decisions")
+ * @param eventPrefix  Singular event namespace (e.g. "decision" → "decision.created")
+ * @param requireField Field that must be a non-empty string for a row to be
+ *                     written (used by tables whose schema requires it).
+ */
+export function makeCrud(table: string, eventPrefix: string, requireField?: string) {
+  // The generated DataModel narrows table names at deploy time; the factory is
+  // generic so it works for any registered table.
+  const t = table as never;
+
+  const list = query({
+    args: {},
+    handler: async (ctx) => {
+      await requireAuth(ctx);
+      return await ctx.db.query(t).collect();
+    },
+  });
+
+  const add = mutation({
+    args: { item: v.any() },
+    handler: async (ctx, args) => {
+      await requireAuth(ctx);
+      const { _id, _creationTime, id, sheetRow, ...rest } = (args.item ?? {}) as AnyRecord;
+      const clean = stripNulls(rest);
+      if (requireField && !(typeof clean[requireField] === "string" && (clean[requireField] as string).trim())) {
+        throw new Error(`"${requireField}" is required`);
+      }
+      const docId = await ctx.db.insert(t, clean as never);
+      await emitEvent(ctx, {
+        type: `${eventPrefix}.created`,
+        entity: table,
+        entityId: docId as unknown as string,
+        entityName: displayName(clean),
+      });
+      return docId;
+    },
+  });
+
+  const update = mutation({
+    args: { id: v.id(table), fields: v.any() },
+    handler: async (ctx, args) => {
+      await requireAuth(ctx);
+      const { _id, _creationTime, id, ...fields } = (args.fields ?? {}) as AnyRecord;
+      const existing = await ctx.db.get(args.id);
+      await ctx.db.patch(args.id, stripNulls(fields) as never);
+      await emitEvent(ctx, {
+        type: `${eventPrefix}.updated`,
+        entity: table,
+        entityId: args.id as unknown as string,
+        entityName: displayName((existing ?? {}) as AnyRecord),
+        payload: { changed: Object.keys(fields) },
+      });
+    },
+  });
+
+  const remove = mutation({
+    args: { id: v.id(table) },
+    handler: async (ctx, args) => {
+      await requireAuth(ctx);
+      const existing = await ctx.db.get(args.id);
+      await ctx.db.delete(args.id);
+      await emitEvent(ctx, {
+        type: `${eventPrefix}.deleted`,
+        entity: table,
+        entityId: args.id as unknown as string,
+        entityName: displayName((existing ?? {}) as AnyRecord),
+      });
+    },
+  });
+
+  const bulkImport = mutation({
+    args: { items: v.array(v.any()), replace: v.optional(v.boolean()) },
+    handler: async (ctx, args) => {
+      await requireAuth(ctx);
+      if (args.replace) {
+        const all = await ctx.db.query(t).collect();
+        for (const row of all) await ctx.db.delete(row._id);
+      }
+      let inserted = 0;
+      for (const item of args.items) {
+        const { _id, _creationTime, id, sheetRow, ...rest } = (item ?? {}) as AnyRecord;
+        const clean = stripNulls(rest);
+        if (Object.keys(clean).length === 0) continue;
+        if (requireField && !(typeof clean[requireField] === "string" && (clean[requireField] as string).trim())) continue;
+        // Preserve the old client-side id so historical references still resolve
+        if (typeof id === "string" && id) clean.legacyId = id;
+        await ctx.db.insert(t, clean as never);
+        inserted++;
+      }
+      await emitEvent(ctx, {
+        type: `${eventPrefix}.bulk_imported`,
+        entity: table,
+        payload: { inserted, replace: !!args.replace },
+      });
+      return { inserted };
+    },
+  });
+
+  return { list, add, update, remove, bulkImport };
+}
