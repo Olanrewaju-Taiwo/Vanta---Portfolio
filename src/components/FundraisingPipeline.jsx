@@ -10,13 +10,14 @@
  *   - Stage colour coding: Pipeline, In Progress, IC Review, Negotiation, Closed, On Hold
  *   - Admin-only "Add round" form (inline, collapsible)
  *
- * State is lifted to App — receives `fundraising` + `setFundraising` as props
- * so changes feed into the debounced Sheets save cycle.
+ * Data lives in Convex — receives the live `fundraising` list plus an `onAdd`
+ * handler that persists new rounds through a Convex mutation (which also
+ * emits a fundraising_round.created event onto the platform bus).
  *
  * Props:
- *   fundraising    {Array}    — array of fundraising round objects
- *   setFundraising {Function} — state setter passed from App
- *   isAdmin        {boolean}  — whether current user has admin privileges
+ *   fundraising {Array}    — array of fundraising round objects (from Convex)
+ *   onAdd       {Function} — called with the new round object to persist it
+ *   isAdmin     {boolean}  — whether current user has admin privileges
  */
 
 import React, { useState } from "react";
@@ -25,7 +26,7 @@ import { card, IS, lbl, btn } from "../styles.js";
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
-export default function FundraisingPipeline({ fundraising, setFundraising, isAdmin }) {
+export default function FundraisingPipeline({ fundraising, onAdd, isAdmin }) {
   // ── Form state ─────────────────────────────────────────────────────────────
   const [addingNew, setAddingNew] = useState(false);
   const [newDeal, setNewDeal] = useState({
@@ -58,10 +59,10 @@ export default function FundraisingPipeline({ fundraising, setFundraising, isAdm
   };
 
   /**
-   * Saves a new funding round with a generated ID.
+   * Persists a new funding round through the Convex mutation supplied by App.
    */
   const save = () => {
-    setFundraising((prev) => [...prev, { ...newDeal, id: "f_" + Date.now() }]);
+    onAdd(newDeal);
     setAddingNew(false);
   };
 

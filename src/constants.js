@@ -84,6 +84,186 @@ export const STAGE_META = {
   },
 };
 
+// ── EVO STAGE-GATE PROCESS ─────────────────────────────────────────────────────
+
+/**
+ * The eight-stage EVO (Emerging Venture Opportunity) stage-gate process from
+ * Trium's EVO Policy (POL-EVO-001, Sept 2025). Progression to the next stage
+ * requires passing that stage's Go/No-Go gate — users cannot skip stages.
+ *
+ * Each entry:
+ *   name     — stage title
+ *   objective— what the stage is for
+ *   artefact — primary artefact required to pass the gate
+ *   timebox  — policy time-box for the stage
+ *   tranche  — funding tranche unlocked at this stage
+ *   gate     — Go/No-Go criteria that must ALL be confirmed to advance
+ *   legacy   — the canonical portfolio `stage` value this maps to (kept in
+ *              sync so the Dashboard and Pipeline always agree)
+ */
+export const EVO_STAGES = [
+  {
+    name: "Sourcing", objective: "Capture and initial high-level filter of venture ideas",
+    artefact: "EVO Opportunity Summary (EOS)", timebox: "1–2 wks", tranche: "₦0–3m",
+    gate: [
+      "Venture Fit Score ≥ 7/10",
+      "Credible Venture Sponsor identified and assigned",
+    ],
+    legacy: "Idea",
+  },
+  {
+    name: "Triage", objective: "Validate the strategic and core economic thesis",
+    artefact: "Opportunity Thesis (5–7 slides)", timebox: "2 wks", tranche: "₦0–3m",
+    gate: [
+      "Score ≥ 18/28 on Venture Fit Scorecard (no zeros on criteria 1–4)",
+      "Plausible preliminary regulatory pathway identified",
+    ],
+    legacy: "Idea",
+  },
+  {
+    name: "Discovery & Pretotyping", objective: "Gather quantifiable evidence of demand and willingness to pay",
+    artefact: "Pretotype Plan & Scorecard · Interview Logs · Results Dashboard", timebox: "4 wks", tranche: "₦3–10m",
+    gate: [
+      "≥ 2 strong positive signals from pretotype experiments",
+      "Updated unit economics remain sane",
+    ],
+    legacy: "Pretotype",
+  },
+  {
+    name: "Feasibility", objective: "Pressure-test operational, technical and regulatory feasibility",
+    artefact: "Feasibility Pack", timebox: "3 wks", tranche: "₦20–80m",
+    gate: [
+      "No fatal regulatory or technical blockers identified",
+      "All high-priority risks have approved mitigation plans",
+      "CAC/LTV guardrails deemed achievable",
+    ],
+    legacy: "Pretotype",
+  },
+  {
+    name: "MVB Build", objective: "Build the Minimum Viable Business — smallest deployable learning unit",
+    artefact: "Signed-off MVB Launch Readiness Checklist", timebox: "6 wks", tranche: "₦20–80m",
+    gate: [
+      "MVB Launch Readiness Checklist status is Green",
+      "Signed pilot agreement with at least one anchor partner",
+    ],
+    legacy: "MVP",
+  },
+  {
+    name: "MVB Live / Pilot", objective: "Validate the business model with real customers in a controlled live environment",
+    artefact: "Live Traction Dashboard (GMV, Active Users, CAC, Retention, NPS)", timebox: "6 wks", tranche: "₦30–120m",
+    gate: [
+      "Hit ≥ 3 of 4 targets: GMV ≥ target",
+      "Take-rate within ±10% of plan",
+      "CAC payback ≤ 12 months",
+      "NPS ≥ 30",
+    ],
+    legacy: "MVP",
+  },
+  {
+    name: "PMF & Scale Plan", objective: "Confirm Product-Market Fit and formulate an evidence-based scale plan",
+    artefact: "Scale Investment Memo (validated by pilot traction)", timebox: "12 wks", tranche: "Bespoke",
+    gate: [
+      "Strong, stable retention curves exceeding sector benchmarks",
+      "Positive unit economics at pilot scale",
+      "Credible and funded 18-month scale plan approved",
+    ],
+    legacy: "Venture/Platform (Built)",
+  },
+  {
+    name: "Scale / Spin-Out", objective: "Execute the scale plan or strategic exit",
+    artefact: "Board Resolution & Final Investment Committee Memo", timebox: "Ongoing", tranche: "Bespoke",
+    gate: [
+      "Scale within Trium with dedicated capital, spin-in to a Group P&L,",
+      "form a JV / co-venture, or execute a value-preserving wind-down with IP reuse",
+    ],
+    legacy: "Venture/Platform (Invested)",
+  },
+];
+
+/**
+ * Maps a legacy portfolio `stage` value to a default EVO stage index for
+ * items that don't yet carry an explicit `evoStage`.
+ */
+export const EVO_FROM_LEGACY = {
+  "Idea": 1,
+  "Pretotype": 2,
+  "MVP": 4,
+  "Venture/Platform (Built)": 6,
+  "Venture/Platform (Invested)": 7,
+};
+
+/**
+ * Formal kill rules from the EVO Policy — surfaced in the Pipeline UI.
+ */
+export const EVO_KILL_RULES = [
+  "Two-Consecutive-Gate Miss → automatic wind-down trigger",
+  "KPI variance > 25% from plan on 2+ core KPIs for a gate period (without an approved corrective plan) → automatic wind-down trigger",
+];
+
+// ── DUE DILIGENCE DOMAINS ──────────────────────────────────────────────────────
+
+/**
+ * The seven due-diligence domains with their default checklists. Initialising
+ * diligence for a venture creates one record per domain; the overall
+ * diligence score is the average of per-domain scores (0–5 → %).
+ * Checklists derive from the EVO Policy appendices (Regulatory First-Look,
+ * MVB Launch Readiness) and the Venture OS module spec.
+ */
+export const DD_DOMAINS = [
+  { name: "Legal", checklist: [
+    "Corporate structure & cap table reviewed",
+    "Material contracts & MoUs reviewed",
+    "IP ownership & assignments verified",
+    "Licensing pathway & permissions mapped",
+    "Litigation & disputes checked",
+  ]},
+  { name: "Financial", checklist: [
+    "Historical financials reviewed",
+    "Unit economics validated (LTV / CAC / contribution margin)",
+    "18-month financial model stress-tested",
+    "Burn rate & runway verified",
+    "Tax & audit compliance checked",
+  ]},
+  { name: "Commercial", checklist: [
+    "Market size (TAM/SAM/SOM) validated",
+    "20–30 customer interviews completed",
+    "Competitive landscape mapped",
+    "Pricing & willingness-to-pay evidence gathered",
+    "Anchor partner / pilot agreements assessed",
+  ]},
+  { name: "Technical", checklist: [
+    "Architecture review (cloud-native, API-first)",
+    "Security baseline & penetration test reviewed",
+    "Scalability & feature-flag readiness confirmed",
+    "Technical debt assessed",
+    "Data schema & PII handling reviewed",
+  ]},
+  { name: "ESG", checklist: [
+    "Environmental impact screened",
+    "Social impact & consumer fairness reviewed",
+    "Governance structure assessed",
+    "Impact & ESG alignment scored",
+    "Vulnerable customer policy reviewed",
+  ]},
+  { name: "Operational", checklist: [
+    "SOPs & SLAs defined",
+    "Key-person dependencies mapped",
+    "BCP / DR plan tested",
+    "Third-party vendor risk reviewed",
+    "Operating cost model validated",
+  ]},
+  { name: "Product & Technology", checklist: [
+    "Critical user journeys defined",
+    "Product roadmap reviewed",
+    "Analytics & traction dashboard ready",
+    "KYC/KYB & AML/CFT flows configured",
+    "DPIA signed off",
+  ]},
+];
+
+export const DD_RISK_RATINGS = ["Low", "Medium", "High", "Critical"];
+export const DD_STATUSES     = ["Not Started", "In Progress", "Complete"];
+
 // ── RAG METADATA ───────────────────────────────────────────────────────────────
 
 /**

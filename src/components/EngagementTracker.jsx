@@ -12,13 +12,15 @@
  *   - "Mark done" button to mark pending engagements as Completed
  *   - Overdue next-action dates highlighted in red
  *
- * State is lifted to App — receives `engagements` + `setEngagements` as props
- * so changes feed into the debounced Sheets save cycle.
+ * Data lives in Convex — receives the live `engagements` list plus `onAdd`
+ * and `onComplete` handlers that persist through Convex mutations (each of
+ * which emits an event onto the platform bus).
  *
  * Props:
- *   engagements    {Array}    — array of engagement objects
- *   setEngagements {Function} — state setter passed from App
- *   isAdmin        {boolean}  — whether current user has admin privileges
+ *   engagements {Array}    — array of engagement objects (from Convex)
+ *   onAdd       {Function} — called with the new engagement object to persist it
+ *   onComplete  {Function} — called with an engagement id to mark it Completed
+ *   isAdmin     {boolean}  — whether current user has admin privileges
  */
 
 import React, { useState } from "react";
@@ -26,7 +28,7 @@ import { card, IS, lbl, btn } from "../styles.js";
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
-export default function EngagementTracker({ engagements, setEngagements, isAdmin }) {
+export default function EngagementTracker({ engagements, onAdd, onComplete, isAdmin }) {
   // ── Filter state ───────────────────────────────────────────────────────────
   const [search,   setSearch]   = useState("");
   const [fStatus,  setFStatus]  = useState("All");
@@ -45,7 +47,7 @@ export default function EngagementTracker({ engagements, setEngagements, isAdmin
   const filtered = engagements.filter(
     (e) =>
       (!search ||
-        e.contact.toLowerCase().includes(search.toLowerCase()) ||
+        (e.contact || "").toLowerCase().includes(search.toLowerCase()) ||
         (e.venture || "").toLowerCase().includes(search.toLowerCase())) &&
       (fStatus === "All" || e.status === fStatus)
   );
@@ -55,11 +57,10 @@ export default function EngagementTracker({ engagements, setEngagements, isAdmin
   const statusBg    = { Completed: "var(--accentBg)", Pending: "var(--accentBg)", "In Progress": "var(--accentBg)" };
 
   /**
-   * Saves a new engagement to the list with a generated ID.
-   * The parent App component's useEffect will pick up the change and schedule a Sheets save.
+   * Persists a new engagement through the Convex mutation supplied by App.
    */
   const save = () => {
-    setEngagements((prev) => [...prev, { ...newEng, id: "e_" + Date.now() }]);
+    onAdd(newEng);
     setAddingNew(false);
   };
 
@@ -67,8 +68,7 @@ export default function EngagementTracker({ engagements, setEngagements, isAdmin
    * Marks a single engagement as Completed.
    * @param {string} id - ID of the engagement to close.
    */
-  const markDone = (id) =>
-    setEngagements((prev) => prev.map((e) => (e.id === id ? { ...e, status: "Completed" } : e)));
+  const markDone = (id) => onComplete(id);
 
   return (
     <div>

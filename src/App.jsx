@@ -2,11 +2,17 @@
  * App.jsx — thin shell / root component
  *
  * This file wires together all the extracted components and provides the
- * top-level application frame: session timeout, Convex mutations,
- * data loading from Google Sheets, and the renderView() dispatcher.
+ * top-level application frame: session timeout, Convex data layer, and the
+ * renderView() dispatcher.
+ *
+ * Data architecture: EVERYTHING lives in Convex — portfolio, decisions,
+ * actions, investors, engagements, fundraising and services are all
+ * relational tables. Google Sheets is now only a legacy import source:
+ * a one-time seed migrates old Sheets data into empty Convex tables, and
+ * the admin "Re-sync" performs a full Sheets → Convex replace.
  *
  * What lives here:
- *   - useQuery / useMutation calls for the portfolio table
+ *   - useQuery / useMutation calls for every Convex table
  *   - Auth state (signOut via useAuthActions)
  *   - Session timeout (30-minute inactivity → signOut; 25-minute warning)
  *   - handleUpdateIdea, handleAddIdea, handleHideItem, handleMoveToBank, handleMoveToDashboard
@@ -58,6 +64,11 @@ const CRMView             = React.lazy(() => import("./components/CRMView.jsx"))
 const MPRView             = React.lazy(() => import("./components/MPRView.jsx"));
 const AppConfig           = React.lazy(() => import("./components/AppConfig.jsx"));
 const ActivityView        = React.lazy(() => import("./components/ActivityView.jsx"));
+const PipelineView            = React.lazy(() => import("./components/PipelineView.jsx"));
+const InvestorRelationsView   = React.lazy(() => import("./components/InvestorRelationsView.jsx"));
+const DueDiligenceView        = React.lazy(() => import("./components/DueDiligenceView.jsx"));
+const InvestmentCommitteeView = React.lazy(() => import("./components/InvestmentCommitteeView.jsx"));
+const AutomationsView         = React.lazy(() => import("./components/AutomationsView.jsx"));
 
 // ── CONSTANTS ──────────────────────────────────────────────────────────────────
 
@@ -84,6 +95,11 @@ const VIEW_LABELS = {
   config:      "Display Settings",
   activity:    "Activity",
   mpr:         "Single View",
+  pipeline:    "Investment Pipeline",
+  ir:          "Investor Relations",
+  diligence:   "Due Diligence",
+  committee:   "Investment Committee",
+  automations: "Automations & Notifications",
 };
 
 /** Session timeout constants — inactivity thresholds. */
@@ -173,6 +189,11 @@ export default function App() {
     "/config":      "config",
     "/activity":    "activity",
     "/mpr":         "mpr",
+    "/pipeline":            "pipeline",
+    "/investor-relations":  "ir",
+    "/diligence":           "diligence",
+    "/committee":           "committee",
+    "/automations":         "automations",
   };
   const VIEW_TO_PATH = Object.fromEntries(Object.entries(PATH_TO_VIEW).map(([k, v]) => [v, k]));
 
@@ -269,14 +290,62 @@ export default function App() {
     })
     .map((p) => ({ ...p, id: p._id }));
 
-  // ── Supporting data (from Google Sheets, loaded on mount) ─────────────────
-  const [services,    setServices]    = useState([]);
-  const [decisions,   setDecisions]   = useState([]);
-  const [actions,     setActions]     = useState([]);
-  const [investors,   setInvestors]   = useState([]);
-  const [engagements, setEngagements] = useState([]);
-  const [fundraising, setFundraising] = useState([]);
-  const [auditLog,    setAuditLog]    = useState(() => LS.get("vanta3_audit") || []);
+  // ── Supporting data — all relational, all in Convex ───────────────────────
+  const cvxDecisions    = useQuery(api.decisions.list);
+  const cvxActions      = useQuery(api.actions.list);
+  const cvxInvestors    = useQuery(api.investors.list);
+  const cvxEngagements  = useQuery(api.engagements.list);
+  const cvxFundraising  = useQuery(api.fundraising.list);
+  const cvxServices     = useQuery(api.services.list);
+  const cvxCapitalCalls = useQuery(api.capitalCalls.list);
+  const cvxLpReports    = useQuery(api.lpReports.list);
+  const cvxDocuments    = useQuery(api.documents.list);
+  const cvxDiligence    = useQuery(api.diligence.list);
+  const cvxIcMemos      = useQuery(api.icMemos.list);
+  const cvxCommitments  = useQuery(api.commitments.list);
+
+  // Components historically key on `id`; Convex documents use `_id`.
+  const withId = (rows) => (rows ?? []).map((r) => ({ ...r, id: r._id }));
+  const decisions    = withId(cvxDecisions);
+  const actions      = withId(cvxActions);
+  const investors    = withId(cvxInvestors);
+  const engagements  = withId(cvxEngagements);
+  const fundraising  = withId(cvxFundraising);
+  const services     = withId(cvxServices);
+  const capitalCalls = withId(cvxCapitalCalls);
+  const lpReports    = withId(cvxLpReports);
+  const documents    = withId(cvxDocuments);
+  const diligence    = withId(cvxDiligence);
+  const icMemos      = withId(cvxIcMemos);
+  const commitments  = withId(cvxCommitments);
+
+  // Mutations for the supporting tables
+  const addDecisionMut     = useMutation(api.decisions.add);
+  const updDecisionMut     = useMutation(api.decisions.update);
+  const updActionMut       = useMutation(api.actions.update);
+  const addInvestorMut     = useMutation(api.investors.add);
+  const addEngagementMut   = useMutation(api.engagements.add);
+  const updEngagementMut   = useMutation(api.engagements.update);
+  const addFundraisingMut  = useMutation(api.fundraising.add);
+  const addCapitalCallMut  = useMutation(api.capitalCalls.add);
+  const updCapitalCallMut  = useMutation(api.capitalCalls.update);
+  const addLpReportMut     = useMutation(api.lpReports.add);
+  const updLpReportMut     = useMutation(api.lpReports.update);
+  const addDocumentMut     = useMutation(api.documents.add);
+  const addDiligenceMut    = useMutation(api.diligence.add);
+  const updDiligenceMut    = useMutation(api.diligence.update);
+  const addCommitmentMut   = useMutation(api.commitments.add);
+  const updCommitmentMut   = useMutation(api.commitments.update);
+
+  // Bulk importers — used by the one-time Sheets migration + admin Re-sync
+  const seedDecisionsMut   = useMutation(api.decisions.bulkImport);
+  const seedActionsMut     = useMutation(api.actions.bulkImport);
+  const seedInvestorsMut   = useMutation(api.investors.bulkImport);
+  const seedEngagementsMut = useMutation(api.engagements.bulkImport);
+  const seedFundraisingMut = useMutation(api.fundraising.bulkImport);
+  const seedServicesMut    = useMutation(api.services.bulkImport);
+
+  const [auditLog, setAuditLog] = useState(() => LS.get("vanta3_audit") || []);
 
   // ── UI state ───────────────────────────────────────────────────────────────
   const [isAdmin,  setIsAdmin]  = useState(false);
@@ -288,53 +357,58 @@ export default function App() {
 
   // Sync / import state
   const [syncStatus,      setSyncStatus]      = useState("loading");
-  const [syncError,       setSyncError]       = useState("");
   const [loadingMsgIdx,   setLoadingMsgIdx]   = useState(0);
   const [importingSheets, setImportingSheets] = useState(false);
   const [importMsg,       setImportMsg]       = useState("");
   const [duplicates,      setDuplicates]      = useState([]);
   const [showDuplicates,  setShowDuplicates]  = useState(false);
 
-  // ── Refs for debounced Sheets save ────────────────────────────────────────
-  const saveTimerRef    = useRef(null);
-  const pollTimerRef    = useRef(null);
-  const decisionsRef    = useRef([]);
-  const actionsRef      = useRef([]);
-  const investorsRef    = useRef([]);
-  const engagementsRef  = useRef([]);
-  const fundraisingRef  = useRef([]);
-  const hasLoaded          = useRef(false); // prevents saving before first load completes
-  const hasTriggeredLoad   = useRef(false); // ensures initial load fires exactly once
+  // ── One-time migration guard ───────────────────────────────────────────────
+  const hasSeededRef = useRef(false); // ensures the Sheets → Convex seed fires at most once per session
 
-  // ── Convex loading state ───────────────────────────────────────────────────
+  // ── Convex loading state — app is ready once every table has answered ─────
   useEffect(() => {
-    if (cvxPortfolio === undefined) setSyncStatus("loading");
-    else setSyncStatus("synced");
-  }, [cvxPortfolio]);
+    const pending = [cvxPortfolio, cvxDecisions, cvxActions, cvxInvestors, cvxEngagements, cvxFundraising, cvxServices, cvxCapitalCalls, cvxLpReports, cvxDocuments]
+      .some((q) => q === undefined);
+    setSyncStatus(pending ? "loading" : "synced");
+  }, [cvxPortfolio, cvxDecisions, cvxActions, cvxInvestors, cvxEngagements, cvxFundraising, cvxServices, cvxCapitalCalls, cvxLpReports, cvxDocuments]);
 
-  // ── Initial load — wait for auth token before fetching Sheets data ─────────
+  // ── One-time migration: seed empty Convex tables from Google Sheets ────────
+  // Runs once per session after auth + queries settle. Only tables that are
+  // still empty get seeded, so Convex stays the source of truth afterwards.
   // authToken is null until Convex auth initialises; firing before it's ready
   // would send an unauthenticated request and receive a 401.
   useEffect(() => {
-    if (!authToken || hasTriggeredLoad.current) return;
-    hasTriggeredLoad.current = true;
-    loadFromSheets();
-  }, [authToken]);
-
-  // Poll /api/state every 30 s — only start after auth is ready
-  useEffect(() => {
-    if (!authToken) return;
-    pollTimerRef.current = setInterval(async () => {
+    const loaded = [cvxDecisions, cvxActions, cvxInvestors, cvxEngagements, cvxFundraising, cvxServices];
+    if (!authToken || hasSeededRef.current || loaded.some((q) => q === undefined)) return;
+    hasSeededRef.current = true;
+    if (loaded.every((q) => q.length > 0)) return; // nothing to migrate
+    (async () => {
       try {
         const res  = await authFetch("/api/state");
         const data = await res.json();
-        if (!res.ok) return;
-        if (data.services?.length > 0) setServices(data.services);
-        setSyncStatus("synced");
-      } catch { /* fail silently */ }
-    }, 30000);
-    return () => { if (pollTimerRef.current) clearInterval(pollTimerRef.current); };
-  }, [authToken]);
+        if (!res.ok) throw new Error(data.error || "Sheets fetch failed");
+        const seeds = [
+          [cvxDecisions,   data.decisions,   seedDecisionsMut],
+          [cvxActions,     data.actions,     seedActionsMut],
+          [cvxInvestors,   data.investors,   seedInvestorsMut],
+          [cvxEngagements, data.engagements, seedEngagementsMut],
+          [cvxFundraising, data.fundraising, seedFundraisingMut],
+          [cvxServices,    data.services,    seedServicesMut],
+        ];
+        let migrated = 0;
+        for (const [current, incoming, seed] of seeds) {
+          if (current.length === 0 && (incoming?.length ?? 0) > 0) {
+            const r = await seed({ items: incoming });
+            migrated += r.inserted ?? 0;
+          }
+        }
+        if (migrated > 0) setImportMsg(`✓ Migrated ${migrated} records from Google Sheets into Convex.`);
+      } catch (e) {
+        console.warn("Sheets migration skipped:", e.message);
+      }
+    })();
+  }, [authToken, cvxDecisions, cvxActions, cvxInvestors, cvxEngagements, cvxFundraising, cvxServices]);
 
   // Rotate loading messages while waiting for first load
   useEffect(() => {
@@ -344,39 +418,10 @@ export default function App() {
   }, [syncStatus]);
 
   /**
-   * Loads all supporting data (decisions, actions, investors, engagements,
-   * fundraising, services) from the /api/state endpoint.
-   * Portfolio data lives in Convex and is NOT fetched here.
-   */
-  const loadFromSheets = async () => {
-    hasLoaded.current = false;
-    setSyncStatus("loading");
-    try {
-      const res = await authFetch("/api/state");
-      if (res.status === 401) throw new Error("Session expired — please sign out and sign back in.");
-      if (res.status === 503) throw new Error("Server misconfiguration — CONVEX_SITE_URL not set in Vercel.");
-      let data;
-      try { data = await res.json(); } catch { throw new Error(`Server error (HTTP ${res.status}) — check Vercel logs.`); }
-      if (!res.ok) throw new Error(data.error || "Load failed");
-      setServices(data.services?.length  > 0 ? data.services  : []);
-      setDecisions(data.decisions   || []);
-      setActions(data.actions       || []);
-      setInvestors(data.investors   || []);
-      setEngagements(data.engagements || []);
-      setFundraising(data.fundraising || []);
-      setSyncStatus("synced");
-    } catch (err) {
-      console.error("Load error:", err.message);
-      setSyncError(err.message);
-      setSyncStatus("error");
-    } finally {
-      setTimeout(() => { hasLoaded.current = true; }, 0);
-    }
-  };
-
-  /**
-   * Atomically replaces the Convex portfolio with the latest data from Sheets.
-   * Uses bulkImport with replace:true so the operation is a single mutation.
+   * Full Sheets → Convex re-sync (admin action).
+   * Atomically replaces the Convex portfolio with the latest data from Sheets,
+   * then replaces every supporting table that has data in Sheets. Tables with
+   * no Sheets data are left untouched so Convex-native records survive.
    */
   const importFromSheets = async () => {
     setImportingSheets(true);
@@ -397,7 +442,23 @@ export default function App() {
       console.log("[Re-sync] Sheets returned:", activeItems.length, "portfolio,", bankItems.length, "bank");
       const result = await bulkImportMut({ items: allItems, replace: true });
       console.log("[Re-sync] Convex inserted:", result.inserted);
-      setImportMsg(`✓ Synced ${result.inserted} initiatives — ${activeItems.length} pipeline, ${bankItems.length} bank.`);
+
+      // Supporting tables: full replace, but only where Sheets actually has data
+      const crmSeeds = [
+        [data.decisions,   seedDecisionsMut],
+        [data.actions,     seedActionsMut],
+        [data.investors,   seedInvestorsMut],
+        [data.engagements, seedEngagementsMut],
+        [data.fundraising, seedFundraisingMut],
+        [data.services,    seedServicesMut],
+      ];
+      let crmCount = 0;
+      for (const [incoming, seed] of crmSeeds) {
+        if ((incoming?.length ?? 0) === 0) continue;
+        const r = await seed({ items: incoming, replace: true });
+        crmCount += r.inserted ?? 0;
+      }
+      setImportMsg(`✓ Synced ${result.inserted} initiatives (${activeItems.length} pipeline, ${bankItems.length} bank) + ${crmCount} CRM records.`);
     } catch (e) {
       setImportMsg("Sync failed: " + e.message);
     }
@@ -452,50 +513,8 @@ export default function App() {
     setImportingSheets(false);
   };
 
-  // ── Debounced save for non-portfolio Sheets data ───────────────────────────
-  const scheduleAllSave = useCallback(() => {
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    setSyncStatus("saving");
-    saveTimerRef.current = setTimeout(async () => {
-      try {
-        const vs = {
-          __decisions:   decisionsRef.current,
-          __actions:     actionsRef.current,
-          __investors:   investorsRef.current,
-          __engagements: engagementsRef.current,
-          __fundraising: fundraisingRef.current,
-        };
-        const res = await authFetch("/api/state", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "saveVantaState", vantaState: vs }),
-        });
-        const d = await res.json();
-        if (!res.ok) throw new Error(d.error || "Save failed");
-        setSyncStatus("synced");
-      } catch (err) {
-        console.error("Save error:", err.message);
-        setSyncStatus("error");
-        setSyncError(err.message);
-      }
-    }, 1200);
-  }, []);
-
-  // Keep refs in sync with state so the debounced save always uses latest data
-  useEffect(() => { decisionsRef.current   = decisions;   }, [decisions]);
-  useEffect(() => { actionsRef.current     = actions;     }, [actions]);
-  useEffect(() => { investorsRef.current   = investors;   }, [investors]);
-  useEffect(() => { engagementsRef.current = engagements; }, [engagements]);
-  useEffect(() => { fundraisingRef.current = fundraising; }, [fundraising]);
-
   // Persist audit log locally (capped at 200 entries)
   useEffect(() => { LS.set("vanta3_audit", auditLog.slice(-200)); }, [auditLog]);
-
-  // Trigger a Sheets save whenever CRM-related state changes (after initial load)
-  useEffect(() => {
-    if (!hasLoaded.current) return;
-    scheduleAllSave();
-  }, [decisions, actions, investors, engagements, fundraising]);
 
   // ── Admin PIN verification ─────────────────────────────────────────────────
   const verifyPin = () => {
@@ -759,15 +778,15 @@ export default function App() {
         return (
           <Decisions
             decisions={decisions} actions={actions} isAdmin={isAdmin}
-            onUpdateDecision={(id, s) => setDecisions((prev) => prev.map((d) => d.id === id ? { ...d, status: s } : d))}
-            onUpdateAction={(id, s) =>   setActions((prev) =>   prev.map((a) => a.id === id ? { ...a, status: s } : a))}
+            onUpdateDecision={(id, s) => updDecisionMut({ id, fields: { status: s } })}
+            onUpdateAction={(id, s)   => updActionMut({ id, fields: { status: s } })}
           />
         );
       case "services":
         return (
           <ServicesView
             services={services} dark={dark} isAdmin={isAdmin}
-            onImport={(d) => { if (d.services) setServices(d.services); }}
+            onImport={(d) => { if (d.services?.length) seedServicesMut({ items: d.services, replace: true }); }}
           />
         );
       case "bank":
@@ -776,22 +795,85 @@ export default function App() {
         );
       case "investors":
         return (
-          <InvestorDB investors={investors} setInvestors={setInvestors} isAdmin={isAdmin} />
+          <InvestorDB
+            investors={investors}
+            onAdd={(contact) => addInvestorMut({ item: contact })}
+            isAdmin={isAdmin}
+          />
         );
       case "engagements":
         return (
           <EngagementTracker
-            engagements={engagements} setEngagements={setEngagements} isAdmin={isAdmin}
+            engagements={engagements}
+            onAdd={(eng) => addEngagementMut({ item: eng })}
+            onComplete={(id) => updEngagementMut({ id, fields: { status: "Completed" } })}
+            isAdmin={isAdmin}
           />
         );
       case "fundraising":
         return (
           <FundraisingPipeline
-            fundraising={fundraising} setFundraising={setFundraising} isAdmin={isAdmin}
+            fundraising={fundraising}
+            onAdd={(deal) => addFundraisingMut({ item: deal })}
+            isAdmin={isAdmin}
           />
         );
       case "crm":
         return <CRMView />;
+      case "pipeline":
+        return (
+          <PipelineView
+            portfolio={portfolio}
+            diligence={diligence}
+            icMemos={icMemos}
+            documents={documents}
+            isEditor={isEditor}
+            onSelectIdea={openIdea}
+            onUpdate={(id, changes) => handleUpdateIdea(id, changes, null, null, null)}
+            onGatePassed={(decision) => addDecisionMut({ item: decision })}
+          />
+        );
+      case "ir":
+        return (
+          <InvestorRelationsView
+            investors={investors}
+            capitalCalls={capitalCalls}
+            lpReports={lpReports}
+            documents={documents}
+            commitments={commitments}
+            fundraising={fundraising}
+            isEditor={isEditor}
+            isMobile={isMobile}
+            onAddCall={(c) => addCapitalCallMut({ item: c })}
+            onUpdateCall={(id, fields) => updCapitalCallMut({ id, fields })}
+            onAddReport={(r) => addLpReportMut({ item: r })}
+            onUpdateReport={(id, fields) => updLpReportMut({ id, fields })}
+            onAddDocument={(d) => addDocumentMut({ item: d })}
+            onAddCommitment={(c) => addCommitmentMut({ item: c })}
+            onUpdateCommitment={(id, fields) => updCommitmentMut({ id, fields })}
+            onNav={(v) => navTo(v)}
+          />
+        );
+      case "diligence":
+        return (
+          <DueDiligenceView
+            portfolio={portfolio}
+            diligence={diligence}
+            isEditor={isEditor}
+            onAdd={(item) => addDiligenceMut({ item })}
+            onUpdate={(id, fields) => updDiligenceMut({ id, fields })}
+          />
+        );
+      case "committee":
+        return (
+          <InvestmentCommitteeView
+            portfolio={portfolio}
+            diligence={diligence}
+            isEditor={isEditor}
+          />
+        );
+      case "automations":
+        return isAdmin ? <AutomationsView /> : null;
       default:
         return null;
     }
@@ -877,25 +959,6 @@ export default function App() {
         </div>
       )}
 
-      {/* ── Error banner ── */}
-      {syncStatus === "error" && (
-        <div
-          style={{
-            background: "var(--accentBg)", borderBottom: "1px solid var(--accent)",
-            padding: "10px 18px", display: "flex", alignItems: "center", justifyContent: "space-between",
-            gap: 12, fontSize: 13, color: "var(--accent)", zIndex: 200, flexShrink: 0,
-          }}
-        >
-          <span><strong>Connection error:</strong> {syncError || "Could not reach Google Sheets."} — Data may be stale.</span>
-          <button
-            onClick={loadFromSheets}
-            style={{ background: "var(--accent)", color: "#fff", border: "none", borderRadius: 6, padding: "4px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
-          >
-            Retry
-          </button>
-        </div>
-      )}
-
       {/* ── Session warning banner ── */}
       {sessionWarning && (
         <div
@@ -978,6 +1041,8 @@ export default function App() {
             currentView={view}
             onHome={() => navTo("home")}
             onNav={navTo}
+            onBack={() => navigate(-1)}
+            onForward={() => navigate(1)}
             onToggleTheme={toggle}
             onSignOut={doSignOut}
             dark={dark}

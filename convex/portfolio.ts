@@ -1,17 +1,6 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
-
-function stripNulls(obj: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(obj).filter(([, val]) => val !== null && val !== undefined)
-  );
-}
-
-// Shared auth guard — throws if the caller is not a signed-in Vanta user.
-async function requireAuth(ctx: { auth: { getUserIdentity: () => Promise<unknown> } }) {
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity) throw new Error("Unauthenticated");
-}
+import { emitEvent, requireAuth, stripNulls } from "./lib_crud";
 
 export const list = query({
   args: {},
@@ -31,7 +20,12 @@ export const add = mutation({
       .withIndex("by_name", (q) => q.eq("name", rest.name))
       .first();
     if (existing) return existing._id;
-    return await ctx.db.insert("portfolio", stripNulls(rest));
+    const docId = await ctx.db.insert("portfolio", stripNulls(rest) as never);
+    await emitEvent(ctx, {
+      type: "venture.created", entity: "portfolio",
+      entityId: docId as unknown as string, entityName: rest.name,
+    });
+    return docId;
   },
 });
 
@@ -40,7 +34,18 @@ export const update = mutation({
   handler: async (ctx, args) => {
     await requireAuth(ctx);
     const { _id, id, ...fields } = args.fields;
-    await ctx.db.patch(args.id, stripNulls(fields));
+    const existing = await ctx.db.get(args.id);
+    await ctx.db.patch(args.id, stripNulls(fields) as never);
+    const changed = Object.keys(fields);
+    // Stage-gate moves are first-class events; everything else is an update
+    const isGateMove = changed.includes("evoStage") || changed.includes("stage");
+    await emitEvent(ctx, {
+      type: isGateMove ? "venture.stage_changed" : "venture.updated",
+      entity: "portfolio",
+      entityId: args.id as unknown as string,
+      entityName: existing?.name,
+      payload: { changed },
+    });
   },
 });
 
@@ -48,7 +53,12 @@ export const remove = mutation({
   args: { id: v.id("portfolio") },
   handler: async (ctx, args) => {
     await requireAuth(ctx);
+    const existing = await ctx.db.get(args.id);
     await ctx.db.delete(args.id);
+    await emitEvent(ctx, {
+      type: "venture.deleted", entity: "portfolio",
+      entityId: args.id as unknown as string, entityName: existing?.name,
+    });
   },
 });
 

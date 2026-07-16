@@ -23,6 +23,7 @@ export default function TeamAccess() {
   // ── Convex data + mutations ────────────────────────────────────────────────
   const users         = useQuery(api.userRoles.list) ?? [];
   const setRoleMut    = useMutation(api.userRoles.set);
+  const inviteMut     = useMutation(api.userRoles.invite);
   const removeRoleMut = useMutation(api.userRoles.remove);
 
   // undefined means the query is still loading; [] means loaded but empty
@@ -50,7 +51,7 @@ export default function TeamAccess() {
     setErr("");
     setSuccess("");
     try {
-      await setRoleMut({
+      await inviteMut({
         email:      newEmail.trim().toLowerCase(),
         role:       newRole,
         name:       newName.trim() || undefined,
@@ -59,9 +60,9 @@ export default function TeamAccess() {
       setNewEmail("");
       setNewName("");
       setNewIsAssessor(false);
-      setSuccess("Access granted.");
+      setSuccess("Access approved. A password-setup email is being sent.");
     } catch {
-      setErr("Could not grant access. Please try again.");
+      setErr("Could not approve access and send the invitation. Please try again.");
     }
     setSaving(false);
   }
@@ -115,7 +116,7 @@ export default function TeamAccess() {
 
       {/* ── Grant Access form ── */}
       <div style={{ ...card, marginBottom: 20 }}>
-        <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 16 }}>Grant Access</div>
+        <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 16 }}>Approve &amp; Invite</div>
         <form onSubmit={addUser} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
@@ -176,7 +177,7 @@ export default function TeamAccess() {
               disabled={saving || !newEmail.trim()}
               style={{ ...btn(true), padding: "10px 24px", fontSize: 14, flexShrink: 0 }}
             >
-              {saving ? "Adding…" : "Grant Access"}
+              {saving ? "Sending…" : "Approve & Send Invite"}
             </button>
           </div>
           {/* Feedback banners */}
