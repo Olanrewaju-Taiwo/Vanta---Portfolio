@@ -98,13 +98,13 @@ export default function RiskRadar({ portfolio, decisions, actions }) {
 
   // Colour maps for severity levels
   const sevColor = {
-    critical: "var(--red)",
-    high:     "var(--gold)",
+    critical: "var(--accent)",
+    high:     "var(--accent)",
     medium:   "var(--accent)",
   };
   const sevBg = {
-    critical: "var(--redBg)",
-    high:     "var(--goldBg)",
+    critical: "var(--accentBg)",
+    high:     "var(--accentBg)",
     medium:   "var(--accentBg)",
   };
 

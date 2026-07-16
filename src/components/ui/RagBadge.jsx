@@ -28,8 +28,8 @@ export default function RagBadge({ rag, dark }) {
   return (
     <span
       style={{
-        background: dark ? r.darkBg : r.lightBg,
-        color: dark ? r.darkText : r.lightText,
+        background: dark ? "#1D1B18" : "#FFF4ED",
+        color: "var(--accent)",
         fontSize: 12,
         fontWeight: 600,
         padding: "3px 10px",

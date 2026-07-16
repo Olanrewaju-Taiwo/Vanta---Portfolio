@@ -52,7 +52,8 @@ export default function InitiativeProfile({
   const [sendStatus,     setSendStatus]     = useState({ err: "", ok: "" });
 
   // Stage navigation
-  const m          = STAGE_META[idea.stage] || STAGE_META["Sunsetted"];
+  const sourceMeta = STAGE_META[idea.stage] || STAGE_META["Sunsetted"];
+  const m          = { ...sourceMeta, color: "var(--accent)", lightBg: "#FFF4ED", lightText: "var(--accent)", darkBg: "#1D1B18", darkText: "#F97316" };
   const idx        = STAGES.indexOf(idea.stage);
   const nextStage  = idx >= 0 && idx < STAGES.length - 1 ? STAGES[idx + 1] : null;
   const prevStage  = idx > 0 ? STAGES[idx - 1] : null;
@@ -124,8 +125,8 @@ export default function InitiativeProfile({
               style={{
                 fontSize: 12, fontWeight: 600,
                 padding: "3px 10px", borderRadius: 20,
-                border: `1px solid ${idea.phase === "Live" ? "var(--teal)" : "var(--gold)"}`,
-                color: idea.phase === "Live" ? "var(--teal)" : "var(--gold)",
+                border: `1px solid ${idea.phase === "Live" ? "var(--accent)" : "var(--accent)"}`,
+                color: idea.phase === "Live" ? "var(--accent)" : "var(--accent)",
               }}
             >
               {idea.phase || "—"}
@@ -135,7 +136,7 @@ export default function InitiativeProfile({
             {idea.source === "external" && (
               <span
                 style={{
-                  background: "var(--purpleBg)", color: "var(--purple)",
+                  background: "var(--accentBg)", color: "var(--accent)",
                   fontSize: 12, fontWeight: 600, padding: "3px 10px", borderRadius: 20,
                 }}
               >
@@ -178,7 +179,7 @@ export default function InitiativeProfile({
           {canEdit && onMoveToBank && (
             <button
               onClick={() => onMoveToBank(idea)}
-              style={{ ...btn(false), fontSize: 13, color: "var(--purple)", border: "1px solid var(--purple)40" }}
+              style={{ ...btn(false), fontSize: 13, color: "var(--accent)", border: "1px solid var(--accent)40" }}
             >
               Move to Bank
             </button>
@@ -196,7 +197,7 @@ export default function InitiativeProfile({
             <button
               onClick={sendToTriumAssess}
               disabled={sending}
-              style={{ ...btn(false), fontSize: 13, color: "var(--teal)", border: "1px solid var(--teal)40" }}
+              style={{ ...btn(false), fontSize: 13, color: "var(--accent)", border: "1px solid var(--accent)40" }}
             >
               {sending ? "Sending…" : "Send to TriumAssess ↗"}
             </button>
@@ -238,10 +239,10 @@ export default function InitiativeProfile({
         <div
           style={{
             ...card, marginBottom: 18,
-            background: "var(--goldBg)", border: "1px solid var(--gold)40",
+            background: "var(--accentBg)", border: "1px solid var(--accent)40",
           }}
         >
-          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 6, color: "var(--gold)" }}>
+          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 6, color: "var(--accent)" }}>
             Demote {idea.name} to {STAGE_META[prevStage]?.short}?
           </div>
           <div style={{ fontSize: 14, color: "var(--textMuted)", marginBottom: 12 }}>
@@ -250,7 +251,7 @@ export default function InitiativeProfile({
           <div style={{ display: "flex", gap: 8 }}>
             <button
               onClick={() => { upd("stage")(prevStage); setDemoting(false); }}
-              style={{ ...btn(false), fontSize: 14, color: "var(--gold)", border: "1px solid var(--gold)" }}
+              style={{ ...btn(false), fontSize: 14, color: "var(--accent)", border: "1px solid var(--accent)" }}
             >
               Confirm Demote
             </button>
@@ -266,10 +267,10 @@ export default function InitiativeProfile({
         <div
           style={{
             ...card, marginBottom: 18,
-            background: "var(--redBg)", border: "1px solid var(--red)40",
+            background: "var(--accentBg)", border: "1px solid var(--accent)40",
           }}
         >
-          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 6, color: "var(--red)" }}>
+          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 6, color: "var(--accent)" }}>
             Remove {idea.name} from Vanta?
           </div>
           <div style={{ fontSize: 14, color: "var(--textMuted)", marginBottom: 12 }}>
@@ -293,7 +294,7 @@ export default function InitiativeProfile({
       {sendStatus.ok && (
         <div
           style={{
-            fontSize: 13, color: "var(--teal)", background: "var(--tealBg)",
+            fontSize: 13, color: "var(--accent)", background: "var(--accentBg)",
             padding: "10px 14px", borderRadius: 8, marginBottom: 14,
           }}
         >
@@ -303,7 +304,7 @@ export default function InitiativeProfile({
       {sendStatus.err && (
         <div
           style={{
-            fontSize: 13, color: "var(--red)", background: "var(--redBg)",
+            fontSize: 13, color: "var(--accent)", background: "var(--accentBg)",
             padding: "10px 14px", borderRadius: 8, marginBottom: 14,
           }}
         >
@@ -492,8 +493,8 @@ export default function InitiativeProfile({
                       onClick={() => upd("rating")(i)}
                       style={{
                         width: 30, height: 30, borderRadius: "50%",
-                        background: i <= (idea.rating || 0) ? "var(--gold)" : "var(--inputBg)",
-                        border: `1px solid ${i <= (idea.rating || 0) ? "var(--gold)" : "var(--cardBorder)"}`,
+                        background: i <= (idea.rating || 0) ? "var(--accent)" : "var(--inputBg)",
+                        border: `1px solid ${i <= (idea.rating || 0) ? "var(--accent)" : "var(--cardBorder)"}`,
                         cursor: "pointer",
                         display: "flex", alignItems: "center", justifyContent: "center",
                         fontSize: 13,

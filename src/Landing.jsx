@@ -90,22 +90,22 @@ export default function Landing() {
         {/* Pill badge */}
         <div style={{ display:"inline-flex", alignItems:"center", gap:8, background:O_DIM, border:`1px solid ${O_BORDER}`, borderRadius:20, padding:"6px 16px", marginBottom:32 }}>
           <span style={{ width:6, height:6, borderRadius:"50%", background:O, display:"inline-block", flexShrink:0 }}/>
-          <span style={{ fontSize:10, color:O, fontWeight:700, letterSpacing:2, textTransform:"uppercase" }}>Venture Building · Trium Limited</span>
+          <span style={{ fontSize:10, color:O, fontWeight:700, letterSpacing:2, textTransform:"uppercase" }}>Venture operations · Trium Limited</span>
         </div>
 
         <h1 style={{ fontSize: isMobile ? 36 : 62, fontWeight:900, lineHeight:1.06, letterSpacing:"-1.5px", margin:"0 0 28px", color:"#fff" }}>
-          Building Africa's<br/>
-          <span style={{ color:O }}>Next Generation</span><br/>
-          of Digital Ventures.
+          One operating view for<br/>
+          <span style={{ color:O }}>venture builders</span><br/>
+          and investment teams.
         </h1>
 
         <p style={{ fontSize: isMobile ? 15 : 17, lineHeight:1.85, color:"rgba(255,255,255,0.45)", maxWidth:540, margin:"0 auto 56px" }}>
-          Trium's internal intelligence platform — a single source of truth for portfolio performance, pipeline tracking, capital deployment, and strategic decision-making.
+          Vanta brings incubation pipelines, portfolio performance, capital deployment and investment decisions into one trusted workspace for the Digital Incubation and Investment teams.
         </p>
 
         {/* Stats */}
         <div style={{ display:"flex", justifyContent:"center", gap: isMobile ? 28 : 72, flexWrap:"wrap" }}>
-          {[["20+","Portfolio Companies"], ["5+","Years Building"], ["₦B+","Capital Deployed"]].map(([val, label]) => (
+          {[["01","Shared portfolio view"], ["02","Decision-ready pipeline"], ["03","Capital visibility"]].map(([val, label]) => (
             <div key={label} style={{ textAlign:"center" }}>
               <div style={{ fontSize: isMobile ? 30 : 40, fontWeight:900, color:O, lineHeight:1, letterSpacing:"-1px" }}>{val}</div>
               <div style={{ fontSize:10, color:"rgba(255,255,255,0.3)", marginTop:8, letterSpacing:1, textTransform:"uppercase" }}>{label}</div>
@@ -137,7 +137,7 @@ export default function Landing() {
               </h2>
               <p style={{ fontSize:13, color:"rgba(255,255,255,0.38)", lineHeight:1.65, margin:0 }}>
                 {mode === "signIn"
-                  ? "Sign in with your Trium credentials to access VANTA."
+                  ? "Sign in to review your pipeline, portfolio signals and investment priorities."
                   : "Your email must be pre-approved by an admin before you can register."}
               </p>
             </div>
@@ -177,7 +177,7 @@ export default function Landing() {
 
               {errMsg && (
                 <div style={{ display:"flex", alignItems:"flex-start", gap:8, background:"rgba(239,68,68,0.08)", border:"1px solid rgba(239,68,68,0.2)", borderRadius:8, padding:"10px 14px", marginTop:14 }}>
-                  <span style={{ color:"#F87171", fontSize:13, lineHeight:1.5 }}>{errMsg}</span>
+                  <span style={{ color:"#F97316", fontSize:13, lineHeight:1.5 }}>{errMsg}</span>
                 </div>
               )}
 
@@ -218,9 +218,9 @@ export default function Landing() {
       <section style={{ position:"relative", zIndex:10, borderTop:"1px solid rgba(255,255,255,0.05)", padding: isMobile ? "36px 24px" : "44px 56px" }}>
         <div style={{ maxWidth:900, margin:"0 auto", display:"grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3, 1fr)", gap: isMobile ? 20 : 32 }}>
           {[
-            ["◈", "Portfolio Intelligence", "Track all ventures across stages — from idea through to built and invested — with real-time RAG status."],
-            ["◎", "Capital Tracking",        "Monitor capital deployed, burn rates, and funding pipeline across every initiative in one view."],
-            ["◇", "Venture Assessment",      "Score and assess ideas with AI-assisted frameworks and structured human review workflows."],
+            ["◈", "Digital incubation", "Move ideas from intake through validation and stage-gate review with a clear evidence trail."],
+            ["◎", "Investment oversight", "See capital deployment, venture health, decisions and follow-ups in one executive view."],
+            ["◇", "Portfolio intelligence", "Give every review meeting a current, shared picture of priorities, risk and next action."],
           ].map(([icon, title, desc]) => (
             <div key={title} style={{ display:"flex", gap:14, alignItems:"flex-start" }}>
               <div style={{ fontSize:18, color:O, flexShrink:0, lineHeight:1, marginTop:2 }}>{icon}</div>

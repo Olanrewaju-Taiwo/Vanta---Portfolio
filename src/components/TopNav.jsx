@@ -22,7 +22,7 @@ const NAV_SECTIONS = (isAdmin) => [
     ],
   },
   {
-    label: "Operations", color: "#1B6FC8",
+    label: "Operations", color: "#F97316",
     items: [
       { id: "financials", icon: "payments",  label: "Financials" },
       { id: "services",   icon: "handshake", label: "Services" },
@@ -31,7 +31,7 @@ const NAV_SECTIONS = (isAdmin) => [
     ],
   },
   {
-    label: "Intelligence", color: "#12A67A",
+    label: "Intelligence", color: "#F97316",
     items: [
       { id: "mpr",    icon: "grid_view",   label: "Single View" },
       { id: "report", icon: "description", label: "Monthly Report" },
@@ -39,7 +39,7 @@ const NAV_SECTIONS = (isAdmin) => [
     ],
   },
   {
-    label: "Investor Relations", color: "#6B56E8",
+    label: "Investor Relations", color: "#F97316",
     items: [
       { id: "investors",   icon: "groups",      label: "Investors" },
       { id: "engagements", icon: "event",       label: "Engagements" },
@@ -52,7 +52,7 @@ const NAV_SECTIONS = (isAdmin) => [
       { id: "team",     icon: "admin_panel_settings", label: "Team Access" },
       { id: "config",   icon: "settings",             label: "Display Settings" },
       { id: "activity", icon: "monitoring",           label: "Activity" },
-      { id: "crm",      icon: "checklist",            label: "CRM Framework" },
+      { id: "crm",      icon: "checklist",            label: "CRM Readiness" },
     ],
   }] : []),
 ];

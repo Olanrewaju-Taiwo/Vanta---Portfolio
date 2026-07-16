@@ -30,7 +30,7 @@ export default function RatingDots({ rating }) {
             borderRadius: "50%",
             display: "inline-block",
             // Filled (gold) for positions at or below the rating; hollow otherwise
-            background: i <= (rating || 0) ? "var(--gold)" : "var(--cardBorder)",
+            background: i <= (rating || 0) ? "var(--accent)" : "var(--cardBorder)",
           }}
         />
       ))}

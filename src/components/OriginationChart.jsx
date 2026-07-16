@@ -30,25 +30,25 @@ const SEGMENTS = [
   {
     key: "venture",
     label: "Venture",
-    color: "#185FA5",
+    color: "#F97316",
     test: (p) => p.stage?.includes("Venture") || p.stage?.includes("Platform"),
   },
   {
     key: "mvp",
     label: "MVP",
-    color: "#1D9E75",
+    color: "#F97316",
     test: (p) => p.stage === "MVP",
   },
   {
     key: "pretotype",
     label: "Pretotype",
-    color: "#BA7517",
+    color: "#F97316",
     test: (p) => p.stage === "Pretotype",
   },
   {
     key: "idea",
     label: "Idea",
-    color: "#7F77DD",
+    color: "#F97316",
     test: (p) => p.stage === "Idea",
   },
   {

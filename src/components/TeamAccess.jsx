@@ -180,8 +180,8 @@ export default function TeamAccess() {
             </button>
           </div>
           {/* Feedback banners */}
-          {err     && <div style={{ fontSize: 13, color: "var(--red)",  background: "var(--redBg)",  padding: "8px 12px", borderRadius: 6 }}>{err}</div>}
-          {success && <div style={{ fontSize: 13, color: "var(--teal)", background: "var(--tealBg)", padding: "8px 12px", borderRadius: 6 }}>{success}</div>}
+          {err     && <div style={{ fontSize: 13, color: "var(--accent)",  background: "var(--accentBg)",  padding: "8px 12px", borderRadius: 6 }}>{err}</div>}
+          {success && <div style={{ fontSize: 13, color: "var(--accent)", background: "var(--accentBg)", padding: "8px 12px", borderRadius: 6 }}>{success}</div>}
         </form>
       </div>
 

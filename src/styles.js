@@ -86,8 +86,8 @@ export const btn = (primary, danger, ghost) => {
     boxShadow: "var(--accentGlow), var(--cardShadowSm)",
   };
   if (danger) return {
-    background: "var(--redBg)",
-    color: "var(--red)",
+    background: "var(--accentBg)",
+    color: "var(--accent)",
     border: "1px solid rgba(239,68,68,0.20)",
     borderRadius: 10,
     padding: "9px 20px",

@@ -684,7 +684,12 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
 
   // ── RENDER ───────────────────────────────────────────────────────────────────
   return (
-    <div data-theme={mprDark ? "dark" : "light"} style={{ position: "fixed", inset: 0, zIndex: 200 }}>
+    <div data-theme={mprDark ? "dark" : "light"} style={{
+      position: "fixed", inset: 0, zIndex: 200,
+      ...(mprDark
+        ? { "--teal": "#2DD4BF", "--tealBg": "rgba(45,212,191,0.09)", "--gold": "#FBBF24", "--goldBg": "rgba(251,191,36,0.09)", "--red": "#F87171", "--redBg": "rgba(248,113,113,0.09)", "--purple": "#A78BFA", "--purpleBg": "rgba(167,139,250,0.09)", "--green": "#34D399", "--greenBg": "rgba(52,211,153,0.09)" }
+        : { "--teal": "#0D9488", "--tealBg": "rgba(13,148,136,0.10)", "--gold": "#B45309", "--goldBg": "rgba(180,83,9,0.10)", "--red": "#DC2626", "--redBg": "rgba(220,38,38,0.08)", "--purple": "#7C6FDC", "--purpleBg": "rgba(124,111,220,0.10)", "--green": "#0F9D6E", "--greenBg": "rgba(15,157,110,0.10)" }),
+    }}>
 
       {/* ════ SCREEN UI ════ */}
       <div className="sv-screen" style={{

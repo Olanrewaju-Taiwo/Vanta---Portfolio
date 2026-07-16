@@ -248,16 +248,16 @@ Content:\n${content.slice(0, 5000)}`;
       <div style={{ marginBottom: 24 }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginBottom: 4 }}>
           <label style={{ fontSize: 14, fontWeight: 700, color: "var(--text)" }}>{label}</label>
-          {required && <span style={{ fontSize: 12, color: "var(--red)", fontWeight: 700 }}>*</span>}
+          {required && <span style={{ fontSize: 12, color: "var(--accent)", fontWeight: 700 }}>*</span>}
         </div>
         {required && <div style={{ fontSize: 11, color: "var(--textMuted)", marginBottom: 2 }}>Required</div>}
         {hint && <div style={{ fontSize: 12, color: "var(--textMuted)", marginBottom: 6, lineHeight: 1.5 }}>{hint}</div>}
 
         {type === "input" && (
-          <input value={form[k] || ""} onChange={sf(k)} style={{ ...IS, borderColor: hasErr ? "var(--red)" : undefined }} />
+          <input value={form[k] || ""} onChange={sf(k)} style={{ ...IS, borderColor: hasErr ? "var(--accent)" : undefined }} />
         )}
         {type === "select" && (
-          <select value={form[k] || ""} onChange={sf(k)} style={{ ...IS, cursor: "pointer", borderColor: hasErr ? "var(--red)" : undefined }}>
+          <select value={form[k] || ""} onChange={sf(k)} style={{ ...IS, cursor: "pointer", borderColor: hasErr ? "var(--accent)" : undefined }}>
             <option value="">Please select one.</option>
             {options.map((o) => <option key={o} value={o}>{o}</option>)}
           </select>
@@ -268,14 +268,14 @@ Content:\n${content.slice(0, 5000)}`;
               value={form[k] || ""}
               onChange={sf(k)}
               maxLength={2000}
-              style={{ ...IS, minHeight: 90, lineHeight: 1.65, borderColor: hasErr ? "var(--red)" : undefined }}
+              style={{ ...IS, minHeight: 90, lineHeight: 1.65, borderColor: hasErr ? "var(--accent)" : undefined }}
             />
             <div style={{ fontSize: 11, color: "var(--textDim)", textAlign: "right", marginTop: 2 }}>
               {(form[k] || "").length}/2000
             </div>
           </div>
         )}
-        {hasErr && <div style={{ fontSize: 12, color: "var(--red)", marginTop: 4 }}>{errors[k]}</div>}
+        {hasErr && <div style={{ fontSize: 12, color: "var(--accent)", marginTop: 4 }}>{errors[k]}</div>}
       </div>
     );
   };
@@ -295,7 +295,7 @@ Content:\n${content.slice(0, 5000)}`;
           }}
         >
           <div style={{ fontSize: 32, marginBottom: 12 }}>✓</div>
-          <div style={{ fontSize: 18, fontWeight: 700, color: "var(--teal)", marginBottom: 8 }}>
+          <div style={{ fontSize: 18, fontWeight: 700, color: "var(--accent)", marginBottom: 8 }}>
             Idea submitted successfully
           </div>
           <div style={{ fontSize: 14, color: "var(--textMuted)", marginBottom: 24, lineHeight: 1.6 }}>
@@ -334,7 +334,7 @@ Content:\n${content.slice(0, 5000)}`;
             <label style={{ fontSize: 14, fontWeight: 700, color: "var(--text)" }}>
               Are you submitting as an Individual or a Team?
             </label>
-            <span style={{ fontSize: 12, color: "var(--red)", fontWeight: 700 }}>*</span>
+            <span style={{ fontSize: 12, color: "var(--accent)", fontWeight: 700 }}>*</span>
           </div>
           <div style={{ fontSize: 11, color: "var(--textMuted)", marginBottom: 6 }}>Required</div>
           <div style={{ fontSize: 12, color: "var(--textMuted)", marginBottom: 8 }}>
@@ -360,7 +360,7 @@ Content:\n${content.slice(0, 5000)}`;
             ))}
           </div>
           {errors.submissionType && (
-            <div style={{ fontSize: 12, color: "var(--red)", marginTop: 4 }}>{errors.submissionType}</div>
+            <div style={{ fontSize: 12, color: "var(--accent)", marginTop: 4 }}>{errors.submissionType}</div>
           )}
         </div>
 
@@ -389,7 +389,7 @@ Content:\n${content.slice(0, 5000)}`;
             <label style={{ fontSize: 14, fontWeight: 700, color: "var(--text)" }}>
               What are the main value drivers for our ecosystem from this idea?
             </label>
-            <span style={{ fontSize: 12, color: "var(--red)", fontWeight: 700 }}>*</span>
+            <span style={{ fontSize: 12, color: "var(--accent)", fontWeight: 700 }}>*</span>
           </div>
           <div style={{ fontSize: 11, color: "var(--textMuted)", marginBottom: 6 }}>Required</div>
           <div style={{ fontSize: 12, color: "var(--textMuted)", marginBottom: 10 }}>Please select all that apply.</div>
@@ -423,7 +423,7 @@ Content:\n${content.slice(0, 5000)}`;
             ))}
           </div>
           {errors.valueDrivers && (
-            <div style={{ fontSize: 12, color: "var(--red)", marginTop: 6 }}>{errors.valueDrivers}</div>
+            <div style={{ fontSize: 12, color: "var(--accent)", marginTop: 6 }}>{errors.valueDrivers}</div>
           )}
         </div>
 
@@ -452,7 +452,7 @@ Content:\n${content.slice(0, 5000)}`;
             ) : file ? (
               <div>
                 <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text)", marginBottom: 4 }}>{file.name}</div>
-                <div style={{ fontSize: 12, color: "var(--teal)" }}>✓ Form pre-filled from document. Review fields above.</div>
+                <div style={{ fontSize: 12, color: "var(--accent)" }}>✓ Form pre-filled from document. Review fields above.</div>
               </div>
             ) : (
               <div>
@@ -461,7 +461,7 @@ Content:\n${content.slice(0, 5000)}`;
               </div>
             )}
           </div>
-          {extractErr && <div style={{ fontSize: 12, color: "var(--red)", marginTop: 6 }}>{extractErr}</div>}
+          {extractErr && <div style={{ fontSize: 12, color: "var(--accent)", marginTop: 6 }}>{extractErr}</div>}
           <input
             ref={fileRef} type="file" accept=".txt,.pdf,.docx" style={{ display: "none" }}
             onChange={(e) => handleFile(e.target.files?.[0])}
@@ -472,9 +472,9 @@ Content:\n${content.slice(0, 5000)}`;
         {Object.keys(errors).length > 0 && (
           <div
             style={{
-              padding: "10px 14px", background: "var(--redBg)",
-              border: "1px solid var(--red)40", borderRadius: 8, marginBottom: 16,
-              fontSize: 13, color: "var(--red)",
+              padding: "10px 14px", background: "var(--accentBg)",
+              border: "1px solid var(--accent)40", borderRadius: 8, marginBottom: 16,
+              fontSize: 13, color: "var(--accent)",
             }}
           >
             Please fill in all required fields before submitting.

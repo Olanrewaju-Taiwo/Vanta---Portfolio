@@ -28,8 +28,8 @@ export default function StageBadge({ stage, dark }) {
   return (
     <span
       style={{
-        background: dark ? m.darkBg : m.lightBg,
-        color: dark ? m.darkText : m.lightText,
+        background: dark ? "#1D1B18" : "#FFF4ED",
+        color: "var(--accent)",
         fontSize: 12,
         fontWeight: 600,
         padding: "3px 10px",

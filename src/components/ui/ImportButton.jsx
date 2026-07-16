@@ -82,7 +82,7 @@ export default function ImportButton({ tab, onImport, label }) {
         <span
           style={{
             fontSize: 12,
-            color: status.startsWith("✓") ? "var(--teal)" : "var(--red)",
+            color: status.startsWith("✓") ? "var(--accent)" : "var(--accent)",
           }}
         >
           {status}

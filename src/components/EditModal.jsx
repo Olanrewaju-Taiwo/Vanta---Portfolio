@@ -322,7 +322,7 @@ export default function EditModal({ idea, dark, isMobile, onSave, onClose }) {
           {err && (
             <div
               style={{
-                color: "var(--red)", background: "var(--redBg)",
+                color: "var(--accent)", background: "var(--accentBg)",
                 padding: "10px 14px", borderRadius: 8, fontSize: 13,
               }}
             >

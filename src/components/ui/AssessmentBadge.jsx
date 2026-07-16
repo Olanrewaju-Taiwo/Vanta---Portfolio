@@ -27,8 +27,8 @@ export default function AssessmentBadge({ status, score }) {
     return (
       <span
         style={{
-          background: "var(--tealBg)",
-          color: "var(--teal)",
+          background: "var(--accentBg)",
+          color: "var(--accent)",
           fontSize: 11,
           fontWeight: 600,
           padding: "2px 8px",
@@ -45,8 +45,8 @@ export default function AssessmentBadge({ status, score }) {
     return (
       <span
         style={{
-          background: "var(--goldBg)",
-          color: "var(--gold)",
+          background: "var(--accentBg)",
+          color: "var(--accent)",
           fontSize: 11,
           fontWeight: 600,
           padding: "2px 8px",

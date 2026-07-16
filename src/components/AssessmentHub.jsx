@@ -84,11 +84,11 @@ const ASSESS_CRITERIA = [
  * @returns {{ grade: string, label: string, color: string }}
  */
 function getGrade(score) {
-  if (score >= 86) return { grade: "A*", label: "Outstanding",     color: "#1D9E75" };
-  if (score >= 76) return { grade: "A",  label: "Excellent",       color: "#185FA5" };
-  if (score >= 66) return { grade: "B",  label: "Good",            color: "#534AB7" };
-  if (score >= 57) return { grade: "C",  label: "Average",         color: "#BA7517" };
-  return               { grade: "D",  label: "Below Threshold", color: "#E24B4A" };
+  if (score >= 86) return { grade: "A*", label: "Outstanding",     color: "#F97316" };
+  if (score >= 76) return { grade: "A",  label: "Excellent",       color: "#F97316" };
+  if (score >= 66) return { grade: "B",  label: "Good",            color: "#F97316" };
+  if (score >= 57) return { grade: "C",  label: "Average",         color: "#F97316" };
+  return               { grade: "D",  label: "Below Threshold", color: "#F97316" };
 }
 
 // ── EXCEL PARSER ───────────────────────────────────────────────────────────────
@@ -650,7 +650,7 @@ Reply ONLY with valid JSON (no markdown):
           {allAssessorNames.map((n) => <option key={n} value={n} />)}
         </datalist>
         {sessionAssessorName && (
-          <div style={{ fontSize: 12, color: "var(--teal)", whiteSpace: "nowrap" }}>
+          <div style={{ fontSize: 12, color: "var(--accent)", whiteSpace: "nowrap" }}>
             {myAssessedIdeas.size > 0
               ? `${myAssessedIdeas.size} assessed · ${myQueue.length} remaining`
               : `${myQueue.length} to assess`}
@@ -770,10 +770,10 @@ Reply ONLY with valid JSON (no markdown):
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
                   <span style={{ fontWeight: 700, fontSize: 15 }}>{idea.name}</span>
                   {idea._source === "queue" && (
-                    <span style={{ background: "var(--purpleBg)", color: "var(--purple)", fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 12 }}>Uploaded</span>
+                    <span style={{ background: "var(--accentBg)", color: "var(--accent)", fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 12 }}>Uploaded</span>
                   )}
                   {idea.assessmentStatus === "awaiting" && (
-                    <span style={{ background: "var(--goldBg)", color: "var(--gold)", fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 12 }}>⏳ Awaiting</span>
+                    <span style={{ background: "var(--accentBg)", color: "var(--accent)", fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 12 }}>⏳ Awaiting</span>
                   )}
                   {idea.stage && <StageBadge stage={idea.stage} dark={dark} />}
                 </div>
@@ -799,7 +799,7 @@ Reply ONLY with valid JSON (no markdown):
                       if (window.confirm(`Remove "${idea.name}" from the queue?`))
                         removeFromQueueMut({ id: idea._id });
                     }}
-                    style={{ ...btn(false), fontSize: 12, padding: "6px 12px", color: "var(--red)", border: "1px solid rgba(226,75,74,0.3)" }}
+                    style={{ ...btn(false), fontSize: 12, padding: "6px 12px", color: "var(--accent)", border: "1px solid rgba(226,75,74,0.3)" }}
                   >
                     Remove
                   </button>
@@ -860,7 +860,7 @@ Reply ONLY with valid JSON (no markdown):
                   ) : (
                     <button
                       onClick={() => { setMarkingAssessed(idea.id); setOverrideScore(""); setOverrideResult("passed"); }}
-                      style={{ ...btn(false), fontSize: 12, padding: "6px 12px", color: "var(--teal)", border: "1px solid rgba(29,158,117,0.35)" }}
+                      style={{ ...btn(false), fontSize: 12, padding: "6px 12px", color: "var(--accent)", border: "1px solid rgba(29,158,117,0.35)" }}
                     >
                       ✓ Mark Assessed
                     </button>
@@ -962,7 +962,7 @@ Reply ONLY with valid JSON (no markdown):
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <span style={{ fontSize: 18, fontWeight: 700 }}>{idea.name}</span>
                 {manualMode && (
-                  <span style={{ fontSize: 11, fontWeight: 700, background: "var(--goldBg)", color: "var(--gold)", padding: "2px 8px", borderRadius: 10 }}>Manual</span>
+                  <span style={{ fontSize: 11, fontWeight: 700, background: "var(--accentBg)", color: "var(--accent)", padding: "2px 8px", borderRadius: 10 }}>Manual</span>
                 )}
               </div>
               <div style={{ fontSize: 13, color: "var(--textMuted)" }}>{[idea.sector, idea.stage].filter(Boolean).join(" · ")}</div>
@@ -1053,7 +1053,7 @@ Reply ONLY with valid JSON (no markdown):
                 <div>
                   <div style={{ fontWeight: 700, fontSize: 14 }}>Idea Brief</div>
                   {tldr
-                    ? <div style={{ fontSize: 11, color: "var(--teal)", marginTop: 1 }}>AI-summarised · click "Read Full Details" for original text</div>
+                    ? <div style={{ fontSize: 11, color: "var(--accent)", marginTop: 1 }}>AI-summarised · click "Read Full Details" for original text</div>
                     : <div style={{ fontSize: 11, color: "var(--textMuted)", marginTop: 1 }}>Run AI Assessment to generate a TL;DR summary</div>
                   }
                 </div>
@@ -1184,7 +1184,7 @@ Reply ONLY with valid JSON (no markdown):
 
             {/* Overall comments */}
             <div style={{ ...card, marginBottom: 14 }}>
-              <div style={{ ...lbl, marginBottom: 4 }}>Overall Assessment Comments <span style={{ color: "var(--red)" }}>*</span></div>
+              <div style={{ ...lbl, marginBottom: 4 }}>Overall Assessment Comments <span style={{ color: "var(--accent)" }}>*</span></div>
               <textarea
                 rows={4} style={{ ...IS, minHeight: 90 }}
                 value={overallComments}
@@ -1194,7 +1194,7 @@ Reply ONLY with valid JSON (no markdown):
             </div>
 
             {submitOk && (
-              <div style={{ background: "var(--tealBg)", color: "var(--teal)", borderRadius: 8, padding: "10px 16px", fontSize: 13, fontWeight: 600, marginBottom: 14 }}>{submitOk}</div>
+              <div style={{ background: "var(--accentBg)", color: "var(--accent)", borderRadius: 8, padding: "10px 16px", fontSize: 13, fontWeight: 600, marginBottom: 14 }}>{submitOk}</div>
             )}
             <button
               onClick={submitAssessment}
@@ -1216,7 +1216,7 @@ Reply ONLY with valid JSON (no markdown):
               Claude will evaluate this idea across 7 venture assessment criteria.<br />
               You can accept, modify, or override each score before submitting.
             </div>
-            {aiErr && <div style={{ fontSize: 13, color: "var(--red)", marginBottom: 14, background: "var(--redBg)", borderRadius: 8, padding: "8px 14px" }}>{aiErr}</div>}
+            {aiErr && <div style={{ fontSize: 13, color: "var(--accent)", marginBottom: 14, background: "var(--accentBg)", borderRadius: 8, padding: "8px 14px" }}>{aiErr}</div>}
             <button onClick={runAI} disabled={aiLoading} style={{ ...btn(true), fontSize: 14, padding: "11px 28px", opacity: aiLoading ? 0.7 : 1 }}>
               {aiLoading ? "Analysing…" : "◈ Run AI Assessment"}
             </button>
@@ -1281,13 +1281,13 @@ Reply ONLY with valid JSON (no markdown):
                   <div style={{ display: "flex", gap: 8 }}>
                     <button
                       onClick={() => { updScore(c.key, "action", "accepted"); updScore(c.key, "score", aiS); }}
-                      style={{ background: hs.action === "accepted" ? "var(--tealBg)" : "var(--inputBg)", color: hs.action === "accepted" ? "var(--teal)" : "var(--textMuted)", border: "none", borderRadius: 7, padding: "6px 14px", fontSize: 12, fontWeight: hs.action === "accepted" ? 700 : 400, cursor: "pointer", fontFamily: "inherit", transition: "all 0.13s" }}
+                      style={{ background: hs.action === "accepted" ? "var(--accentBg)" : "var(--inputBg)", color: hs.action === "accepted" ? "var(--accent)" : "var(--textMuted)", border: "none", borderRadius: 7, padding: "6px 14px", fontSize: 12, fontWeight: hs.action === "accepted" ? 700 : 400, cursor: "pointer", fontFamily: "inherit", transition: "all 0.13s" }}
                     >
                       ✓ Accept ({aiS})
                     </button>
                     <button
                       onClick={() => updScore(c.key, "action", "modified")}
-                      style={{ background: hs.action === "modified" ? "var(--goldBg)" : "var(--inputBg)", color: hs.action === "modified" ? "var(--gold)" : "var(--textMuted)", border: "none", borderRadius: 7, padding: "6px 14px", fontSize: 12, fontWeight: hs.action === "modified" ? 700 : 400, cursor: "pointer", fontFamily: "inherit", transition: "all 0.13s" }}
+                      style={{ background: hs.action === "modified" ? "var(--accentBg)" : "var(--inputBg)", color: hs.action === "modified" ? "var(--accent)" : "var(--textMuted)", border: "none", borderRadius: 7, padding: "6px 14px", fontSize: 12, fontWeight: hs.action === "modified" ? 700 : 400, cursor: "pointer", fontFamily: "inherit", transition: "all 0.13s" }}
                     >
                       ✎ Modify
                     </button>
@@ -1330,7 +1330,7 @@ Reply ONLY with valid JSON (no markdown):
 
             {/* Submit */}
             {submitOk && (
-              <div style={{ background: "var(--tealBg)", color: "var(--teal)", borderRadius: 8, padding: "10px 16px", fontSize: 13, fontWeight: 600, marginBottom: 14 }}>
+              <div style={{ background: "var(--accentBg)", color: "var(--accent)", borderRadius: 8, padding: "10px 16px", fontSize: 13, fontWeight: 600, marginBottom: 14 }}>
                 {submitOk}
               </div>
             )}
@@ -1400,9 +1400,9 @@ Reply ONLY with valid JSON (no markdown):
           <div style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2,1fr)" : "repeat(4,1fr)", gap: 10, marginBottom: 20 }}>
             {[
               { label: "Ideas Assessed", value: totalIdeas,  color: "var(--text)",   bg: "var(--card)" },
-              { label: "Passed",         value: passed,      color: "#0F6E56",       bg: "#E1F5EE" },
-              { label: "Reserved",       value: reserved,    color: "#854F0B",       bg: "#FAEEDA" },
-              { label: "Declined",       value: declined,    color: "#9B2020",       bg: "#FDECEA" },
+              { label: "Passed",         value: passed,      color: "#F97316",       bg: "#FFF4ED" },
+              { label: "Reserved",       value: reserved,    color: "#F97316",       bg: "#FFF4ED" },
+              { label: "Declined",       value: declined,    color: "#F97316",       bg: "#FFF4ED" },
             ].map(({ label, value, color, bg }) => (
               <div key={label} style={{ background: bg, border: "1px solid var(--cardBorder)", borderRadius: 10, padding: "14px 16px", textAlign: "center" }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color, letterSpacing: "0.5px", textTransform: "uppercase", marginBottom: 4 }}>{label}</div>
@@ -1420,9 +1420,9 @@ Reply ONLY with valid JSON (no markdown):
         {totalIdeas > 0 && (
           <div style={{ fontSize: 11, color: "var(--textMuted)", marginBottom: 16, display: "flex", gap: 14, flexWrap: "wrap" }}>
             <span>Grade key:</span>
-            <span style={{ color: "#0F6E56" }}>A* ≥86, A ≥76 → <strong>Passed</strong></span>
-            <span style={{ color: "#854F0B" }}>B ≥66, C ≥57 → <strong>Reserved</strong></span>
-            <span style={{ color: "#9B2020" }}>D &lt;57 → <strong>Declined</strong></span>
+            <span style={{ color: "#F97316" }}>A* ≥86, A ≥76 → <strong>Passed</strong></span>
+            <span style={{ color: "#F97316" }}>B ≥66, C ≥57 → <strong>Reserved</strong></span>
+            <span style={{ color: "#F97316" }}>D &lt;57 → <strong>Declined</strong></span>
           </div>
         )}
 
@@ -1445,7 +1445,7 @@ Reply ONLY with valid JSON (no markdown):
                   await clearAllAssessments();
                   setSubmitOk("");
                 }}
-                style={{ ...btn(false), fontSize: 13, padding: "7px 16px", color: "var(--red)", border: "1px solid rgba(226,75,74,0.35)" }}
+                style={{ ...btn(false), fontSize: 13, padding: "7px 16px", color: "var(--accent)", border: "1px solid rgba(226,75,74,0.35)" }}
               >
                 ✕ Clear All Assessments
               </button>
@@ -1500,7 +1500,7 @@ Reply ONLY with valid JSON (no markdown):
                                     if (!window.confirm(`Clear all assessments for "${ideaName}"?`)) return;
                                     await clearByIdeaMut({ ideaName });
                                   }}
-                                  style={{ background: "none", border: "1px solid rgba(226,75,74,0.3)", borderRadius: 5, padding: "2px 8px", fontSize: 10, color: "var(--red)", cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
+                                  style={{ background: "none", border: "1px solid rgba(226,75,74,0.3)", borderRadius: 5, padding: "2px 8px", fontSize: 10, color: "var(--accent)", cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
                                 >
                                   ✕ Clear
                                 </button>
@@ -1511,7 +1511,7 @@ Reply ONLY with valid JSON (no markdown):
                         <td style={tdAssessorStyle}>
                           {assessorName}
                           {a?.assessmentType === "manual" && (
-                            <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, background: "var(--goldBg)", color: "var(--gold)", padding: "1px 6px", borderRadius: 8 }}>Manual</span>
+                            <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, background: "var(--accentBg)", color: "var(--accent)", padding: "1px 6px", borderRadius: 8 }}>Manual</span>
                           )}
                         </td>
                         {ASSESS_CRITERIA.map((c) => {
@@ -1602,7 +1602,7 @@ Reply ONLY with valid JSON (no markdown):
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
               {assessorStats.map(({ name, assessed, total, pct }) => {
-                const barColor = pct >= 80 ? "var(--teal)" : pct >= 50 ? "var(--accent)" : pct >= 25 ? "var(--gold)" : "var(--textMuted)";
+                const barColor = pct >= 80 ? "var(--accent)" : pct >= 50 ? "var(--accent)" : pct >= 25 ? "var(--accent)" : "var(--textMuted)";
                 const initials = name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
                 return (
                   <div key={name}>
@@ -1652,7 +1652,7 @@ Reply ONLY with valid JSON (no markdown):
         {[
           ["queue",    "Queue",    qCount   > 0 ? qCount   : null, "var(--accentBg)", "var(--accent)"],
           ["assess",   "Assess",   null, null, null],
-          ["log",      "Log",      logCount > 0 ? logCount : null, "var(--tealBg)",   "var(--teal)"],
+          ["log",      "Log",      logCount > 0 ? logCount : null, "var(--accentBg)",   "var(--accent)"],
           ...(isAdmin ? [["progress", "Progress", null, null, null]] : []),
         ].map(([id, label, badge, badgeBg, badgeColor]) => (
           <button key={id} onClick={() => setSubView(id)} style={tabStyle(subView === id)}>
