@@ -1,4 +1,4 @@
-import { internalAction, internalMutation, internalQuery, query } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { requireAdmin } from "./authz";
@@ -14,6 +14,38 @@ export const list = query({
     await requireAdmin(ctx);
     const rows = await ctx.db.query("invitations").collect();
     return rows.sort((a, b) => b.invitedAt - a.invitedAt).slice(0, 50);
+  },
+});
+
+/**
+ * Delete one invitation record. Deleting a pending invitation also kills its
+ * emailed link (the token no longer resolves) — the UI warns about this.
+ */
+export const remove = mutation({
+  args: { id: v.id("invitations") },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    await ctx.db.delete(args.id);
+  },
+});
+
+/**
+ * Clear the delivery history: removes accepted / revoked / failed records.
+ * Pending invitations are kept so outstanding emailed links keep working.
+ */
+export const clearHistory = mutation({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const rows = await ctx.db.query("invitations").collect();
+    let removed = 0;
+    for (const row of rows) {
+      if (row.status !== "pending") {
+        await ctx.db.delete(row._id);
+        removed++;
+      }
+    }
+    return { removed };
   },
 });
 

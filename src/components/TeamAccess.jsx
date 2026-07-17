@@ -44,11 +44,13 @@ function friendlyError(raw) {
 
 export default function TeamAccess() {
   // ── Convex data + mutations ────────────────────────────────────────────────
-  const users         = useQuery(api.userRoles.list) ?? [];
-  const invitations   = useQuery(api.userInvites.list) ?? [];
-  const setRoleMut    = useMutation(api.userRoles.set);
-  const inviteMut     = useMutation(api.userRoles.invite);
-  const removeRoleMut = useMutation(api.userRoles.remove);
+  const users            = useQuery(api.userRoles.list) ?? [];
+  const invitations      = useQuery(api.userInvites.list) ?? [];
+  const setRoleMut       = useMutation(api.userRoles.set);
+  const inviteMut        = useMutation(api.userRoles.invite);
+  const removeRoleMut    = useMutation(api.userRoles.remove);
+  const removeInviteMut  = useMutation(api.userInvites.remove);
+  const clearHistoryMut  = useMutation(api.userInvites.clearHistory);
 
   // undefined means the query is still loading; [] means loaded but empty
   const loading = users === undefined;
@@ -65,30 +67,54 @@ export default function TeamAccess() {
   // ── Handlers ───────────────────────────────────────────────────────────────
 
   /**
-   * Grants access to a new user by writing their email, optional name,
-   * and role to the userRoles table.
+   * Approves a new user, optionally sending the password-setup invitation
+   * email. Approval (userRoles) and the invite email are separate actions:
+   * "Approve Only" grants access silently; the invite can be emailed later
+   * from the Team Members list.
    */
-  async function addUser(e) {
-    e.preventDefault();
+  async function addUser(e, sendInvite = true) {
+    e?.preventDefault?.();
     if (!newEmail.trim()) return;
     setSaving(true);
     setErr("");
     setSuccess("");
     try {
-      await inviteMut({
+      const payload = {
         email:      newEmail.trim().toLowerCase(),
         role:       newRole,
         name:       newName.trim() || undefined,
         isAssessor: newRole === "viewer" ? false : newIsAssessor,
-      });
+      };
+      if (sendInvite) await inviteMut(payload);
+      else            await setRoleMut(payload);
       setNewEmail("");
       setNewName("");
       setNewIsAssessor(false);
-      setSuccess("Access approved. A password-setup email is being sent.");
+      setSuccess(sendInvite
+        ? "Access approved — a password-setup email is being sent."
+        : "Access approved. No email sent — use “Send Invite” next to the member when ready.");
     } catch {
-      setErr("Could not approve access and send the invitation. Please try again.");
+      setErr(sendInvite
+        ? "Could not approve access and send the invitation. Please try again."
+        : "Could not approve access. Please try again.");
     }
     setSaving(false);
+  }
+
+  /** Emails the password-setup invite to an already-approved member. */
+  async function sendInviteTo(u) {
+    setErr("");
+    try {
+      await inviteMut({
+        email: u.email,
+        role: u.role,
+        name: u.name || undefined,
+        isAssessor: u.isAssessor ?? false,
+      });
+      setSuccess(`Password-setup email is being sent to ${u.email}.`);
+    } catch {
+      setErr(`Could not send the invitation to ${u.email}.`);
+    }
   }
 
   /**
@@ -219,6 +245,15 @@ export default function TeamAccess() {
               </label>
             </div>
             <button
+              type="button"
+              disabled={saving || !newEmail.trim()}
+              onClick={(e) => addUser(e, false)}
+              style={{ ...btn(false, false, true), padding: "10px 20px", fontSize: 14, flexShrink: 0 }}
+              title="Grant access without sending an email — invite can be sent later"
+            >
+              {saving ? "…" : "Approve Only"}
+            </button>
+            <button
               type="submit"
               disabled={saving || !newEmail.trim()}
               style={{ ...btn(true), padding: "10px 24px", fontSize: 14, flexShrink: 0 }}
@@ -235,9 +270,24 @@ export default function TeamAccess() {
       {/* ── Invitation Delivery panel ── */}
       {invitations.length > 0 && (
         <div style={{ ...card, marginBottom: 20 }}>
-          <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>Invitation Delivery</div>
-          <div style={{ fontSize: 13, color: "var(--textMuted)", marginBottom: 16 }}>
-            Live status of password-setup emails — failures show the reason and can be re-sent.
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 14 }}>
+            <div style={{ fontWeight: 700, fontSize: 15 }}>Invitation Delivery</div>
+            <button
+              onClick={async () => {
+                const ok = await confirmDialog({
+                  title: "Clear invitation history?",
+                  message: "Accepted, revoked and failed records will be removed. Pending invitations are kept so their emailed links keep working.",
+                  confirmLabel: "Clear history",
+                  tone: "danger",
+                });
+                if (!ok) return;
+                const r = await clearHistoryMut();
+                setSuccess(`Cleared ${r.removed} invitation record${r.removed === 1 ? "" : "s"}.`);
+              }}
+              style={{ ...btn(false, false, true), padding: "4px 12px", fontSize: 11.5 }}
+            >
+              Clear history
+            </button>
           </div>
           <div>
             {invitations.slice(0, 10).map((inv, i) => {
@@ -271,6 +321,27 @@ export default function TeamAccess() {
                           Resend
                         </button>
                       )}
+                      <button
+                        title="Delete this record"
+                        onClick={async () => {
+                          const ok = await confirmDialog({
+                            title: "Delete invitation record?",
+                            message: inv.status === "pending"
+                              ? `This invitation to ${inv.email} is still pending — deleting it will make the emailed link stop working.`
+                              : `The ${inv.status} record for ${inv.email} will be removed from the history.`,
+                            confirmLabel: "Delete",
+                            tone: "danger",
+                          });
+                          if (ok) await removeInviteMut({ id: inv._id });
+                        }}
+                        style={{
+                          background: "none", border: "none", cursor: "pointer",
+                          color: "var(--textDim)", fontSize: 14, lineHeight: 1, padding: "2px 4px",
+                          fontFamily: "inherit",
+                        }}
+                      >
+                        ✕
+                      </button>
                     </div>
                   </div>
                   {errMsg && (
@@ -361,6 +432,13 @@ export default function TeamAccess() {
                     />
                     <span style={{ fontSize: 12, color: u.role === "viewer" ? "var(--textDim)" : "var(--text)" }}>Assessor</span>
                   </label>
+                  <button
+                    onClick={() => sendInviteTo(u)}
+                    title="Email this member their password-setup link"
+                    style={{ ...btn(false, false, true), padding: "4px 12px", fontSize: 12 }}
+                  >
+                    ✉ Send Invite
+                  </button>
                   <button
                     onClick={() => removeUser(u.email)}
                     style={{ ...btn(false, true), padding: "4px 10px", fontSize: 12 }}
