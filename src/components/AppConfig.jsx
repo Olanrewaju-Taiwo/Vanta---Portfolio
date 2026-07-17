@@ -13,6 +13,7 @@ import React, { useState, useEffect } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { DEFAULT_STAGE_CONFIG, DEFAULT_PHASE_CONFIG } from "../../convex/appConfig";
+import { confirmDialog } from "./ui/DialogHost.jsx";
 
 const O = "#F97316";
 
@@ -226,8 +227,13 @@ export default function AppConfig() {
     }
   };
 
-  const handleReset = () => {
-    if (!window.confirm("Reset all labels and colors back to their defaults?")) return;
+  const handleReset = async () => {
+    const ok = await confirmDialog({
+      title: "Reset display settings?",
+      message: "All stage and phase labels and colours will return to their defaults.",
+      confirmLabel: "Reset",
+    });
+    if (!ok) return;
     setStages(DEFAULT_STAGE_CONFIG.map((s) => ({ ...s })));
     setPhases(DEFAULT_PHASE_CONFIG.map((p) => ({ ...p })));
     setSaved(false);

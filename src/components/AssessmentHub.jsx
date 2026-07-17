@@ -30,6 +30,7 @@ import { api } from "../../convex/_generated/api";
 import { callClaude, parseJSON, authFetch } from "../utils.js";
 import { card, cardSm, IS, lbl, btn } from "../styles.js";
 import StageBadge from "./ui/StageBadge.jsx";
+import { confirmDialog, notifyDialog } from "./ui/DialogHost.jsx";
 
 // ── ASSESSMENT CRITERIA ────────────────────────────────────────────────────────
 
@@ -552,14 +553,14 @@ Reply ONLY with valid JSON (no markdown):
     if (!file) return;
     try {
       const ideas = await parseIdeaExcel(file);
-      if (!ideas.length) { alert("No valid ideas found in the file."); return; }
+      if (!ideas.length) { notifyDialog({ title: "Nothing to import", message: "No valid ideas were found in that file. Check that it has a name column and at least one data row.", tone: "danger" }); return; }
       let added = 0;
       for (const idea of ideas) {
         await addToQueueMut({ item: idea });
         added++;
       }
-      alert(`✓ ${added} idea${added > 1 ? "s" : ""} added to the assessment queue.`);
-    } catch (e) { alert("Upload error: " + e.message); }
+      notifyDialog({ title: "Upload complete", message: `${added} idea${added > 1 ? "s" : ""} added to the assessment queue.`, tone: "success" });
+    } catch (e) { notifyDialog({ title: "Upload failed", message: e.message, tone: "danger" }); }
     e.target.value = "";
   };
 
@@ -585,10 +586,10 @@ Reply ONLY with valid JSON (no markdown):
       "application/vnd.ms-powerpoint",
     ];
     if (!supported.includes(file.type)) {
-      alert("Unsupported file type. Please upload a PDF, DOCX, or PPTX file.");
+      notifyDialog({ title: "Unsupported file type", message: "Please upload a PDF, DOCX, or PPTX file.", tone: "danger" });
       return;
     }
-    if (file.size > 10_000_000) { alert("File too large (max 10 MB)."); return; }
+    if (file.size > 10_000_000) { notifyDialog({ title: "File too large", message: "The maximum upload size is 10 MB.", tone: "danger" }); return; }
     setFileUploading(true);
     try {
       const base64 = await new Promise((resolve, reject) => {
@@ -603,7 +604,7 @@ Reply ONLY with valid JSON (no markdown):
         body: JSON.stringify({ base64, mimeType: file.type, filename: file.name }),
       });
       const data = await res.json();
-      if (data.error) { alert("Parse error: " + data.error); return; }
+      if (data.error) { notifyDialog({ title: "Could not read the document", message: data.error, tone: "danger" }); return; }
       const f = data.fields || {};
       setManual({
         name:             f.name             || file.name.replace(/\.[^.]+$/, ""),
@@ -619,7 +620,7 @@ Reply ONLY with valid JSON (no markdown):
       });
       setShowManual(true);
     } catch (err) {
-      alert("Failed to parse document: " + err.message);
+      notifyDialog({ title: "Could not read the document", message: err.message, tone: "danger" });
     } finally {
       setFileUploading(false);
     }
@@ -795,9 +796,13 @@ Reply ONLY with valid JSON (no markdown):
                 {/* Admin: remove any uploaded idea */}
                 {isAdmin && idea._source === "queue" && (
                   <button
-                    onClick={() => {
-                      if (window.confirm(`Remove "${idea.name}" from the queue?`))
-                        removeFromQueueMut({ id: idea._id });
+                    onClick={async () => {
+                      const ok = await confirmDialog({
+                        title: "Remove from queue?",
+                        message: `"${idea.name}" will be removed from the assessment queue.`,
+                        confirmLabel: "Remove", tone: "danger",
+                      });
+                      if (ok) removeFromQueueMut({ id: idea._id });
                     }}
                     style={{ ...btn(false), fontSize: 12, padding: "6px 12px", color: "var(--accent)", border: "1px solid rgba(226,75,74,0.3)" }}
                   >
@@ -1441,7 +1446,12 @@ Reply ONLY with valid JSON (no markdown):
             {isAdmin && assessments.length > 0 && (
               <button
                 onClick={async () => {
-                  if (!window.confirm(`Clear ALL ${assessments.length} assessment record${assessments.length > 1 ? "s" : ""}? This cannot be undone.`)) return;
+                  const ok = await confirmDialog({
+                    title: "Clear all assessments?",
+                    message: `All ${assessments.length} assessment record${assessments.length > 1 ? "s" : ""} will be permanently deleted. This cannot be undone.`,
+                    confirmLabel: "Clear all", tone: "danger",
+                  });
+                  if (!ok) return;
                   await clearAllAssessments();
                   setSubmitOk("");
                 }}
@@ -1497,8 +1507,12 @@ Reply ONLY with valid JSON (no markdown):
                               {isAdmin && (
                                 <button
                                   onClick={async () => {
-                                    if (!window.confirm(`Clear all assessments for "${ideaName}"?`)) return;
-                                    await clearByIdeaMut({ ideaName });
+                                    const ok = await confirmDialog({
+                                      title: "Clear assessments?",
+                                      message: `All assessments for "${ideaName}" will be permanently deleted.`,
+                                      confirmLabel: "Clear", tone: "danger",
+                                    });
+                                    if (ok) await clearByIdeaMut({ ideaName });
                                   }}
                                   style={{ background: "none", border: "1px solid rgba(226,75,74,0.3)", borderRadius: 5, padding: "2px 8px", fontSize: 10, color: "var(--accent)", cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
                                 >

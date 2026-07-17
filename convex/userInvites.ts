@@ -1,6 +1,21 @@
-import { internalAction, internalMutation, internalQuery } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, query } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
+import { requireAdmin } from "./authz";
+
+/**
+ * Recent invitations with delivery status — powers the "Invitation Delivery"
+ * panel in Team Access so failed emails are visible (with the reason) instead
+ * of silently dying in the background.
+ */
+export const list = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const rows = await ctx.db.query("invitations").collect();
+    return rows.sort((a, b) => b.invitedAt - a.invitedAt).slice(0, 50);
+  },
+});
 
 export const getForDelivery = internalQuery({
   args: { invitationId: v.id("invitations") },

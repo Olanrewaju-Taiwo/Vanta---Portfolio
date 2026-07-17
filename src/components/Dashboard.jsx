@@ -12,6 +12,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { STAGES, STAGE_META as EXEC_STAGE_META, RAG_META as EXEC_RAG_META, PIPELINE_PHASE_META as EXEC_PIPELINE_PHASE_META } from "../constants.js";
 import { fmt } from "../utils.js";
 import { card, btn } from "../styles.js";
+import { confirmDialog } from "./ui/DialogHost.jsx";
 
 const O = "#F97316";
 
@@ -662,7 +663,14 @@ export default function Dashboard({
                       → Bank
                     </button>
                     <button
-                      onClick={() => { if (window.confirm(`Permanently delete '${p.name}'?`)) onDeleteItem(p._id || p.id); }}
+                      onClick={async () => {
+                        const ok = await confirmDialog({
+                          title: "Delete initiative?",
+                          message: `"${p.name}" will be permanently deleted. This cannot be undone.`,
+                          confirmLabel: "Delete", tone: "danger",
+                        });
+                        if (ok) onDeleteItem(p._id || p.id);
+                      }}
                       style={{ ...btn(false, true), fontSize: 12, padding: "4px 12px" }}
                     >Delete</button>
                   </div>
@@ -683,7 +691,14 @@ export default function Dashboard({
                   style={{ ...btn(false), fontSize: 13 }}
                 >Move all to Bank</button>
                 <button
-                  onClick={() => { if (window.confirm(`Permanently delete ${mgrSelected.size} items?`)) { [...mgrSelected].forEach((id) => onDeleteItem(id)); setMgrSelected(new Set()); setShowManager(false); } }}
+                  onClick={async () => {
+                    const ok = await confirmDialog({
+                      title: `Delete ${mgrSelected.size} initiatives?`,
+                      message: "The selected initiatives will be permanently deleted. This cannot be undone.",
+                      confirmLabel: "Delete all", tone: "danger",
+                    });
+                    if (ok) { [...mgrSelected].forEach((id) => onDeleteItem(id)); setMgrSelected(new Set()); setShowManager(false); }
+                  }}
                   style={{ ...btn(false, true), fontSize: 13 }}
                 >Delete selected</button>
               </div>
