@@ -1,5 +1,6 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
+import { requireEditor, requireAssessorOrEditor } from "./authz";
 
 async function requireAuth(ctx: { auth: { getUserIdentity: () => Promise<unknown> } }) {
   const identity = await ctx.auth.getUserIdentity();
@@ -34,7 +35,7 @@ export const save = mutation({
     assessmentType:  v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requireAssessorOrEditor(ctx); // scoring is for assessors/editors
     const existing = await ctx.db
       .query("assessments")
       .withIndex("by_key", (q) => q.eq("key", args.key))
@@ -48,7 +49,7 @@ export const save = mutation({
 export const remove = mutation({
   args: { id: v.id("assessments") },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requireEditor(ctx); // destructive — editors only
     await ctx.db.delete(args.id);
   },
 });
@@ -56,7 +57,7 @@ export const remove = mutation({
 export const clearByIdea = mutation({
   args: { ideaName: v.string() },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requireEditor(ctx); // destructive — editors only
     const records = await ctx.db
       .query("assessments")
       .withIndex("by_idea", (q) => q.eq("ideaName", args.ideaName))
@@ -68,7 +69,7 @@ export const clearByIdea = mutation({
 export const clearAll = mutation({
   args: {},
   handler: async (ctx) => {
-    await requireAuth(ctx);
+    await requireEditor(ctx); // destructive — editors only
     const all = await ctx.db.query("assessments").collect();
     await Promise.all(all.map((a) => ctx.db.delete(a._id)));
   },

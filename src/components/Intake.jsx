@@ -211,7 +211,7 @@ Content:\n${content.slice(0, 5000)}`;
       valueDrivers: form.valueDrivers.join(", "),
       additionalContext: form.additionalDetails,
       problem: form.problem,
-      milestones: "Submitted via Idea Intake", nextStep: "Review and assess in TriumAssess",
+      milestones: "Submitted via Idea Intake", nextStep: "Review and assess in the Assessment hub",
       source: "external", rag: "Amber", burnRate: null, runway: null, revenueMTD: null,
       assessmentStatus: sendNow ? "awaiting" : "not_assessed", assessmentScore: null,
     };
@@ -223,7 +223,7 @@ Content:\n${content.slice(0, 5000)}`;
 
     try {
       setSaveMsg(sendNow
-        ? "✓ Idea saved to pipeline and queued for TriumAssess."
+        ? "✓ Idea saved to pipeline and queued for assessment."
         : "✓ Idea saved to pipeline."
       );
     } catch (e) {
@@ -500,11 +500,11 @@ Content:\n${content.slice(0, 5000)}`;
             disabled={saving}
             style={{ ...btn(true), fontSize: 14, flex: 1, minWidth: 200 }}
           >
-            {saving ? "Saving…" : "Save + Send to TriumAssess →"}
+            {saving ? "Saving…" : "Save + Send to Assessment →"}
           </button>
         </div>
         <div style={{ fontSize: 11, color: "var(--textMuted)", marginTop: 8 }}>
-          "Save + Send to TriumAssess" immediately queues the idea for scoring by assessors.
+          "Save + Send to Assessment" immediately queues the idea for scoring by assessors.
         </div>
       </div>
     </div>

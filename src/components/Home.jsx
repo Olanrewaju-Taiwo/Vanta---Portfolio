@@ -198,7 +198,7 @@ export default function Home({
 
   const smallCards = [
     { id: "bank_view",   icon: "lightbulb",   label: "Idea Bank",       desc: `${bank.length} concepts in the pipeline`,                 color: "#F97316", badge: 0 },
-    { id: "assess",      icon: "fact_check",  label: "TriumAssess",     desc: "Score and evaluate pending ideas",                        color: O,         badge: pendingAssess },
+    { id: "assess",      icon: "fact_check",  label: "Assessment",      desc: "Score and evaluate pending ideas",                        color: O,         badge: pendingAssess },
     { id: "financials",  icon: "account_balance_wallet", label: "Financials", desc: `${totalDeployed ? fmt(totalDeployed) : "—"} deployed to date`, color: "#F97316", badge: 0 },
     { id: "mpr",         icon: "grid_view",   label: "Single View",     desc: "Boardroom presentation mode",                             color: "#F97316", badge: 0 },
     { id: "ask",         icon: "smart_toy",   label: "AI Ask",          desc: "Ask questions about the portfolio",                       color: O,         badge: 0, special: true },

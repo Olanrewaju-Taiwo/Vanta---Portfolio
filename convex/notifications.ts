@@ -8,6 +8,7 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 import { callerEmail } from "./lib_crud";
+import { requireEditor } from "./authz";
 
 /** The caller's inbox: direct notifications + broadcasts, newest first. */
 export const listMine = query({
@@ -49,7 +50,7 @@ export const push = mutation({
     entityId:  v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await callerEmail(ctx); // auth guard
+    await requireEditor(ctx); // viewers cannot broadcast notifications
     return await ctx.db.insert("notifications", { ...args, read: false, ts: Date.now() });
   },
 });

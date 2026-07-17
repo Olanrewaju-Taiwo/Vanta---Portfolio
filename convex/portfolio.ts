@@ -1,6 +1,7 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 import { emitEvent, requireAuth, stripNulls } from "./lib_crud";
+import { requireEditor } from "./authz";
 
 export const list = query({
   args: {},
@@ -32,7 +33,7 @@ export const add = mutation({
 export const update = mutation({
   args: { id: v.id("portfolio"), fields: v.any() },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requireEditor(ctx); // viewers are read-only
     const { _id, id, ...fields } = args.fields;
     const existing = await ctx.db.get(args.id);
     await ctx.db.patch(args.id, stripNulls(fields) as never);
@@ -52,7 +53,7 @@ export const update = mutation({
 export const remove = mutation({
   args: { id: v.id("portfolio") },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requireEditor(ctx); // viewers are read-only
     const existing = await ctx.db.get(args.id);
     await ctx.db.delete(args.id);
     await emitEvent(ctx, {
@@ -65,7 +66,7 @@ export const remove = mutation({
 export const fixTabs = mutation({
   args: { idsToBank: v.array(v.id("portfolio")) },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requireEditor(ctx); // viewers are read-only
     for (const id of args.idsToBank) {
       await ctx.db.patch(id, { portfolioTab: "bank" });
     }
@@ -79,7 +80,7 @@ export const cleanupAndFix = mutation({
     idsToBank:   v.array(v.id("portfolio")),
   },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requireEditor(ctx); // viewers are read-only
     for (const id of args.idsToDelete) await ctx.db.delete(id);
     for (const id of args.idsToBank)   await ctx.db.patch(id, { portfolioTab: "bank" });
     return { deleted: args.idsToDelete.length, moved: args.idsToBank.length };
@@ -89,7 +90,7 @@ export const cleanupAndFix = mutation({
 export const bulkImport = mutation({
   args: { items: v.array(v.any()), tab: v.optional(v.string()), replace: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requireEditor(ctx); // viewers are read-only
     if (args.replace) {
       const all = await ctx.db.query("portfolio").collect();
       for (const item of all) await ctx.db.delete(item._id);

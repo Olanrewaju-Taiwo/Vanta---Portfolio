@@ -186,7 +186,7 @@ function MemoDetail({ memo, diligence, isEditor, onBack }) {
               ))}
             </div>
 
-            {!decided && (
+            {!decided && isEditor && (
               <>
                 <textarea placeholder="Vote comment (optional)…" value={comment} onChange={(e) => setComment(e.target.value)} style={{ ...IS, minHeight: 44, fontSize: 12.5, marginBottom: 8 }} />
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 6, marginBottom: 8 }}>

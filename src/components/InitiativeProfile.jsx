@@ -80,7 +80,7 @@ export default function InitiativeProfile({
         idea.assessmentStatus,
         "awaiting"
       );
-      setSendStatus({ err: "", ok: "✓ Queued for TriumAssess — assessors will see it in the Assessment Hub." });
+      setSendStatus({ err: "", ok: "✓ Queued for assessment — assessors will see it in the Assessment hub." });
     } catch (e) {
       setSendStatus({ err: "Failed: " + e.message, ok: "" });
     }
@@ -199,7 +199,7 @@ export default function InitiativeProfile({
               disabled={sending}
               style={{ ...btn(false), fontSize: 13, color: "var(--accent)", border: "1px solid var(--accent)40" }}
             >
-              {sending ? "Sending…" : "Send to TriumAssess ↗"}
+              {sending ? "Sending…" : "Send to Assessment ↗"}
             </button>
           )}
         </div>
@@ -551,7 +551,7 @@ export default function InitiativeProfile({
                 textAlign: "center", cursor: "pointer", fontFamily: "inherit",
               }}
             >
-              ◈ Assess in TriumAssess →
+              ◈ Open Assessment →
             </button>
           </div>
         </div>

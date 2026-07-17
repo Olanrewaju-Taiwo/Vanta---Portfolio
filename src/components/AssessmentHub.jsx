@@ -1656,7 +1656,7 @@ Reply ONLY with valid JSON (no markdown):
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16, flexWrap: "wrap", gap: 12 }}>
         <div>
-          <div style={{ fontSize: 26, fontWeight: 900, letterSpacing: "-0.5px" }}>TriumAssess</div>
+          <div style={{ fontSize: 26, fontWeight: 900, letterSpacing: "-0.5px" }}>Assessment</div>
           <div style={{ fontSize: 13, color: "var(--textMuted)", marginTop: 2 }}>Idea Assessment Centre · Trium Venture Studio</div>
         </div>
       </div>

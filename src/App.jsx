@@ -80,7 +80,7 @@ const VIEW_LABELS = {
   dashboard:   "Portfolio Dashboard",
   bank_view:   "Idea Bank",
   intake:      "Idea Intake",
-  assess:      "TriumAssess",
+  assess:      "Assessment",
   financials:  "Financials",
   risk:        "Risk Radar",
   report:      "Monthly Report",
@@ -249,13 +249,13 @@ export default function App() {
   }, [signOut]);
 
   // ── Role-based access ──────────────────────────────────────────────────────
-  // superAdmin → auto-gets isAdmin (no PIN needed)
-  // admin      → isEditor (can edit initiatives, cannot manage users or config)
-  // viewer     → read-only
+  // Roles come from the server (userRoles table) and are enforced server-side
+  // on every mutation. The client PIN only unlocks admin UI for users whose
+  // server role is already admin/superAdmin — viewers gain nothing from it.
+  // superAdmin → full admin UI automatically
+  // admin      → editor everywhere; admin UI after PIN unlock
+  // viewer     → strictly read-only
   const myRole = useQuery(api.userRoles.getCurrentRole);
-  useEffect(() => {
-    if (myRole?.role === "superAdmin") setIsAdmin(true);
-  }, [myRole]);
 
   // ── Convex portfolio mutations ─────────────────────────────────────────────
   const cvxPortfolio      = useQuery(api.portfolio.list);
@@ -349,9 +349,12 @@ export default function App() {
   const [auditLog, setAuditLog] = useState(() => LS.get("vanta3_audit") || []);
 
   // ── UI state ───────────────────────────────────────────────────────────────
-  const [isAdmin,  setIsAdmin]  = useState(false);
-  // isEditor: true for admin, superAdmin, or PIN-based admin
-  const isEditor = isAdmin || myRole?.role === "admin" || myRole?.role === "superAdmin";
+  const [pinUnlocked, setPinUnlocked] = useState(false);
+  const roleIsEditor = myRole?.role === "admin" || myRole?.role === "superAdmin";
+  // isEditor: pure server role — viewers are read-only no matter what
+  const isEditor = roleIsEditor;
+  // isAdmin: superAdmins always; admins after PIN unlock; never viewers
+  const isAdmin  = myRole?.role === "superAdmin" || (pinUnlocked && roleIsEditor);
   const [showPin,  setShowPin]  = useState(false);
   const [pin,      setPin]      = useState("");
   const [pinErr,   setPinErr]   = useState("");
@@ -518,9 +521,12 @@ export default function App() {
   useEffect(() => { LS.set("vanta3_audit", auditLog.slice(-200)); }, [auditLog]);
 
   // ── Admin PIN verification ─────────────────────────────────────────────────
+  // Requires a non-empty configured PIN AND an admin-level server role.
   const verifyPin = () => {
-    if (pin === ADMIN_PIN) {
-      setIsAdmin(true); setShowPin(false); setPin(""); setPinErr("");
+    if (!roleIsEditor) {
+      setPinErr("Your account role does not include admin access."); setPin("");
+    } else if (ADMIN_PIN && pin === ADMIN_PIN) {
+      setPinUnlocked(true); setShowPin(false); setPin(""); setPinErr("");
     } else {
       setPinErr("Incorrect PIN."); setPin("");
     }
@@ -712,7 +718,7 @@ export default function App() {
             onSignOut={doSignOut}
             onToggleTheme={toggle}
             onAdminAccess={() => { setShowPin(true); setPinErr(""); setPin(""); }}
-            onExitAdmin={() => { setIsAdmin(false); setShowPin(false); }}
+            onExitAdmin={() => { setPinUnlocked(false); setShowPin(false); }}
             onImportSheets={importFromSheets}
             importingSheets={importingSheets}
             importMsg={importMsg}
@@ -1053,7 +1059,7 @@ export default function App() {
             isAdmin={isAdmin}
             isMobile={isMobile}
             onAdminAccess={() => { setShowPin(true); setPinErr(""); setPin(""); }}
-            onExitAdmin={() => { setIsAdmin(false); setShowPin(false); }}
+            onExitAdmin={() => { setPinUnlocked(false); setShowPin(false); }}
           />
         )}
         <React.Suspense fallback={<WorkspaceLoading />}>{renderView()}</React.Suspense>
