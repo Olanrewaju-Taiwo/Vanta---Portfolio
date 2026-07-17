@@ -35,6 +35,7 @@ import React, { useMemo, useState } from "react";
 import { EVO_STAGES, EVO_FROM_LEGACY, EVO_KILL_RULES, RAG_META } from "../constants.js";
 import { fmt } from "../utils.js";
 import { card, lbl, btn, IS } from "../styles.js";
+import { confirmDialog } from "./ui/DialogHost.jsx";
 
 /**
  * Computes the hard (auto-evaluated) requirements for passing gate `fromIdx`.
@@ -302,10 +303,14 @@ export default function PipelineView({ portfolio, diligence = [], icMemos = [], 
   };
 
   const handleForward = (item, idx) => setGateReview({ item, fromIdx: idx });
-  const handleBack = (item, idx) => {
-    if (window.confirm(`Move "${item.name}" back to ${EVO_STAGES[idx - 1].name}? This is recorded as a stage demotion.`)) {
-      moveTo(item, idx - 1, "", false);
-    }
+  const handleBack = async (item, idx) => {
+    const ok = await confirmDialog({
+      title: "Move back a stage?",
+      message: `"${item.name}" will move back to ${EVO_STAGES[idx - 1].name}. This is recorded as a stage demotion in the activity trail.`,
+      confirmLabel: "Move back",
+      tone: "danger",
+    });
+    if (ok) moveTo(item, idx - 1, "", false);
   };
 
   return (

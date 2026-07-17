@@ -37,6 +37,7 @@ import useTheme from "./hooks/useTheme.js";
 
 // ── Component imports ──────────────────────────────────────────────────────────
 import TopNav            from "./components/TopNav.jsx";
+import DialogHost        from "./components/ui/DialogHost.jsx";
 import Dashboard         from "./components/Dashboard.jsx";
 import BankView          from "./components/BankView.jsx";
 import InitiativeProfile from "./components/InitiativeProfile.jsx";
@@ -893,6 +894,9 @@ export default function App() {
 
   return (
     <div style={{ display: "flex", minHeight: "100vh", flexDirection: "column" }}>
+
+      {/* ── Styled alert/confirm host (replaces native browser popups) ── */}
+      <DialogHost />
 
       {/* ── Admin PIN modal overlay ── */}
       {showPin && !isAdmin && (

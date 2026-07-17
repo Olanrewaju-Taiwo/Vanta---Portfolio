@@ -16,12 +16,36 @@ import React, { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { card, IS, lbl, btn } from "../styles.js";
+import { confirmDialog } from "./ui/DialogHost.jsx";
+
+/** Maps an invitation row to a display state for the delivery panel. */
+function inviteState(inv) {
+  if (inv.status === "accepted") return { label: "Accepted",  color: "#1D9E75", bg: "rgba(29,158,117,0.14)" };
+  if (inv.status === "revoked")  return { label: "Revoked",   color: "var(--textDim)", bg: "var(--inputBg)" };
+  if (inv.status === "failed")   return { label: "Failed",    color: "#E24B4A", bg: "rgba(226,75,74,0.14)" };
+  if (inv.sentAt)                return { label: "Sent — awaiting signup", color: "#BA7517", bg: "rgba(186,117,23,0.14)" };
+  return { label: "Sending…", color: "var(--textMuted)", bg: "var(--inputBg)" };
+}
+
+/** Turns a raw provider error into something a human can act on. */
+function friendlyError(raw) {
+  if (!raw) return "";
+  if (raw.includes("only send testing emails")) {
+    return "Sender domain not verified — Resend can currently only deliver to the account owner's email. Verify trium.ng in the Resend dashboard (DNS records), then resend.";
+  }
+  if (raw.includes("RESEND_API_KEY")) return "Email provider is not configured on the server.";
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed.message || raw.slice(0, 160);
+  } catch { return raw.slice(0, 160); }
+}
 
 // ── COMPONENT ─────────────────────────────────────────────────────────��────────
 
 export default function TeamAccess() {
   // ── Convex data + mutations ────────────────────────────────────────────────
   const users         = useQuery(api.userRoles.list) ?? [];
+  const invitations   = useQuery(api.userInvites.list) ?? [];
   const setRoleMut    = useMutation(api.userRoles.set);
   const inviteMut     = useMutation(api.userRoles.invite);
   const removeRoleMut = useMutation(api.userRoles.remove);
@@ -71,11 +95,33 @@ export default function TeamAccess() {
    * Removes all access for the given email address after a confirmation prompt.
    */
   async function removeUser(email) {
-    if (!window.confirm(`Remove access for ${email}?`)) return;
+    const ok = await confirmDialog({
+      title: "Remove access?",
+      message: `${email} will lose all access to Vanta immediately.`,
+      confirmLabel: "Remove access",
+      tone: "danger",
+    });
+    if (!ok) return;
     try {
       await removeRoleMut({ email });
     } catch {
       setErr("Could not remove user. Please try again.");
+    }
+  }
+
+  /** Re-sends an invitation (issues a fresh token, revokes the old one). */
+  async function resendInvite(inv) {
+    try {
+      await inviteMut({
+        email: inv.email,
+        role: inv.role,
+        name: inv.name || undefined,
+        isAssessor: inv.isAssessor ?? false,
+      });
+      setSuccess(`Invitation re-sent to ${inv.email}.`);
+      setErr("");
+    } catch {
+      setErr(`Could not resend the invitation to ${inv.email}.`);
     }
   }
 
@@ -185,6 +231,59 @@ export default function TeamAccess() {
           {success && <div style={{ fontSize: 13, color: "var(--accent)", background: "var(--accentBg)", padding: "8px 12px", borderRadius: 6 }}>{success}</div>}
         </form>
       </div>
+
+      {/* ── Invitation Delivery panel ── */}
+      {invitations.length > 0 && (
+        <div style={{ ...card, marginBottom: 20 }}>
+          <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>Invitation Delivery</div>
+          <div style={{ fontSize: 13, color: "var(--textMuted)", marginBottom: 16 }}>
+            Live status of password-setup emails — failures show the reason and can be re-sent.
+          </div>
+          <div>
+            {invitations.slice(0, 10).map((inv, i) => {
+              const st = inviteState(inv);
+              const errMsg = inv.status === "failed" ? friendlyError(inv.lastError) : "";
+              return (
+                <div
+                  key={inv._id}
+                  style={{
+                    padding: "11px 0", gap: 12,
+                    borderBottom: i < Math.min(invitations.length, 10) - 1 ? "1px solid var(--cardBorder)" : "none",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <span style={{ fontWeight: 600, fontSize: 13.5 }}>{inv.email}</span>
+                      <span style={{ fontSize: 12, color: "var(--textMuted)" }}>
+                        {" "}· {inv.role === "superAdmin" ? "Super Admin" : inv.role === "admin" ? "Admin" : "Viewer"}
+                        {" "}· {new Date(inv.invitedAt).toLocaleDateString()}
+                      </span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                      <span style={{ fontSize: 11, fontWeight: 700, background: st.bg, color: st.color, padding: "2px 10px", borderRadius: 12, whiteSpace: "nowrap" }}>
+                        {st.label}
+                      </span>
+                      {(inv.status === "failed" || (inv.status === "pending" && inv.sentAt)) && (
+                        <button
+                          onClick={() => resendInvite(inv)}
+                          style={{ ...btn(false, false, true), padding: "3px 12px", fontSize: 11.5 }}
+                        >
+                          Resend
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {errMsg && (
+                    <div style={{ marginTop: 6, fontSize: 12, color: "#E24B4A", background: "rgba(226,75,74,0.08)", border: "1px solid rgba(226,75,74,0.2)", borderRadius: 8, padding: "8px 12px", lineHeight: 1.55 }}>
+                      {errMsg}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* ── Team Members list ── */}
       <div style={card}>
