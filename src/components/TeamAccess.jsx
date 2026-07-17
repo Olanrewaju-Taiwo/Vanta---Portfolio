@@ -16,13 +16,13 @@ import React, { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { card, IS, lbl, btn } from "../styles.js";
-import { confirmDialog } from "./ui/DialogHost.jsx";
+import { confirmDialog, notifyDialog } from "./ui/DialogHost.jsx";
 
 /** Maps an invitation row to a display state for the delivery panel. */
 function inviteState(inv) {
   if (inv.status === "accepted") return { label: "Accepted",  color: "#1D9E75", bg: "rgba(29,158,117,0.14)" };
   if (inv.status === "revoked")  return { label: "Revoked",   color: "var(--textDim)", bg: "var(--inputBg)" };
-  if (inv.status === "failed")   return { label: "Failed",    color: "#E24B4A", bg: "rgba(226,75,74,0.14)" };
+  if (inv.status === "failed")   return { label: "Email failed — link valid", color: "#E24B4A", bg: "rgba(226,75,74,0.14)" };
   if (inv.sentAt)                return { label: "Sent — awaiting signup", color: "#BA7517", bg: "rgba(186,117,23,0.14)" };
   return { label: "Sending…", color: "var(--textMuted)", bg: "var(--inputBg)" };
 }
@@ -132,6 +132,25 @@ export default function TeamAccess() {
       await removeRoleMut({ email });
     } catch {
       setErr("Could not remove user. Please try again.");
+    }
+  }
+
+  /**
+   * Copies the invitation's signup link so it can be shared manually
+   * (WhatsApp, Slack, in person) — the workaround while email delivery is
+   * limited pending sender-domain verification.
+   */
+  async function copyInviteLink(inv) {
+    const url = `${window.location.origin}/?invite=${encodeURIComponent(inv.token)}&email=${encodeURIComponent(inv.email)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setErr("");
+      setSuccess(`Invite link for ${inv.email} copied — share it directly. It opens the create-password page and works even if the email never arrived.`);
+    } catch {
+      await notifyDialog({
+        title: "Copy this invite link",
+        message: url,
+      });
     }
   }
 
@@ -313,6 +332,15 @@ export default function TeamAccess() {
                       <span style={{ fontSize: 11, fontWeight: 700, background: st.bg, color: st.color, padding: "2px 10px", borderRadius: 12, whiteSpace: "nowrap" }}>
                         {st.label}
                       </span>
+                      {(inv.status === "pending" || inv.status === "failed") && (
+                        <button
+                          onClick={() => copyInviteLink(inv)}
+                          title="Copy the signup link to share manually"
+                          style={{ ...btn(false, false, true), padding: "3px 12px", fontSize: 11.5, color: "var(--accent)", borderColor: "var(--accentBorder)" }}
+                        >
+                          🔗 Copy Link
+                        </button>
+                      )}
                       {(inv.status === "failed" || (inv.status === "pending" && inv.sentAt)) && (
                         <button
                           onClick={() => resendInvite(inv)}

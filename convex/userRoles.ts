@@ -95,8 +95,14 @@ export const invite = mutation({
       await ctx.db.insert("userRoles", { email, role: args.role, isAssessor, ...(args.name?.trim() ? { name: args.name.trim() } : {}) });
     }
 
+    // Revoke every still-usable invitation (pending or delivery-failed) so
+    // exactly one live link exists per email at any time
     const earlier = await ctx.db.query("invitations").withIndex("by_email", (q) => q.eq("email", email)).collect();
-    for (const invitation of earlier) if (invitation.status === "pending") await ctx.db.patch(invitation._id, { status: "revoked" });
+    for (const invitation of earlier) {
+      if (invitation.status === "pending" || invitation.status === "failed") {
+        await ctx.db.patch(invitation._id, { status: "revoked" });
+      }
+    }
 
     const invitationId = await ctx.db.insert("invitations", {
       email,
