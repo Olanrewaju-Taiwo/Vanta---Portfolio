@@ -906,8 +906,8 @@ Reply ONLY with valid JSON (no markdown):
             style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 1000, display: "flex", alignItems: "flex-start", justifyContent: "flex-end" }}
             onClick={(e) => { if (e.target === e.currentTarget) { setShowGuide(false); setGuideActive(null); } }}
           >
-            <div style={{ width: isMobile ? "100%" : "480px", height: "100%", background: "var(--cardBg)", overflowY: "auto", boxShadow: "-4px 0 32px rgba(0,0,0,0.25)", display: "flex", flexDirection: "column" }}>
-              <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--cardBorder)", display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: 0, background: "var(--cardBg)", zIndex: 1 }}>
+            <div style={{ width: isMobile ? "100%" : "480px", height: "100%", background: "var(--card)", overflowY: "auto", boxShadow: "-4px 0 32px rgba(0,0,0,0.25)", display: "flex", flexDirection: "column" }}>
+              <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--cardBorder)", display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: 0, background: "var(--card)", zIndex: 1 }}>
                 <div>
                   <div style={{ fontSize: 17, fontWeight: 900 }}>Assessment Guide</div>
                   <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 2 }}>Scoring criteria &amp; considerations</div>
@@ -931,7 +931,7 @@ Reply ONLY with valid JSON (no markdown):
                         <div style={{ fontSize: 14, color: "var(--textMuted)", transform: isOpen ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>›</div>
                       </button>
                       {isOpen && (
-                        <div style={{ padding: "14px 16px 16px", background: "var(--cardBg)", borderTop: "1px solid var(--cardBorder)" }}>
+                        <div style={{ padding: "14px 16px 16px", background: "var(--card)", borderTop: "1px solid var(--cardBorder)" }}>
                           <div style={{ fontSize: 12, color: "var(--textMuted)", marginBottom: 10, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.5px" }}>Key considerations</div>
                           <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 8 }}>
                             {c.guide.map((pt, j) => (
@@ -990,8 +990,8 @@ Reply ONLY with valid JSON (no markdown):
             style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 1000, display: "flex", alignItems: "flex-start", justifyContent: "flex-end" }}
             onClick={(e) => { if (e.target === e.currentTarget) { setShowIdeaDetail(false); setIdeaDetailOpen(null); } }}
           >
-            <div style={{ width: isMobile ? "100%" : "520px", height: "100%", background: "var(--cardBg)", overflowY: "auto", boxShadow: "-4px 0 32px rgba(0,0,0,0.25)", display: "flex", flexDirection: "column" }}>
-              <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--cardBorder)", display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: 0, background: "var(--cardBg)", zIndex: 1 }}>
+            <div style={{ width: isMobile ? "100%" : "520px", height: "100%", background: "var(--card)", overflowY: "auto", boxShadow: "-4px 0 32px rgba(0,0,0,0.25)", display: "flex", flexDirection: "column" }}>
+              <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--cardBorder)", display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: 0, background: "var(--card)", zIndex: 1 }}>
                 <div>
                   <div style={{ fontSize: 17, fontWeight: 900 }}>Full Idea Details</div>
                   <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 2 }}>{idea.name}</div>
@@ -1022,7 +1022,7 @@ Reply ONLY with valid JSON (no markdown):
                         <div style={{ fontSize: 14, color: "var(--textMuted)", transform: isOpen ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>›</div>
                       </button>
                       {isOpen && (
-                        <div style={{ padding: "14px 16px 16px", background: "var(--cardBg)", borderTop: "1px solid var(--cardBorder)" }}>
+                        <div style={{ padding: "14px 16px 16px", background: "var(--card)", borderTop: "1px solid var(--cardBorder)" }}>
                           <div style={{ fontSize: 13, color: "var(--text)", lineHeight: 1.7, whiteSpace: "pre-wrap" }}>{value}</div>
                         </div>
                       )}
@@ -1390,7 +1390,7 @@ Reply ONLY with valid JSON (no markdown):
 
     const thStyle = { padding: "8px 10px", fontSize: 11, fontWeight: 700, color: "var(--textMuted)", textAlign: "center", whiteSpace: "nowrap", borderBottom: "2px solid var(--cardBorder)", background: "var(--inputBg)" };
     const tdStyle = { padding: "7px 10px", fontSize: 12, borderBottom: "1px solid var(--cardBorder)", textAlign: "center", color: "var(--text)" };
-    const tdIdeaStyle = { padding: "10px 12px", fontSize: 13, fontWeight: 700, color: "var(--text)", borderBottom: "1px solid var(--cardBorder)", background: "var(--cardBg)", verticalAlign: "top", whiteSpace: "nowrap", maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis" };
+    const tdIdeaStyle = { padding: "10px 12px", fontSize: 13, fontWeight: 700, color: "var(--text)", borderBottom: "1px solid var(--cardBorder)", background: "var(--card)", verticalAlign: "top", whiteSpace: "nowrap", maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis" };
     const tdAssessorStyle = { ...tdStyle, textAlign: "left", paddingLeft: 14, color: "var(--textMuted)", fontStyle: "italic" };
 
     return (
@@ -1488,7 +1488,7 @@ Reply ONLY with valid JSON (no markdown):
                     const g     = total != null ? getGrade(total) : null;
 
                     return (
-                      <tr key={`${ideaName}-${assessorName}`} style={{ background: idx % 2 === 0 ? "var(--cardBg)" : "var(--pageBg)" }}>
+                      <tr key={`${ideaName}-${assessorName}`} style={{ background: idx % 2 === 0 ? "var(--card)" : "var(--pageBg)" }}>
                         {/* Idea name cell spans all assessor rows; admin gets a clear button */}
                         {idx === 0 ? (
                           <td style={{ ...tdIdeaStyle, verticalAlign: "middle" }} rowSpan={list.length} title={ideaName}>
