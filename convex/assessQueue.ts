@@ -1,5 +1,6 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
+import { requireEditor } from "./authz";
 
 async function requireAuth(ctx: { auth: { getUserIdentity: () => Promise<unknown> } }) {
   const identity = await ctx.auth.getUserIdentity();
@@ -32,7 +33,7 @@ export const add = mutation({
 export const remove = mutation({
   args: { id: v.id("assessQueue") },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requireEditor(ctx); // viewers cannot remove queued ideas
     await ctx.db.delete(args.id);
   },
 });

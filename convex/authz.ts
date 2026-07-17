@@ -47,6 +47,20 @@ export async function requireEditor(ctx: Ctx) {
   if (role !== "superAdmin" && role !== "admin") throw new Error("Forbidden: editor only");
 }
 
+/** Admins, super admins, or users flagged as assessors may submit assessments. */
+export async function requireAssessorOrEditor(ctx: Ctx) {
+  const userId = await getAuthUserId(ctx);
+  if (!userId) throw new Error("Unauthenticated");
+  const user = await ctx.db.get(userId);
+  if (!user?.email) throw new Error("Caller has no email on record");
+  const row = await ctx.db
+    .query("userRoles")
+    .withIndex("by_email", (q) => q.eq("email", user.email))
+    .first();
+  const ok = row && (row.role === "superAdmin" || row.role === "admin" || row.isAssessor);
+  if (!ok) throw new Error("Forbidden: assessors only");
+}
+
 export async function requireSuperAdmin(ctx: Ctx) {
   const role = await getCurrentUserRole(ctx);
   if (!role) {

@@ -12,6 +12,7 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 import { makeCrud, emitEvent, callerEmail, requireAuth } from "./lib_crud";
+import { requireEditor } from "./authz";
 
 export const { list, add, update, remove, bulkImport } = makeCrud("icMemos", "ic_memo");
 
@@ -43,6 +44,7 @@ export const allVotes = query({
 export const submit = mutation({
   args: { memoId: v.id("icMemos"), meetingDate: v.optional(v.string()) },
   handler: async (ctx, args) => {
+    await requireEditor(ctx); // viewers are read-only
     const actor = await callerEmail(ctx);
     const memo = await ctx.db.get(args.memoId);
     if (!memo) throw new Error("Memo not found");
@@ -68,6 +70,7 @@ export const castVote = mutation({
     comment: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    await requireEditor(ctx); // committee voting is for admins/editors only
     const voter = await callerEmail(ctx);
     const memo = await ctx.db.get(args.memoId);
     if (!memo) throw new Error("Memo not found");
@@ -110,6 +113,7 @@ export const decide = mutation({
     minutes:    v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    await requireEditor(ctx); // recording IC decisions is for admins/editors only
     const actor = await callerEmail(ctx);
     const memo = await ctx.db.get(args.memoId);
     if (!memo) throw new Error("Memo not found");

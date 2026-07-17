@@ -20,7 +20,7 @@ const NAV_SECTIONS = (isAdmin) => [
       { id: "dashboard", icon: "dashboard",    label: "Portfolio" },
       { id: "pipeline",  icon: "account_tree", label: "Pipeline" },
       { id: "bank_view", icon: "lightbulb",    label: "Idea Bank" },
-      { id: "assess",    icon: "fact_check",   label: "TriumAssess" },
+      { id: "assess",    icon: "fact_check",   label: "Assessment" },
       { id: "intake",    icon: "add_circle",   label: "Idea Intake" },
     ],
   },

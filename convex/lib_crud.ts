@@ -15,6 +15,7 @@ import { query, mutation, MutationCtx, QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { internal } from "./_generated/api";
+import { requireEditor } from "./authz";
 
 type AnyRecord = Record<string, unknown>;
 
@@ -186,7 +187,7 @@ export function makeCrud(table: string, eventPrefix: string, requireField?: stri
   const add = mutation({
     args: { item: v.any() },
     handler: async (ctx, args) => {
-      await requireAuth(ctx);
+      await requireEditor(ctx); // viewers are read-only
       const { _id, _creationTime, id, sheetRow, ...rest } = (args.item ?? {}) as AnyRecord;
       const clean = stripNulls(rest);
       if (requireField && !(typeof clean[requireField] === "string" && (clean[requireField] as string).trim())) {
@@ -206,7 +207,7 @@ export function makeCrud(table: string, eventPrefix: string, requireField?: stri
   const update = mutation({
     args: { id: v.id(table), fields: v.any() },
     handler: async (ctx, args) => {
-      await requireAuth(ctx);
+      await requireEditor(ctx); // viewers are read-only
       const { _id, _creationTime, id, ...fields } = (args.fields ?? {}) as AnyRecord;
       const existing = await ctx.db.get(args.id);
       await ctx.db.patch(args.id, stripNulls(fields) as never);
@@ -223,7 +224,7 @@ export function makeCrud(table: string, eventPrefix: string, requireField?: stri
   const remove = mutation({
     args: { id: v.id(table) },
     handler: async (ctx, args) => {
-      await requireAuth(ctx);
+      await requireEditor(ctx); // viewers are read-only
       const existing = await ctx.db.get(args.id);
       await ctx.db.delete(args.id);
       await emitEvent(ctx, {
@@ -238,7 +239,7 @@ export function makeCrud(table: string, eventPrefix: string, requireField?: stri
   const bulkImport = mutation({
     args: { items: v.array(v.any()), replace: v.optional(v.boolean()) },
     handler: async (ctx, args) => {
-      await requireAuth(ctx);
+      await requireEditor(ctx); // viewers are read-only
       if (args.replace) {
         const all = await ctx.db.query(t).collect();
         for (const row of all) await ctx.db.delete(row._id);
