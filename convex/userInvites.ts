@@ -29,13 +29,14 @@ export const deliver = internalAction({
     if (!invite || invite.status !== "pending") return;
 
     const apiKey = process.env.RESEND_API_KEY;
-    const appUrl = process.env.VANTA_APP_URL;
+    // Public app URL the emailed link points to — override via VANTA_APP_URL
+    const appUrl = process.env.VANTA_APP_URL || "https://project-wq5ln.vercel.app";
     const from = process.env.EMAIL_FROM || "Vanta <onboarding@resend.dev>";
-    if (!apiKey || !appUrl) {
+    if (!apiKey) {
       await ctx.runMutation(internal.userInvites.recordDelivery, {
         invitationId: invite._id,
         status: "failed",
-        error: !apiKey ? "RESEND_API_KEY is not set on the Convex deployment." : "VANTA_APP_URL is not set on the Convex deployment.",
+        error: "RESEND_API_KEY is not set on the Convex deployment.",
       });
       return;
     }
