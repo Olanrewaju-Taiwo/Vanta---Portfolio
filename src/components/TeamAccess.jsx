@@ -30,8 +30,8 @@ function inviteState(inv) {
 /** Turns a raw provider error into something a human can act on. */
 function friendlyError(raw) {
   if (!raw) return "";
-  if (raw.includes("only send testing emails")) {
-    return "Sender domain not verified — Resend can currently only deliver to the account owner's email. Verify vanta.trium.ng in the Resend dashboard (DNS records), then resend.";
+  if (raw.includes("is not verified") || raw.includes("only send testing emails")) {
+    return "Email can't be sent yet — the vanta.trium.ng sender domain isn't fully verified in Resend. All of its DNS records (DKIM, SPF and MX) must show Verified. Meanwhile use “Copy invite link” and send it manually.";
   }
   if (raw.includes("RESEND_API_KEY")) return "Email provider is not configured on the server.";
   try {
