@@ -15,6 +15,9 @@ const O = "#F97316";
 const O_DIM = "rgba(249,115,22,0.12)";
 const O_BORDER = "rgba(249,115,22,0.25)";
 
+// Rotating sign-in backdrop — served from /public, cross-fade every 7 s
+const SIGNIN_BGS = ["/signin-1.webp", "/signin-2.webp", "/signin-3.webp"];
+
 // Invitation parameters arrive via the emailed link: /?invite=TOKEN&email=…
 // Read once at module evaluation so a re-render never loses them.
 const INVITE_PARAMS = (() => {
@@ -32,6 +35,13 @@ export default function Landing() {
   const [loading,  setLoading]  = useState(false);
   const [errMsg,   setErrMsg]   = useState("");
   const isMobile = useIsMobile();
+
+  // Rotating background — advance every 7 s
+  const [bgIdx, setBgIdx] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setBgIdx((i) => (i + 1) % SIGNIN_BGS.length), 7000);
+    return () => clearInterval(t);
+  }, []);
 
   // The create-password form only exists for invited users — sign-up without
   // an invitation token is rejected by the backend.
@@ -88,6 +98,21 @@ export default function Landing() {
 
   return (
     <div style={{ minHeight:"100vh", background:"#080808", color:"#fff", fontFamily:"'Lato', sans-serif", overflowX:"hidden", position:"relative" }}>
+
+      {/* ── Rotating background imagery ── */}
+      <div style={{ position:"fixed", inset:0, zIndex:0, pointerEvents:"none", background:"#080808" }}>
+        {SIGNIN_BGS.map((src, i) => (
+          <div key={src} style={{
+            position:"absolute", inset:0,
+            backgroundImage:`url(${src})`,
+            backgroundSize:"cover", backgroundPosition:"center",
+            opacity: i === bgIdx ? 1 : 0,
+            transition:"opacity 1.6s ease-in-out",
+          }}/>
+        ))}
+        {/* Darkening overlay keeps foreground text legible */}
+        <div style={{ position:"absolute", inset:0, background:"linear-gradient(180deg, rgba(8,8,8,0.82) 0%, rgba(8,8,8,0.88) 50%, rgba(8,8,8,0.94) 100%)" }}/>
+      </div>
 
       {/* ── Decorative glows ── */}
       <div style={{ position:"fixed", top:-200, right:-200, width:600, height:600, borderRadius:"50%", background:"radial-gradient(circle, rgba(249,115,22,0.07) 0%, transparent 65%)", pointerEvents:"none", zIndex:0 }}/>
