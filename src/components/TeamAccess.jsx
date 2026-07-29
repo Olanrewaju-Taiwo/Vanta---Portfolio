@@ -31,7 +31,7 @@ function inviteState(inv) {
 function friendlyError(raw) {
   if (!raw) return "";
   if (raw.includes("only send testing emails")) {
-    return "Sender domain not verified — Resend can currently only deliver to the account owner's email. Verify trium.ng in the Resend dashboard (DNS records), then resend.";
+    return "Sender domain not verified — Resend can currently only deliver to the account owner's email. Verify vanta.trium.ng in the Resend dashboard (DNS records), then resend.";
   }
   if (raw.includes("RESEND_API_KEY")) return "Email provider is not configured on the server.";
   try {
