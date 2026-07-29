@@ -77,8 +77,8 @@ export const deliver = internalAction({
 
     const apiKey = process.env.RESEND_API_KEY;
     // Public app URL the emailed link points to — override via VANTA_APP_URL
-    const appUrl = process.env.VANTA_APP_URL || "https://project-wq5ln.vercel.app";
-    const from = process.env.EMAIL_FROM || "Vanta <onboarding@resend.dev>";
+    const appUrl = process.env.VANTA_APP_URL || "https://vanta.trium.ng";
+    const from = process.env.EMAIL_FROM || "Vanta <noreply@vanta.trium.ng>";
     if (!apiKey) {
       await ctx.runMutation(internal.userInvites.recordDelivery, {
         invitationId: invite._id,
