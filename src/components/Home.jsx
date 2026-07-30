@@ -176,6 +176,7 @@ export default function Home({
   portfolio, bank, services, decisions, actions,
   investors, engagements, fundraising,
   isAdmin, isMobile, bp,
+  overdueItems = [],
   onNav, onImportSheets, importingSheets, importMsg,
 }) {
   const isTablet = bp === "tablet";
@@ -187,7 +188,10 @@ export default function Home({
   const activeList       = portfolio.filter((p) => !isSunset(p));
   const redList          = activeList.filter((p) => p.rag === "Red");
   const pendingAssess    = portfolio.filter((p) => p.assessmentStatus !== "assessed").length;
-  const overdueActions   = (actions || []).filter((a) => a.status !== "Closed" && a.dueDate && new Date(a.dueDate) < new Date()).length;
+  // From workload.overdue, so this agrees with the Needs Attention view.
+  // Counting locally missed contact and engagement follow-ups entirely, and
+  // new Date() on a dd/mm/yyyy string is Invalid Date, so those never counted.
+  const overdueActions   = overdueItems.length;
   const pendingDecisions = (decisions || []).filter((d) => d.status === "Pending").length;
 
   const stageCounts = STAGES.map((s) => ({
@@ -207,6 +211,7 @@ export default function Home({
     { id: "services",    icon: "handshake",   label: "Services",        desc: `${(services || []).length} client engagements`,           color: "#F97316", badge: 0 },
     { id: "decisions",   icon: "flag",        label: "Decisions",       desc: "Open decisions and action items",                         color: "#F97316", badge: pendingDecisions },
     { id: "report",      icon: "description", label: "Monthly Report",  desc: "Board-ready exports",                                     color: "#F97316", badge: 0 },
+    { id: "workload",    icon: "notification_important", label: "Needs Attention", desc: overdueActions ? `${overdueActions} item${overdueActions === 1 ? "" : "s"} past due` : "Nothing overdue", color: "#F97316", badge: overdueActions },
     { id: "contacts",    icon: "contacts",    label: "Contacts",        desc: "People, organizations and the relationship timeline",     color: "#F97316", badge: 0 },
     { id: "engagements", icon: "event",       label: "Engagements",     desc: `${(engagements || []).filter((e) => e.status === "Pending").length} pending meetings`, color: "#F97316", badge: 0 },
     { id: "fundraising", icon: "trending_up", label: "Fundraising",     desc: `${(fundraising || []).filter((f) => f.status === "Active").length} active raises`,     color: "#F97316", badge: 0 },

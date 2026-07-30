@@ -1,5 +1,5 @@
 import ReactDOM from "react-dom/client";
-import { HashRouter } from "react-router-dom";
+import { BrowserRouter } from "react-router-dom";
 import { ConvexReactClient } from "convex/react";
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { useConvexAuth } from "convex/react";
@@ -41,11 +41,14 @@ if (!CONVEX_URL) {
   }
 
   ReactDOM.createRoot(document.getElementById("root")).render(
-    <HashRouter>
+    // Clean paths rather than #/. Vercel already rewrites every non-asset
+    // path to index.html, and Vite's dev server does the same, so a deep link
+    // or a refresh resolves without a hash.
+    <BrowserRouter>
       <ConvexAuthProvider client={convex}>
         <AuthGate />
         <Analytics />
       </ConvexAuthProvider>
-    </HashRouter>
+    </BrowserRouter>
   );
 }

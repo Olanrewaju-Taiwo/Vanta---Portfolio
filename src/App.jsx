@@ -131,11 +131,43 @@ const LOADING_MSGS = [
   "Running portfolio diagnostics…",
 ];
 
+/**
+ * Suspense fallback for a workspace whose chunk is still downloading.
+ *
+ * Views are code-split, so on a slow connection the first visit to a tab
+ * waits on a network request. Without a visible signal that reads as
+ * "loading", the app looks like it ignored the click, which invites people
+ * to click again. The bar is fixed to the top of the viewport so it is
+ * visible wherever the page is scrolled.
+ */
 function WorkspaceLoading() {
   return (
-    <div style={{ minHeight: 280, display: "grid", placeItems: "center", color: "var(--textMuted)", fontSize: 13, fontFamily: "'Lato',sans-serif" }}>
-      Opening workspace…
-    </div>
+    <>
+      <div style={{ position: "fixed", top: 0, left: 0, right: 0, height: 3, zIndex: 600, overflow: "hidden", background: "transparent" }}>
+        <div style={{
+          height: "100%", width: "40%", borderRadius: 2,
+          background: "linear-gradient(90deg, transparent, #F97316, transparent)",
+          animation: "vantaRouteBar 1.1s ease-in-out infinite",
+        }} />
+      </div>
+      <style>{`
+        @keyframes vantaRouteBar {
+          0%   { transform: translateX(-100%); }
+          100% { transform: translateX(350%); }
+        }
+        @keyframes vantaPulse {
+          0%, 100% { opacity: 0.55; }
+          50%      { opacity: 1; }
+        }
+      `}</style>
+      <div style={{
+        minHeight: 280, display: "grid", placeItems: "center",
+        color: "var(--textMuted)", fontSize: 13, fontFamily: "'Lato',sans-serif",
+        animation: "vantaPulse 1.4s ease-in-out infinite",
+      }}>
+        Opening workspace…
+      </div>
+    </>
   );
 }
 
@@ -330,6 +362,9 @@ export default function App() {
   const lpReports    = withId(cvxLpReports);
   const documents    = withId(cvxDocuments);
 
+  /** Everything past its date, platform-wide. Drives both Home and the view. */
+  const overdueItems = useQuery(api.workload.overdue, { limit: 100 }) ?? [];
+
   /**
    * Open a venture's profile from anywhere it is named.
    *
@@ -343,9 +378,19 @@ export default function App() {
    */
   const openVentureByName = useCallback((name) => {
     if (!name) return;
-    const idea = portfolio.find((p) => p.name === name);
-    if (idea) { setSelectedIdea(idea); navTo("dashboard"); }
-  }, [portfolio, navTo]);
+    const wanted = String(name).trim().toLowerCase();
+    // Venture names arrive from free-text columns on other tables, so match
+    // exactly first and fall back to a trimmed, case-insensitive compare.
+    const idea =
+      portfolio.find((p) => p.name === name) ??
+      portfolio.find((p) => String(p.name ?? "").trim().toLowerCase() === wanted);
+    if (!idea) return;
+
+    // Order matters: navTo clears the selected idea, so selecting first and
+    // navigating second would land on an empty dashboard.
+    navTo("dashboard");
+    openIdea(idea);
+  }, [portfolio, navTo, openIdea]);
   const diligence    = withId(cvxDiligence);
   const icMemos      = withId(cvxIcMemos);
   const commitments  = withId(cvxCommitments);
@@ -657,7 +702,11 @@ export default function App() {
   }, [navTo, updPortfolioMut]);
 
   // ── Derived badge counts ───────────────────────────────────────────────────
-  const overdue      = actions.filter((a) => isOverdue(a.dueAt ?? a.dueDate) && !isDone(a.status)).length;
+  // Single source for "what is late": the same indexed query the Needs
+  // Attention view uses. Counting locally from `actions` alone under-reported,
+  // because contact and engagement follow-ups live in tables this component
+  // never loads.
+  const overdue      = overdueItems.length;
   const pending      = decisions.filter((d) => d.status === "Pending").length;
   const riskCount    = portfolio.filter((p) => p.rag === "Red" || p.daysInStage > 180).length + overdue;
   const awaitingCount = portfolio.filter((p) => p.assessmentStatus === "awaiting").length;
@@ -744,6 +793,7 @@ export default function App() {
             investors={investors}  engagements={engagements} fundraising={fundraising}
             isAdmin={isAdmin}      isMobile={isMobile}    bp={bp}
             dark={dark}
+            overdueItems={overdueItems}
             onNav={(v) => navTo(v)}
             onSignOut={doSignOut}
             onToggleTheme={toggle}
