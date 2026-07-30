@@ -2,6 +2,7 @@ import { internalAction, internalMutation, internalQuery, mutation, query } from
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { requireAdmin } from "./authz";
+import { noProviderMessage, resolveProvider, sendEmail } from "./emailProvider";
 
 /**
  * Recent invitations with delivery status — powers the "Invitation Delivery"
@@ -75,15 +76,13 @@ export const deliver = internalAction({
     const invite = await ctx.runQuery(internal.userInvites.getForDelivery, args);
     if (!invite || invite.status !== "pending") return;
 
-    const apiKey = process.env.RESEND_API_KEY;
     // Public app URL the emailed link points to — override via VANTA_APP_URL
     const appUrl = process.env.VANTA_APP_URL || "https://vanta.trium.ng";
-    const from = process.env.EMAIL_FROM || "Vanta <noreply@vanta.trium.ng>";
-    if (!apiKey) {
+    if (!resolveProvider()) {
       await ctx.runMutation(internal.userInvites.recordDelivery, {
         invitationId: invite._id,
         status: "failed",
-        error: "RESEND_API_KEY is not set on the Convex deployment.",
+        error: noProviderMessage(),
       });
       return;
     }
@@ -197,27 +196,18 @@ export const deliver = internalAction({
       `If you weren't expecting this invitation, you can safely ignore this email.`,
     ].join("\n");
 
-    try {
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          from,
-          to: [invite.email],
-          subject: `${invite.name?.trim() ? `${invite.name.trim()}, your` : "Your"} Vanta access is ready — create your password`,
-          html,
-          text,
-        }),
-      });
-      if (!response.ok) throw new Error((await response.text()).slice(0, 500));
-      await ctx.runMutation(internal.userInvites.recordDelivery, { invitationId: invite._id, status: "pending" });
-    } catch (error) {
-      await ctx.runMutation(internal.userInvites.recordDelivery, {
-        invitationId: invite._id,
-        status: "failed",
-        error: error instanceof Error ? error.message : "Email delivery failed.",
-      });
-    }
+    const result = await sendEmail({
+      to: invite.email,
+      subject: `${invite.name?.trim() ? `${invite.name.trim()}, your` : "Your"} Vanta access is ready — create your password`,
+      html,
+      text,
+    });
+
+    await ctx.runMutation(internal.userInvites.recordDelivery, {
+      invitationId: invite._id,
+      status: result.ok ? "pending" : "failed",
+      error: result.ok ? undefined : result.error,
+    });
   },
 });
 

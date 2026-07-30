@@ -3,8 +3,9 @@
  *
  * emitEvent (lib_crud) matches automation rules inside the mutation and
  * schedules `deliver` for anything that needs the outside world:
- *   - email  → sent via Resend when RESEND_API_KEY is set on the deployment;
- *              otherwise the row stays in the outbox marked "No Provider".
+ *   - email  → sent via the provider resolved in emailProvider.ts (Resend or
+ *              SendGrid); with neither key set the row stays in the outbox
+ *              marked "No Provider".
  *   - webhook→ POSTs the event payload as JSON to the rule's URL.
  *
  * The outbox is visible to signed-in users via `outbox` for the
@@ -14,6 +15,7 @@ import { internalAction, internalQuery, internalMutation, query } from "./_gener
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { requireAuth } from "./lib_crud";
+import { sendEmail } from "./emailProvider";
 
 export const getEmail = internalQuery({
   args: { id: v.id("emailQueue") },
@@ -53,42 +55,37 @@ export const deliver = internalAction({
       }
     }
 
-    // ── Email via Resend ────────────────────────────────────────────────────
+    // ── Email via the configured provider ───────────────────────────────────
     if (args.emailId) {
       const email = await ctx.runQuery(internal.engine.getEmail, { id: args.emailId });
       if (!email) return;
-      const key = process.env.RESEND_API_KEY;
-      if (!key) {
+
+      // `to` is optional in the schema — a rule with a blank recipient would
+      // otherwise be handed to the provider as an empty address.
+      if (!email.to) {
         await ctx.runMutation(internal.engine.recordDelivery, {
           id: args.emailId,
-          status: "No Provider",
-          error: "Set RESEND_API_KEY on the Convex deployment to enable email delivery.",
+          status: "Failed",
+          error: "No recipient on this queued email — set a recipient on the automation rule.",
         });
         return;
       }
-      try {
-        const res = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            from: process.env.EMAIL_FROM || "Vanta <noreply@vanta.trium.ng>",
-            to: [email.to],
-            ...(email.cc ? { cc: [email.cc] } : {}),
-            subject: email.subject || "Vanta notification",
-            text: email.body || "",
-          }),
-        });
-        if (!res.ok) {
-          const err = await res.text();
-          await ctx.runMutation(internal.engine.recordDelivery, {
-            id: args.emailId, status: "Failed", error: err.slice(0, 500),
-          });
-        } else {
-          await ctx.runMutation(internal.engine.recordDelivery, { id: args.emailId, status: "Sent" });
-        }
-      } catch (e) {
+
+      const result = await sendEmail({
+        to: email.to,
+        cc: email.cc || undefined,
+        subject: email.subject || "Vanta notification",
+        text: email.body || "",
+      });
+
+      if (result.ok) {
+        await ctx.runMutation(internal.engine.recordDelivery, { id: args.emailId, status: "Sent" });
+      } else {
         await ctx.runMutation(internal.engine.recordDelivery, {
-          id: args.emailId, status: "Failed", error: (e as Error).message,
+          id: args.emailId,
+          // No key at all is a configuration state, not a delivery failure.
+          status: result.provider === null ? "No Provider" : "Failed",
+          error: result.error,
         });
       }
     }

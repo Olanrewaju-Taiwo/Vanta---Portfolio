@@ -194,7 +194,7 @@ export default function AutomationsView() {
             ))}
             {outbox.length === 0 && (
               <div style={{ padding: "22px", color: "var(--textDim)", fontSize: 13 }}>
-                Outbox is empty. Add an email rule — set RESEND_API_KEY on the Convex deployment to enable delivery.
+                Outbox is empty. Add an email rule — set RESEND_API_KEY or SENDGRID_API_KEY on the Convex deployment to enable delivery.
               </div>
             )}
           </div>

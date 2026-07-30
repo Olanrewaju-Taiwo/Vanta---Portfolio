@@ -31,9 +31,15 @@ function inviteState(inv) {
 function friendlyError(raw) {
   if (!raw) return "";
   if (raw.includes("is not verified") || raw.includes("only send testing emails")) {
-    return "Email can't be sent yet — the vanta.trium.ng sender domain isn't fully verified in Resend. All of its DNS records (DKIM, SPF and MX) must show Verified. Meanwhile use “Copy invite link” and send it manually.";
+    return "Email can't be sent yet — the vanta.trium.ng sender domain isn't fully verified with the email provider. All of its DNS records (DKIM, SPF and MX) must show Verified. Meanwhile use “Copy invite link” and send it manually.";
   }
-  if (raw.includes("RESEND_API_KEY")) return "Email provider is not configured on the server.";
+  // SendGrid's wording when the sender identity / domain hasn't been authenticated.
+  if (raw.includes("does not match a verified Sender Identity") || raw.includes("Sender Identity")) {
+    return "Email can't be sent yet — the sender address isn't a verified Sender Identity in SendGrid. Verify the domain (or that single sender) there. Meanwhile use “Copy invite link” and send it manually.";
+  }
+  if (raw.includes("RESEND_API_KEY") || raw.includes("SENDGRID_API_KEY") || raw.includes("No email provider configured")) {
+    return "Email provider is not configured on the server.";
+  }
   try {
     const parsed = JSON.parse(raw);
     return parsed.message || raw.slice(0, 160);

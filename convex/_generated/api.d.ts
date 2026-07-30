@@ -21,6 +21,7 @@ import type * as commitments from "../commitments.js";
 import type * as decisions from "../decisions.js";
 import type * as diligence from "../diligence.js";
 import type * as documents from "../documents.js";
+import type * as emailProvider from "../emailProvider.js";
 import type * as engagements from "../engagements.js";
 import type * as engine from "../engine.js";
 import type * as events from "../events.js";
@@ -57,6 +58,7 @@ declare const fullApi: ApiFromModules<{
   decisions: typeof decisions;
   diligence: typeof diligence;
   documents: typeof documents;
+  emailProvider: typeof emailProvider;
   engagements: typeof engagements;
   engine: typeof engine;
   events: typeof events;
