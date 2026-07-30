@@ -64,6 +64,7 @@ const FundraisingPipeline = React.lazy(() => import("./components/FundraisingPip
 const CRMView             = React.lazy(() => import("./components/CRMView.jsx"));
 const ContactsView        = React.lazy(() => import("./components/ContactsView.jsx"));
 const AiDock              = React.lazy(() => import("./components/AiDock.jsx"));
+const WorkloadView        = React.lazy(() => import("./components/WorkloadView.jsx"));
 const CustomFieldsAdmin   = React.lazy(() => import("./components/CustomFieldsAdmin.jsx"));
 const MPRView             = React.lazy(() => import("./components/MPRView.jsx"));
 const AppConfig           = React.lazy(() => import("./components/AppConfig.jsx"));
@@ -93,6 +94,7 @@ const VIEW_LABELS = {
   bank:        "Idea Bank (Archive)",
   contacts:    "Contacts",
   fields:      "Custom Fields",
+  workload:    "Needs Attention",
   investors:   "Investor Database",
   engagements: "Engagements",
   fundraising: "Fundraising Pipeline",
@@ -189,6 +191,7 @@ export default function App() {
     "/bank":        "bank",
     "/contacts":    "contacts",
     "/fields":      "fields",
+    "/workload":    "workload",
     "/investors":   "investors",
     "/engagements": "engagements",
     "/fundraising": "fundraising",
@@ -847,6 +850,17 @@ export default function App() {
         );
       case "fields":
         return isAdmin ? <CustomFieldsAdmin isMobile={isMobile} /> : null;
+      case "workload":
+        return (
+          <WorkloadView
+            isMobile={isMobile}
+            onNav={navTo}
+            onOpenVenture={(name) => {
+              const idea = portfolio.find((p) => p.name === name);
+              if (idea) { setSelectedIdea(idea); navTo("dashboard"); }
+            }}
+          />
+        );
       case "pipeline":
         return (
           <PipelineView

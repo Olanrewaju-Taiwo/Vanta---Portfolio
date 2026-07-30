@@ -40,6 +40,7 @@ const NAV_SECTIONS = (isAdmin) => [
       { id: "diligence", icon: "checklist_rtl", label: "Due Diligence" },
       { id: "committee", icon: "how_to_vote",   label: "Investment Committee" },
       { id: "decisions", icon: "flag",          label: "Decisions" },
+      { id: "workload",  icon: "notification_important", label: "Needs Attention" },
     ],
   },
   {

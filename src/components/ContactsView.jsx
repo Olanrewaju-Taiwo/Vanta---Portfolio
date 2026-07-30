@@ -264,7 +264,7 @@ export default function ContactsView({ isMobile, isEditor = false, focusId, onFo
                         background: "var(--accentBg)", color: "var(--accent)",
                         display: "flex", alignItems: "center", justifyContent: "center",
                       }}>
-                        <span className="material-symbols-rounded" style={{ fontSize: 14 }}>
+                        <span className="material-symbols-outlined" style={{ fontSize: 14 }}>
                           {TYPE_ICON[it.type] ?? "circle"}
                         </span>
                       </div>

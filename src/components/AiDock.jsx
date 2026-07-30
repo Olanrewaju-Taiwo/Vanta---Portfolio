@@ -77,29 +77,34 @@ export default function AiDock({ portfolio = [], decisions = [], actions = [], i
 
   return (
     <>
-      {/* Launcher */}
+      {/*
+        Launcher sits against the right edge rather than floating over the
+        page, so it never covers content. A two-letter wordmark is used
+        instead of an icon ligature: it cannot mis-render if an icon font
+        fails to load, and it stays legible at this size.
+      */}
       <button
         onClick={() => setOpen((o) => !o)}
         title={open ? "Close assistant" : "Ask the assistant"}
         style={{
-          position: "fixed", right: 22, bottom: 22, zIndex: 460,
-          width: 52, height: 52, borderRadius: 26, border: "none", cursor: "pointer",
+          position: "fixed", right: 0, top: "50%", transform: "translateY(-50%)", zIndex: 460,
+          width: 38, height: 62,
+          borderRadius: "12px 0 0 12px", border: "none", cursor: "pointer",
           background: open ? "var(--card)" : `linear-gradient(135deg, ${O} 0%, #EA6A0A 100%)`,
           color: open ? "var(--textMuted)" : "#fff",
-          boxShadow: open ? "var(--cardShadowHover)" : `var(--accentGlow), 0 6px 20px rgba(0,0,0,0.22)`,
+          boxShadow: open ? "var(--cardShadowHover)" : "0 4px 18px rgba(0,0,0,0.22)",
           display: "flex", alignItems: "center", justifyContent: "center",
-          transition: "background 0.16s ease, transform 0.16s ease",
+          fontFamily: "inherit", fontSize: 13, fontWeight: 900, letterSpacing: "0.5px",
+          transition: "background 0.16s ease, width 0.16s ease",
         }}
       >
-        <span className="material-symbols-rounded" style={{ fontSize: 24 }}>
-          {open ? "close" : "auto_awesome"}
-        </span>
+        {open ? "›" : "AI"}
       </button>
 
       {/* Panel */}
       {open && (
         <div style={{
-          position: "fixed", right: isMobile ? 12 : 22, bottom: 84, zIndex: 455,
+          position: "fixed", right: isMobile ? 12 : 46, bottom: isMobile ? 16 : 24, zIndex: 455,
           width: panelW, height: panelH,
           display: "flex", flexDirection: "column", overflow: "hidden",
           background: "var(--card)",
@@ -112,7 +117,7 @@ export default function AiDock({ portfolio = [], decisions = [], actions = [], i
             padding: "13px 16px", borderBottom: "1px solid var(--cardBorder)",
             display: "flex", alignItems: "center", gap: 9, flexShrink: 0,
           }}>
-            <span className="material-symbols-rounded" style={{ fontSize: 18, color: O }}>auto_awesome</span>
+            <span className="material-symbols-outlined" style={{ fontSize: 18, color: O }}>auto_awesome</span>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 13.5, fontWeight: 800 }}>Portfolio Assistant</div>
               <div style={{ fontSize: 11, color: "var(--textMuted)" }}>
@@ -181,7 +186,7 @@ export default function AiDock({ portfolio = [], decisions = [], actions = [], i
               onKeyDown={(e) => { if (e.key === "Enter") ask(); }}
             />
             <button style={{ ...btn(true), padding: "0 16px" }} onClick={() => ask()} disabled={loading}>
-              <span className="material-symbols-rounded" style={{ fontSize: 18 }}>send</span>
+              <span className="material-symbols-outlined" style={{ fontSize: 18 }}>send</span>
             </button>
           </div>
         </div>
