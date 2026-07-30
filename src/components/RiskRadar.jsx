@@ -23,7 +23,7 @@
 
 import React from "react";
 import { STAGE_META } from "../constants.js";
-import { isOverdue } from "../utils.js";
+import { isOverdue, isDone } from "../utils.js";
 import { cardSm } from "../styles.js";
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
@@ -72,7 +72,8 @@ export default function RiskRadar({ portfolio, decisions, actions, onOpenVenture
 
   // Overdue action items
   actions.forEach((a) => {
-    if (isOverdue(a.dueDate) && a.status !== "Closed") {
+    // Prefer the typed timestamp, falling back to the legacy string.
+    if (isOverdue(a.dueAt ?? a.dueDate) && !isDone(a.status)) {
       flags.push({
         name: a.venture, type: "Overdue action", sev: "high",
         detail: `"${a.action.slice(0, 55)}…" — overdue`,
@@ -82,7 +83,10 @@ export default function RiskRadar({ portfolio, decisions, actions, onOpenVenture
 
   // Overdue pending decisions
   decisions.forEach((d) => {
-    if (isOverdue(d.deadline) && d.status === "Pending") {
+    // Anything unfinished, not only "Pending": a decision sitting in any
+    // other open state is still overdue, and was previously invisible here
+    // while the platform-wide view counted it.
+    if (isOverdue(d.deadlineAt ?? d.deadline) && !isDone(d.status)) {
       flags.push({
         name: d.venture, type: "Overdue decision", sev: "critical",
         detail: `"${d.decision}" — overdue`,

@@ -49,17 +49,67 @@ export const fmt = (n) => {
  * @param {string|null} d — ISO date string (e.g. "2026-06-01")
  * @returns {number|null}
  */
-export const daysDue = (d) =>
-  d ? Math.ceil((new Date(d) - new Date()) / 86400000) : null;
+/**
+ * Resolve a date to a timestamp, accepting everything the platform stores.
+ *
+ * Records now carry both a typed `*At` timestamp and the original string, so
+ * this takes either. dd/mm/yyyy is handled explicitly because `new Date()`
+ * reads "13/08/2026" as Invalid Date rather than 13 August, which silently
+ * made those items look not-overdue anywhere the raw string was used.
+ *
+ * @param {string|number|null} d
+ * @returns {number|null} milliseconds, or null when unreadable
+ */
+export const toTs = (d) => {
+  if (d === null || d === undefined || d === "") return null;
+  if (typeof d === "number") return Number.isFinite(d) ? d : null;
+
+  const raw = String(d).trim();
+  const dmy = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (dmy) return Date.UTC(+dmy[3], +dmy[2] - 1, +dmy[1], 12);
+
+  const ts = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T12:00:00` : raw);
+  return Number.isNaN(ts) ? null : ts;
+};
 
 /**
- * Returns true when the given date string is in the past (overdue).
- * Returns false / falsy when no date is provided.
+ * Days remaining until a date. Negative means it has passed.
+ * Accepts a timestamp or any string form `toTs` understands.
  *
- * @param {string|null} d — ISO date string
+ * @param {string|number|null} d
+ * @returns {number|null}
+ */
+export const daysDue = (d) => {
+  const ts = toTs(d);
+  return ts === null ? null : Math.ceil((ts - Date.now()) / 86400000);
+};
+
+/**
+ * True when the date has passed.
+ *
+ * @param {string|number|null} d
  * @returns {boolean}
  */
-export const isOverdue = (d) => d && new Date(d) < new Date();
+export const isOverdue = (d) => {
+  const ts = toTs(d);
+  return ts !== null && ts < Date.now();
+};
+
+/**
+ * Statuses that mean an item no longer needs chasing.
+ *
+ * Shared so every view agrees on what "still open" means. Previously Risk
+ * Radar treated only "Pending" decisions as chaseable while the server-side
+ * overdue query treated anything not finished as chaseable, so the same
+ * record could be overdue in one place and invisible in another.
+ */
+export const DONE_STATUSES = new Set([
+  "Closed", "Complete", "Completed", "Approved", "Rejected",
+  "Paid", "Collected", "Funded", "Cancelled", "Revoked",
+]);
+
+/** True when a status means the work is finished. */
+export const isDone = (status) => DONE_STATUSES.has(String(status ?? "").trim());
 
 // ── LOCAL STORAGE WRAPPER ──────────────────────────────────────────────────────
 

@@ -272,7 +272,10 @@ export default defineSchema({
     .index("by_venture", ["venture"])
     .index("by_status",  ["status"])
     .index("by_occurredAt", ["occurredAt"])
-    .index("by_contact", ["contactId", "occurredAt"]),
+    .index("by_contact", ["contactId", "occurredAt"])
+    // Follow-ups have to be reachable by date, or they cannot appear in the
+    // platform-wide overdue view.
+    .index("by_nextAction", ["nextActionAt"]),
 
   fundraising: defineTable({
     venture:       v.optional(v.string()),

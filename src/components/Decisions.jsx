@@ -73,7 +73,7 @@ export default function Decisions({ decisions, actions, isAdmin, onUpdateDecisio
           </thead>
           <tbody>
             {decisions.map((d) => {
-              const dd = daysDue(d.deadline);
+              const dd = daysDue(d.deadlineAt ?? d.deadline);
               return (
                 <tr key={d.id} style={{ borderBottom: "1px solid var(--cardBorder)" }}>
                   {/* Venture name */}
@@ -172,7 +172,7 @@ export default function Decisions({ decisions, actions, isAdmin, onUpdateDecisio
           </thead>
           <tbody>
             {actions.map((a) => {
-              const dd = daysDue(a.dueDate);
+              const dd = daysDue(a.dueAt ?? a.dueDate);
               return (
                 <tr key={a.id} style={{ borderBottom: "1px solid var(--cardBorder)" }}>
                   {/* Action text */}

@@ -18,10 +18,17 @@ const DONE = new Set(["Closed", "Complete", "Completed", "Approved", "Rejected",
 type Due = {
   kind: string; id: string; title: string;
   venture?: string; owner?: string; dueAt: number; status?: string;
+  /** Set when the row is a person, so the caller can open that contact. */
+  contactId?: string;
 };
 
 /**
- * Everything past its date and not yet closed, newest deadline first.
+ * Everything past its date and not yet closed, soonest first.
+ *
+ * Covers actions, decisions, capital calls, raises, contact follow-ups and
+ * engagement follow-ups. If a table gains a deadline it must be added here
+ * too, or this view will quietly under-report while the workspace that owns
+ * the record shows the item as overdue.
  *
  * The lower bound matters: Convex sorts documents with a missing field below
  * all values, so an upper bound alone would return every row that has no
@@ -67,6 +74,28 @@ export const overdue = query({
       if (live(r.status)) out.push({
         kind: "raise", id: r._id, title: r.round ?? "Round",
         venture: r.venture, owner: r.lead, dueAt: r.expectedCloseAt ?? 0, status: r.status,
+      });
+    }
+
+    // Relationship follow-ups. Omitting these was why this view could read
+    // empty while Contacts showed overdue people: the same question was being
+    // answered from two different sets of tables.
+    for (const r of await ctx.db.query("contacts")
+      .withIndex("by_nextAction", (q) => q.gt("nextActionAt", 0).lte("nextActionAt", now)).take(limit)) {
+      out.push({
+        kind: "follow-up", id: r._id, contactId: r._id,
+        title: r.nextAction ?? `Follow up with ${r.name}`,
+        owner: r.owner, dueAt: r.nextActionAt ?? 0,
+        status: r.orgName ?? r.name,
+      });
+    }
+
+    for (const r of await ctx.db.query("engagements")
+      .withIndex("by_nextAction", (q) => q.gt("nextActionAt", 0).lte("nextActionAt", now)).take(limit)) {
+      if (live(r.status)) out.push({
+        kind: "engagement", id: r._id, contactId: r.contactId,
+        title: r.nextAction ?? r.summary ?? "Engagement follow-up",
+        venture: r.venture, owner: r.triumpLead, dueAt: r.nextActionAt ?? 0, status: r.status,
       });
     }
 

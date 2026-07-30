@@ -43,6 +43,8 @@ const VIEW_FOR = {
   decision:       "decisions",
   "capital call": "ir",
   raise:          "fundraising",
+  "follow-up":    "contacts",
+  engagement:     "engagements",
 };
 
 const KIND_LABEL = {
@@ -50,9 +52,14 @@ const KIND_LABEL = {
   decision: "Decision",
   "capital call": "Capital call",
   raise: "Raise",
+  "follow-up": "Follow-up",
+  engagement: "Engagement",
 };
 
-export default function WorkloadView({ isMobile, onNav, onOpenVenture }) {
+/** Kinds shown as headline figures, in the order they matter operationally. */
+const SUMMARY_KINDS = ["follow-up", "action", "decision"];
+
+export default function WorkloadView({ isMobile, onNav, onOpenVenture, onOpenContact }) {
   const rows = useQuery(api.workload.overdue, { limit: 100 });
   const loading = rows === undefined;
   const items = rows ?? [];
@@ -89,7 +96,7 @@ export default function WorkloadView({ isMobile, onNav, onOpenVenture }) {
               {loading ? "—" : items.length}
             </div>
           </div>
-          {["action", "decision", "raise"].map((k) => (
+          {SUMMARY_KINDS.map((k) => (
             <div key={k}>
               <div style={{ ...lbl, marginBottom: 6 }}>{KIND_LABEL[k]}s</div>
               <div style={{ fontSize: 25, fontWeight: 900, letterSpacing: "-0.6px" }}>
@@ -144,7 +151,11 @@ export default function WorkloadView({ isMobile, onNav, onOpenVenture }) {
                   const t = tone(r.dueAt);
                   return (
                     <tr key={`${r.kind}-${r.id}`}
-                        onClick={() => onNav?.(VIEW_FOR[r.kind] ?? "dashboard")}
+                        onClick={() => {
+                          // A row about a person opens that person, not the list.
+                          if (r.contactId && onOpenContact) onOpenContact(r.contactId);
+                          else onNav?.(VIEW_FOR[r.kind] ?? "dashboard");
+                        }}
                         style={{ borderTop: "1px solid var(--cardBorder)", cursor: "pointer" }}>
                       <td style={{ padding: "12px 24px" }}>
                         <div style={{ fontWeight: 700, fontSize: 13.5 }}>{r.title}</div>

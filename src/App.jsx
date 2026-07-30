@@ -30,7 +30,7 @@ import { api } from "../convex/_generated/api";
 
 // ── Internal utilities + constants ────────────────────────────────────────────
 import { STAGES, STAGE_META, ADMIN_PIN, BANK_PHASES, JUNK_NAMES } from "./constants.js";
-import { fmt, isOverdue, LS, newAudit, authFetch } from "./utils.js";
+import { fmt, isOverdue, isDone, LS, newAudit, authFetch } from "./utils.js";
 import { setToken } from "./authStore.js";
 import useBreakpoint from "./hooks/useBreakpoint.js";
 import useTheme from "./hooks/useTheme.js";
@@ -657,7 +657,7 @@ export default function App() {
   }, [navTo, updPortfolioMut]);
 
   // ── Derived badge counts ───────────────────────────────────────────────────
-  const overdue      = actions.filter((a) => isOverdue(a.dueDate) && a.status !== "Closed").length;
+  const overdue      = actions.filter((a) => isOverdue(a.dueAt ?? a.dueDate) && !isDone(a.status)).length;
   const pending      = decisions.filter((d) => d.status === "Pending").length;
   const riskCount    = portfolio.filter((p) => p.rag === "Red" || p.daysInStage > 180).length + overdue;
   const awaitingCount = portfolio.filter((p) => p.assessmentStatus === "awaiting").length;
@@ -877,6 +877,7 @@ export default function App() {
             isMobile={isMobile}
             onNav={navTo}
             onOpenVenture={openVentureByName}
+            onOpenContact={(id) => { setFocusContact(id); navTo("contacts"); }}
           />
         );
       case "pipeline":
