@@ -10,7 +10,7 @@
  * surface instead of a column of separate boxes.
  */
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { card, IS, lbl, btn } from "../styles.js";
@@ -111,7 +111,10 @@ const emptyNote = { padding: "26px 24px", fontSize: 13, color: "var(--textMuted)
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
-export default function ContactsView({ isMobile, isEditor = true }) {
+// isEditor defaults to false: a missing prop should hide write controls, not
+// expose them. The server is the real gate, but the UI should not invite an
+// action that will be rejected.
+export default function ContactsView({ isMobile, isEditor = false, focusId, onFocusHandled }) {
   const [term,     setTerm]     = useState("");
   const [warmth,   setWarmth]   = useState("All");
   const [selected, setSelected] = useState(null);
@@ -131,6 +134,14 @@ export default function ContactsView({ isMobile, isEditor = true }) {
   const createContact  = useMutation(api.contacts.create);
   const updateContact  = useMutation(api.contacts.update);
   const logInteraction = useMutation(api.interactions.log);
+
+  // Open whatever the rail's search picked, then clear it so navigating away
+  // and back does not reopen the same contact.
+  useEffect(() => {
+    if (!focusId) return;
+    setSelected(focusId);
+    onFocusHandled?.();
+  }, [focusId, onFocusHandled]);
 
   const filtered = warmth === "All" ? contacts : contacts.filter((c) => c.warmth === warmth);
   const overdue  = followUps.filter((c) => c.nextActionAt && c.nextActionAt < Date.now());

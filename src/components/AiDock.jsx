@@ -1,0 +1,191 @@
+/**
+ * components/AiDock.jsx
+ *
+ * The portfolio assistant as a dockable chat, reachable from every view
+ * without leaving the one you are on.
+ *
+ * The full-page AiAsk view still exists for long sessions; this is the
+ * quick-question path. Both send the same grounded prompt, so answers do not
+ * differ depending on where the question was asked.
+ *
+ * Conversation state lives here and survives closing the panel, so reopening
+ * continues the thread rather than starting over.
+ */
+
+import React, { useEffect, useRef, useState } from "react";
+import { fmt, callClaude } from "../utils.js";
+import { IS, btn } from "../styles.js";
+
+const O = "#F97316";
+
+const SUGGESTIONS = [
+  "Which ventures are Red RAG?",
+  "What is our total capital exposure?",
+  "Which decisions are most overdue?",
+  "Which ideas have been in Pretotype longest?",
+];
+
+export default function AiDock({ portfolio = [], decisions = [], actions = [], isMobile }) {
+  const [open,     setOpen]     = useState(false);
+  const [question, setQuestion] = useState("");
+  const [loading,  setLoading]  = useState(false);
+  const [thread,   setThread]   = useState([]); // [{ role, text, time }]
+  const bodyRef = useRef(null);
+
+  // Keep the newest message in view as the thread grows.
+  useEffect(() => {
+    if (open && bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
+  }, [thread, loading, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  async function ask(q) {
+    const text = (q ?? question).trim();
+    if (!text || loading) return;
+    setQuestion("");
+    setThread((t) => [...t, { role: "user", text, time: new Date().toLocaleTimeString() }]);
+    setLoading(true);
+
+    // Same grounding as the full AiAsk view: one compact line per venture, so
+    // the model answers from the data rather than from memory.
+    const context = portfolio
+      .map((p) =>
+        `${p.name}|${p.stage}|${p.rag}|Lead:${p.lead || "—"}|Sector:${p.sector}|Rating:${p.rating || "—"}|Deployed:${fmt(p.capitalDeployed)}|Days:${p.daysInStage || "—"}`,
+      )
+      .join("\n");
+
+    try {
+      const answer = await callClaude(
+        `You are a venture portfolio analyst for Trium Limited. Answer using ONLY the portfolio data below. Be specific and concise, and reference venture names.\n\nPortfolio:\n${context}\n\nPending decisions: ${decisions
+          .map((d) => `${d.venture}:${d.decision}(${d.status})`)
+          .join("; ")}\n\nQuestion: ${text}\n\nAnswer in 2-4 sentences.`,
+      );
+      setThread((t) => [...t, { role: "ai", text: answer, time: new Date().toLocaleTimeString() }]);
+    } catch (e) {
+      setThread((t) => [...t, { role: "error", text: e.message || "Could not reach the assistant.", time: "" }]);
+    }
+    setLoading(false);
+  }
+
+  const panelW = isMobile ? "calc(100vw - 24px)" : 380;
+  const panelH = isMobile ? "min(70vh, 520px)" : 520;
+
+  return (
+    <>
+      {/* Launcher */}
+      <button
+        onClick={() => setOpen((o) => !o)}
+        title={open ? "Close assistant" : "Ask the assistant"}
+        style={{
+          position: "fixed", right: 22, bottom: 22, zIndex: 460,
+          width: 52, height: 52, borderRadius: 26, border: "none", cursor: "pointer",
+          background: open ? "var(--card)" : `linear-gradient(135deg, ${O} 0%, #EA6A0A 100%)`,
+          color: open ? "var(--textMuted)" : "#fff",
+          boxShadow: open ? "var(--cardShadowHover)" : `var(--accentGlow), 0 6px 20px rgba(0,0,0,0.22)`,
+          display: "flex", alignItems: "center", justifyContent: "center",
+          transition: "background 0.16s ease, transform 0.16s ease",
+        }}
+      >
+        <span className="material-symbols-rounded" style={{ fontSize: 24 }}>
+          {open ? "close" : "auto_awesome"}
+        </span>
+      </button>
+
+      {/* Panel */}
+      {open && (
+        <div style={{
+          position: "fixed", right: isMobile ? 12 : 22, bottom: 84, zIndex: 455,
+          width: panelW, height: panelH,
+          display: "flex", flexDirection: "column", overflow: "hidden",
+          background: "var(--card)",
+          border: "1px solid var(--cardBorder)",
+          borderRadius: 16,
+          boxShadow: "var(--cardShadowHover)",
+        }}>
+          {/* Header */}
+          <div style={{
+            padding: "13px 16px", borderBottom: "1px solid var(--cardBorder)",
+            display: "flex", alignItems: "center", gap: 9, flexShrink: 0,
+          }}>
+            <span className="material-symbols-rounded" style={{ fontSize: 18, color: O }}>auto_awesome</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 800 }}>Portfolio Assistant</div>
+              <div style={{ fontSize: 11, color: "var(--textMuted)" }}>
+                Grounded in {portfolio.length} ventures
+              </div>
+            </div>
+            {thread.length > 0 && (
+              <button onClick={() => setThread([])} title="Clear conversation"
+                      style={{ background: "transparent", border: "none", cursor: "pointer", color: "var(--textMuted)", fontFamily: "inherit", fontSize: 11.5, fontWeight: 700 }}>
+                Clear
+              </button>
+            )}
+          </div>
+
+          {/* Thread */}
+          <div ref={bodyRef} style={{ flex: 1, overflowY: "auto", padding: "14px 16px" }}>
+            {thread.length === 0 && !loading && (
+              <div>
+                <div style={{ fontSize: 12.5, color: "var(--textMuted)", lineHeight: 1.7, marginBottom: 14 }}>
+                  Ask anything about the portfolio. Answers come from your live data, not from general knowledge.
+                </div>
+                <div style={{ display: "grid", gap: 7 }}>
+                  {SUGGESTIONS.map((s) => (
+                    <button key={s} onClick={() => ask(s)}
+                      style={{
+                        textAlign: "left", background: "var(--inputBg)", border: "1px solid var(--inputBorder)",
+                        borderRadius: 9, padding: "9px 12px", fontSize: 12.5, cursor: "pointer",
+                        color: "var(--textMuted)", fontFamily: "inherit", lineHeight: 1.5,
+                      }}>
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {thread.map((m, i) => (
+              <div key={i} style={{ marginBottom: 12, display: "flex", justifyContent: m.role === "user" ? "flex-end" : "flex-start" }}>
+                <div style={{
+                  maxWidth: "88%", padding: "10px 13px", borderRadius: 12, fontSize: 13, lineHeight: 1.65,
+                  whiteSpace: "pre-wrap", wordBreak: "break-word",
+                  background: m.role === "user" ? "var(--accentBg)" : m.role === "error" ? "rgba(226,75,74,0.10)" : "var(--inputBg)",
+                  color: m.role === "user" ? "var(--accent)" : m.role === "error" ? "#E24B4A" : "var(--text)",
+                  border: `1px solid ${m.role === "user" ? "var(--accentBorder)" : "var(--inputBorder)"}`,
+                  fontWeight: m.role === "user" ? 600 : 400,
+                }}>
+                  {m.text}
+                </div>
+              </div>
+            ))}
+
+            {loading && (
+              <div style={{ fontSize: 12.5, color: "var(--textMuted)", padding: "4px 2px" }}>
+                Thinking…
+              </div>
+            )}
+          </div>
+
+          {/* Composer */}
+          <div style={{ padding: 12, borderTop: "1px solid var(--cardBorder)", display: "flex", gap: 8, flexShrink: 0 }}>
+            <input
+              style={{ ...IS, flex: 1 }}
+              placeholder="Ask a question…"
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") ask(); }}
+            />
+            <button style={{ ...btn(true), padding: "0 16px" }} onClick={() => ask()} disabled={loading}>
+              <span className="material-symbols-rounded" style={{ fontSize: 18 }}>send</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

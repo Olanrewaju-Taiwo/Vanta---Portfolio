@@ -63,6 +63,7 @@ const EngagementTracker   = React.lazy(() => import("./components/EngagementTrac
 const FundraisingPipeline = React.lazy(() => import("./components/FundraisingPipeline.jsx"));
 const CRMView             = React.lazy(() => import("./components/CRMView.jsx"));
 const ContactsView        = React.lazy(() => import("./components/ContactsView.jsx"));
+const AiDock              = React.lazy(() => import("./components/AiDock.jsx"));
 const CustomFieldsAdmin   = React.lazy(() => import("./components/CustomFieldsAdmin.jsx"));
 const MPRView             = React.lazy(() => import("./components/MPRView.jsx"));
 const AppConfig           = React.lazy(() => import("./components/AppConfig.jsx"));
@@ -216,6 +217,8 @@ export default function App() {
   }, [navigate, track]);
 
   const [selectedIdea, setSelectedIdea] = useState(null); // open initiative profile
+  // Contact the rail's search asked us to open, consumed once by ContactsView.
+  const [focusContact, setFocusContact] = useState(null);
   const [editingItem,  setEditingItem]  = useState(null); // open edit modal
 
   // Opens an initiative profile and records who looked at it
@@ -834,7 +837,14 @@ export default function App() {
       case "crm":
         return <CRMView />;
       case "contacts":
-        return <ContactsView isEditor={isEditor} isMobile={isMobile} />;
+        return (
+          <ContactsView
+            isEditor={isEditor}
+            isMobile={isMobile}
+            focusId={focusContact}
+            onFocusHandled={() => setFocusContact(null)}
+          />
+        );
       case "fields":
         return isAdmin ? <CustomFieldsAdmin isMobile={isMobile} /> : null;
       case "pipeline":
@@ -1075,6 +1085,15 @@ export default function App() {
             isMobile={isMobile}
             onAdminAccess={() => { setShowPin(true); setPinErr(""); setPin(""); }}
             onExitAdmin={() => { setPinUnlocked(false); setShowPin(false); }}
+            onSearchPick={(hit) => {
+              if (hit.type === "Venture") {
+                // Ventures open their profile directly rather than just the list.
+                const idea = portfolio.find((p) => p._id === hit.id);
+                if (idea) { setSelectedIdea(idea); navTo("dashboard"); return; }
+              }
+              if (hit.type === "Contact") setFocusContact(hit.id);
+              navTo(hit.view);
+            }}
           />
         )}
         {/* Padding lives here, not on <main>, so the header stays full-bleed. */}
@@ -1082,6 +1101,11 @@ export default function App() {
           <React.Suspense fallback={<WorkspaceLoading />}>{renderView()}</React.Suspense>
         </div>
       </main>
+
+      {/* Assistant — reachable from every view without leaving it */}
+      <React.Suspense fallback={null}>
+        <AiDock portfolio={portfolio} decisions={decisions} actions={actions} isMobile={isMobile} />
+      </React.Suspense>
     </div>
   );
 }

@@ -38,6 +38,7 @@ import type * as lpReports from "../lpReports.js";
 import type * as notifications from "../notifications.js";
 import type * as organizations from "../organizations.js";
 import type * as portfolio from "../portfolio.js";
+import type * as search from "../search.js";
 import type * as seed from "../seed.js";
 import type * as services from "../services.js";
 import type * as userInvites from "../userInvites.js";
@@ -81,6 +82,7 @@ declare const fullApi: ApiFromModules<{
   notifications: typeof notifications;
   organizations: typeof organizations;
   portfolio: typeof portfolio;
+  search: typeof search;
   seed: typeof seed;
   services: typeof services;
   userInvites: typeof userInvites;

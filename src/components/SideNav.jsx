@@ -85,6 +85,123 @@ function Icon({ name, size = 18, style }) {
   return <span className="material-symbols-outlined" style={{ fontSize: size, lineHeight: 1, ...style }}>{name}</span>;
 }
 
+// ── SEARCH ─────────────────────────────────────────────────────────────────────
+
+/**
+ * Search across contacts, organizations, ventures and interactions.
+ *
+ * Runs server-side against the Convex search indexes rather than filtering a
+ * client-side list, so it keeps working as the tables grow. Collapsed, the box
+ * becomes an icon that expands the rail rather than searching in 64px.
+ */
+function SearchBox({ collapsed, onExpand, onPick }) {
+  const [term, setTerm] = useState("");
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+
+  const hits = useQuery(api.search.global, term.trim().length >= 2 ? { term } : "skip") ?? [];
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const onKey = (e) => { if (e.key === "Escape") { setOpen(false); setTerm(""); } };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  if (collapsed) {
+    return (
+      <button onClick={onExpand} title="Search"
+        style={{
+          width: "100%", height: 34, marginBottom: 8, borderRadius: 9,
+          background: "var(--inputBg)", border: "1px solid var(--inputBorder)",
+          color: "var(--textMuted)", cursor: "pointer", display: "flex",
+          alignItems: "center", justifyContent: "center", fontFamily: "inherit",
+        }}>
+        <Icon name="search" size={17} />
+      </button>
+    );
+  }
+
+  // Group by type so a busy result set stays readable.
+  const grouped = hits.reduce((acc, h) => {
+    (acc[h.type] ??= []).push(h);
+    return acc;
+  }, {});
+
+  return (
+    <div ref={ref} style={{ position: "relative", marginBottom: 10 }}>
+      <div style={{ position: "relative" }}>
+        <Icon name="search" size={16}
+              style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--textDim)", pointerEvents: "none" }} />
+        <input
+          value={term}
+          onFocus={() => setOpen(true)}
+          onChange={(e) => { setTerm(e.target.value); setOpen(true); }}
+          placeholder="Search"
+          style={{
+            width: "100%", height: 34, paddingLeft: 32, paddingRight: 10,
+            background: "var(--inputBg)", border: "1px solid var(--inputBorder)",
+            borderRadius: 9, fontSize: 12.5, color: "var(--text)",
+            fontFamily: "inherit", outline: "none",
+          }}
+        />
+      </div>
+
+      {open && term.trim().length >= 2 && (
+        <div style={{
+          position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0,
+          maxHeight: 340, overflowY: "auto", zIndex: 320,
+          background: "var(--card)", border: "1px solid var(--cardBorder)",
+          borderRadius: 12, boxShadow: "var(--cardShadowHover)", padding: 6,
+        }}>
+          {hits.length === 0 ? (
+            <div style={{ padding: "14px 10px", fontSize: 12, color: "var(--textDim)", textAlign: "center" }}>
+              Nothing matches “{term}”.
+            </div>
+          ) : (
+            Object.entries(grouped).map(([type, rows]) => (
+              <div key={type} style={{ marginBottom: 4 }}>
+                <div style={{
+                  fontSize: 9, fontWeight: 800, color: "var(--textDim)",
+                  textTransform: "uppercase", letterSpacing: "1px", padding: "6px 8px 3px",
+                }}>
+                  {type}
+                </div>
+                {rows.map((h) => (
+                  <button key={h.id}
+                    onClick={() => { onPick(h); setOpen(false); setTerm(""); }}
+                    style={{
+                      display: "block", width: "100%", textAlign: "left",
+                      background: "transparent", border: "none", cursor: "pointer",
+                      padding: "7px 8px", borderRadius: 8, fontFamily: "inherit",
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = "var(--bgSub)"; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
+                  >
+                    <div style={{ fontSize: 12.5, fontWeight: 700, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {h.label}
+                    </div>
+                    {h.sublabel && (
+                      <div style={{ fontSize: 11, color: "var(--textMuted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {h.sublabel}
+                      </div>
+                    )}
+                  </button>
+                ))}
+              </div>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── NAV ITEM ───────────────────────────────────────────────────────────────────
 
 function NavItem({ item, active, collapsed, onClick }) {
@@ -197,6 +314,7 @@ function NotificationBell({ iconBtn }) {
 export default function SideNav({
   currentLabel, currentView, onHome, onNav, onBack, onForward,
   onToggleTheme, onSignOut, dark, isAdmin, isMobile, onAdminAccess, onExitAdmin,
+  onSearchPick,
 }) {
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem(LS_KEY) === "1"; } catch { return false; }
@@ -279,6 +397,11 @@ export default function SideNav({
 
         {/* Sections */}
         <nav style={{ flex: 1, overflowY: "auto", overflowX: "hidden", padding: "10px 10px 14px" }}>
+          <SearchBox
+            collapsed={collapsed && !isMobile}
+            onExpand={() => setCollapsed(false)}
+            onPick={(hit) => { setDrawer(false); onSearchPick?.(hit); }}
+          />
           {NAV_SECTIONS(isAdmin).map((section, si) => (
             <div key={section.label} style={{ marginBottom: 10 }}>
               {collapsed && !isMobile ? (
