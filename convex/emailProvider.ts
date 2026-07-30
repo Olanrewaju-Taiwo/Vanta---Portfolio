@@ -9,6 +9,10 @@
  * When it is unset we fall back to whichever key is actually present, so an
  * existing Resend-only deployment keeps working untouched.
  *
+ * `REPLY_TO` sets the mailbox replies land in. Outbound mail comes from a
+ * noreply address, so until REPLY_TO points at a real inbox a reply goes
+ * nowhere, and callers should not invite one.
+ *
  * Callers (engine.deliver, userInvites.deliver) never talk to a provider
  * directly — they hand a message to `sendEmail` and branch on the result.
  */
@@ -19,6 +23,8 @@ export type EmailMessage = {
   subject: string;
   text?: string;
   html?: string;
+  /** Where replies should land. Defaults to REPLY_TO when omitted. */
+  replyTo?: string;
 };
 
 export type SendResult =
@@ -34,6 +40,16 @@ export type EmailProvider = "resend" | "sendgrid";
 /** Sender address, shared by both providers. */
 function sender() {
   return process.env.EMAIL_FROM || "Vanta <noreply@vanta.trium.ng>";
+}
+
+/**
+ * Mailbox replies should go to, from REPLY_TO. There is no default: mail is
+ * sent from a noreply address, so with REPLY_TO unset a reply goes nowhere.
+ * Callers use this to decide whether it is honest to invite a reply.
+ */
+export function replyAddress(): string | undefined {
+  const raw = process.env.REPLY_TO?.trim();
+  return raw ? raw : undefined;
 }
 
 /**
@@ -76,10 +92,13 @@ export async function sendEmail(message: EmailMessage): Promise<SendResult> {
   const provider = resolveProvider();
   if (!provider) return { ok: false, error: noProviderMessage(), provider: null };
 
+  // Per-message replyTo wins; otherwise fall back to the deployment default.
+  const resolved: EmailMessage = { ...message, replyTo: message.replyTo ?? replyAddress() };
+
   try {
     return provider === "sendgrid"
-      ? await sendViaSendGrid(message)
-      : await sendViaResend(message);
+      ? await sendViaSendGrid(resolved)
+      : await sendViaResend(resolved);
   } catch (error) {
     return {
       ok: false,
@@ -100,6 +119,7 @@ async function sendViaResend(message: EmailMessage): Promise<SendResult> {
       from: sender(),
       to: [message.to],
       ...(message.cc ? { cc: [message.cc] } : {}),
+      ...(message.replyTo ? { reply_to: message.replyTo } : {}),
       subject: message.subject,
       ...(message.text ? { text: message.text } : {}),
       ...(message.html ? { html: message.html } : {}),
@@ -134,6 +154,8 @@ async function sendViaSendGrid(message: EmailMessage): Promise<SendResult> {
         },
       ],
       from: parseSender(sender()),
+      // SendGrid wants reply_to as an object, same shape as `from`.
+      ...(message.replyTo ? { reply_to: parseSender(message.replyTo) } : {}),
       subject: message.subject,
       content,
     }),
