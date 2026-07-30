@@ -19,6 +19,7 @@ import { v } from "convex/values";
 import { Id } from "./_generated/dataModel";
 import { emitEvent, requireAuth } from "./lib_crud";
 import { requireEditor } from "./authz";
+import { validateCustom } from "./fieldDefs";
 
 const norm = (email: string) => email.trim().toLowerCase();
 
@@ -256,7 +257,7 @@ export const create = mutation({
       nextAction:   args.nextAction,
       nextActionAt: args.nextActionAt,
       source:    args.source ?? "manual",
-      custom:    args.custom,
+      custom:    await validateCustom(ctx, "contacts", args.custom),
       isSeed:    args.isSeed,
     });
 
@@ -298,6 +299,9 @@ export const update = mutation({
     if ("orgId" in patch) {
       const org = patch.orgId ? await ctx.db.get(patch.orgId as Id<"organizations">) : null;
       patch.orgName = org?.name;
+    }
+    if ("custom" in patch) {
+      patch.custom = await validateCustom(ctx, "contacts", patch.custom);
     }
 
     await ctx.db.patch(args.id, patch);

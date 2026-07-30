@@ -63,6 +63,7 @@ const EngagementTracker   = React.lazy(() => import("./components/EngagementTrac
 const FundraisingPipeline = React.lazy(() => import("./components/FundraisingPipeline.jsx"));
 const CRMView             = React.lazy(() => import("./components/CRMView.jsx"));
 const ContactsView        = React.lazy(() => import("./components/ContactsView.jsx"));
+const CustomFieldsAdmin   = React.lazy(() => import("./components/CustomFieldsAdmin.jsx"));
 const MPRView             = React.lazy(() => import("./components/MPRView.jsx"));
 const AppConfig           = React.lazy(() => import("./components/AppConfig.jsx"));
 const ActivityView        = React.lazy(() => import("./components/ActivityView.jsx"));
@@ -90,6 +91,7 @@ const VIEW_LABELS = {
   services:    "Services",
   bank:        "Idea Bank (Archive)",
   contacts:    "Contacts",
+  fields:      "Custom Fields",
   investors:   "Investor Database",
   engagements: "Engagements",
   fundraising: "Fundraising Pipeline",
@@ -185,6 +187,7 @@ export default function App() {
     "/services":    "services",
     "/bank":        "bank",
     "/contacts":    "contacts",
+    "/fields":      "fields",
     "/investors":   "investors",
     "/engagements": "engagements",
     "/fundraising": "fundraising",
@@ -832,6 +835,8 @@ export default function App() {
         return <CRMView />;
       case "contacts":
         return <ContactsView isEditor={isEditor} isMobile={isMobile} />;
+      case "fields":
+        return isAdmin ? <CustomFieldsAdmin isMobile={isMobile} /> : null;
       case "pipeline":
         return (
           <PipelineView

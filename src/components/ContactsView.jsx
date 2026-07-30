@@ -14,6 +14,7 @@ import React, { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { card, IS, lbl, btn } from "../styles.js";
+import CustomFieldInputs, { formatCustomValue } from "./CustomFieldInputs.jsx";
 
 // ── HELPERS ────────────────────────────────────────────────────────────────────
 
@@ -116,6 +117,7 @@ export default function ContactsView({ isMobile, isEditor = true }) {
   const [selected, setSelected] = useState(null);
   const [adding,   setAdding]   = useState(false);
   const [logging,  setLogging]  = useState(false);
+  const [editing,  setEditing]  = useState(false);
 
   const searched = useQuery(api.contacts.search, term.trim() ? { term } : "skip");
   const listed   = useQuery(api.contacts.list, term.trim() ? "skip" : {});
@@ -127,6 +129,7 @@ export default function ContactsView({ isMobile, isEditor = true }) {
   const detail    = useQuery(api.contacts.get, selected ? { id: selected } : "skip");
 
   const createContact  = useMutation(api.contacts.create);
+  const updateContact  = useMutation(api.contacts.update);
   const logInteraction = useMutation(api.interactions.log);
 
   const filtered = warmth === "All" ? contacts : contacts.filter((c) => c.warmth === warmth);
@@ -141,10 +144,29 @@ export default function ContactsView({ isMobile, isEditor = true }) {
 
     return (
       <div>
-        <button onClick={() => { setSelected(null); setLogging(false); }}
-                style={{ ...btn(false), marginBottom: 18, fontSize: 13 }}>
-          ← Back to Contacts
-        </button>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 10, marginBottom: 18, flexWrap: "wrap" }}>
+          <button onClick={() => { setSelected(null); setLogging(false); setEditing(false); }}
+                  style={{ ...btn(false), fontSize: 13 }}>
+            ← Back to Contacts
+          </button>
+          {isEditor && (
+            <button style={{ ...btn(false, false, true), fontSize: 13 }}
+                    onClick={() => setEditing((v) => !v)}>
+              {editing ? "Cancel edit" : "Edit contact"}
+            </button>
+          )}
+        </div>
+
+        {editing && (
+          <EditForm
+            contact={detail}
+            orgs={orgs}
+            fieldDefs={fieldDefs}
+            isMobile={isMobile}
+            onDone={() => setEditing(false)}
+            onSubmit={(fields) => updateContact({ id: detail._id, fields })}
+          />
+        )}
 
         {/* Profile header */}
         <div style={{ ...card, marginBottom: 16 }}>
@@ -298,14 +320,17 @@ export default function ContactsView({ isMobile, isEditor = true }) {
               )}
 
               {/* Custom fields — rendered from fieldDefs, no schema change */}
-              {fieldDefs.map((f) => (
-                <div key={f.key}>
-                  <div style={lbl}>{f.label}</div>
-                  <div style={{ fontSize: 13.5, color: detail.custom?.[f.key] ? "var(--text)" : "var(--textMuted)" }}>
-                    {detail.custom?.[f.key] ?? "Not set"}
+              {fieldDefs.map((f) => {
+                const shown = formatCustomValue(f, detail.custom?.[f.key]);
+                return (
+                  <div key={f.key}>
+                    <div style={lbl}>{f.label}</div>
+                    <div style={{ fontSize: 13.5, color: shown ? "var(--text)" : "var(--textMuted)" }}>
+                      {shown ?? "Not set"}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
 
               {(detail.links ?? []).length > 0 && (
                 <div>
@@ -378,7 +403,10 @@ export default function ContactsView({ isMobile, isEditor = true }) {
         </div>
       </div>
 
-      {adding && <AddForm orgs={orgs} onDone={() => setAdding(false)} onSubmit={createContact} isMobile={isMobile} />}
+      {adding && (
+        <AddForm orgs={orgs} fieldDefs={fieldDefs} isMobile={isMobile}
+                 onDone={() => setAdding(false)} onSubmit={createContact} />
+      )}
 
       <div style={grid}>
         {/* Directory */}
@@ -472,11 +500,12 @@ export default function ContactsView({ isMobile, isEditor = true }) {
 
 // ── FORMS ──────────────────────────────────────────────────────────────────────
 
-function AddForm({ orgs, onDone, onSubmit, isMobile }) {
+function AddForm({ orgs, fieldDefs = [], onDone, onSubmit, isMobile }) {
   const [f, setF] = useState({
     firstName: "", lastName: "", primaryEmail: "", title: "",
     orgId: "", warmth: "Warm", notes: "",
   });
+  const [custom, setCustom] = useState({});
   const [err, setErr] = useState("");
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const cols = { display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3, 1fr)", gap: 12 };
@@ -508,24 +537,147 @@ function AddForm({ orgs, onDone, onSubmit, isMobile }) {
           <div style={lbl}>Notes</div>
           <textarea style={{ ...IS, minHeight: 68 }} value={f.notes} onChange={set("notes")} />
         </div>
+
+        {fieldDefs.length > 0 && (
+          <div style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid var(--cardBorder)" }}>
+            <CustomFieldInputs defs={fieldDefs} values={custom} onChange={setCustom}
+                               columns={3} isMobile={isMobile} />
+          </div>
+        )}
+
         {err && <div style={{ color: "#E24B4A", fontSize: 12.5, marginTop: 10 }}>{err}</div>}
         <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
           <button style={btn(true)}
             onClick={async () => {
               if (!f.firstName.trim() && !f.lastName.trim()) { setErr("A first or last name is required."); return; }
-              await onSubmit({
-                firstName: f.firstName || undefined,
-                lastName:  f.lastName || undefined,
-                primaryEmail: f.primaryEmail || undefined,
-                emails: f.primaryEmail ? [f.primaryEmail] : undefined,
-                title: f.title || undefined,
-                orgId: f.orgId || undefined,
-                warmth: f.warmth,
-                notes: f.notes || undefined,
-              });
-              onDone();
+              try {
+                await onSubmit({
+                  firstName: f.firstName || undefined,
+                  lastName:  f.lastName || undefined,
+                  primaryEmail: f.primaryEmail || undefined,
+                  emails: f.primaryEmail ? [f.primaryEmail] : undefined,
+                  title: f.title || undefined,
+                  orgId: f.orgId || undefined,
+                  warmth: f.warmth,
+                  notes: f.notes || undefined,
+                  custom: Object.keys(custom).length ? custom : undefined,
+                });
+                onDone();
+              } catch (e) {
+                // Server-side custom field validation lands here.
+                setErr(e.message ?? "Could not save the contact.");
+              }
             }}>
             Save contact
+          </button>
+          <button style={btn(false)} onClick={onDone}>Cancel</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Edit an existing contact, including its custom fields. Only changed keys are
+ * sent, so concurrent edits to other fields are not clobbered.
+ */
+function EditForm({ contact, orgs, fieldDefs = [], onDone, onSubmit, isMobile }) {
+  const [f, setF] = useState({
+    firstName: contact.firstName ?? "",
+    lastName:  contact.lastName ?? "",
+    primaryEmail: contact.primaryEmail ?? "",
+    title:     contact.title ?? "",
+    orgId:     contact.orgId ?? "",
+    warmth:    contact.warmth ?? "Warm",
+    relationshipStage: contact.relationshipStage ?? "New",
+    location:  contact.location ?? "",
+    notes:     contact.notes ?? "",
+    nextAction: contact.nextAction ?? "",
+    nextDate:  contact.nextActionAt
+      ? new Date(contact.nextActionAt).toISOString().slice(0, 10)
+      : "",
+  });
+  const [custom, setCustom] = useState(contact.custom ?? {});
+  const [err, setErr] = useState("");
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const cols = { display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3, 1fr)", gap: 12 };
+
+  return (
+    <div style={{ ...card, marginBottom: 16, padding: 0, overflow: "hidden" }}>
+      <CardHead title={`Edit ${contact.name}`} />
+      <div style={{ padding: "18px 24px 22px" }}>
+        <div style={cols}>
+          <div><div style={lbl}>First name</div><input style={IS} value={f.firstName} onChange={set("firstName")} /></div>
+          <div><div style={lbl}>Last name</div><input style={IS} value={f.lastName} onChange={set("lastName")} /></div>
+          <div><div style={lbl}>Email</div><input style={IS} value={f.primaryEmail} onChange={set("primaryEmail")} /></div>
+          <div><div style={lbl}>Title</div><input style={IS} value={f.title} onChange={set("title")} /></div>
+          <div>
+            <div style={lbl}>Organization</div>
+            <select style={IS} value={f.orgId} onChange={set("orgId")}>
+              <option value="">None</option>
+              {orgs.map((o) => <option key={o._id} value={o._id}>{o.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <div style={lbl}>Warmth</div>
+            <select style={IS} value={f.warmth} onChange={set("warmth")}>
+              {["Hot", "Warm", "Cold"].map((w) => <option key={w}>{w}</option>)}
+            </select>
+          </div>
+          <div>
+            <div style={lbl}>Stage</div>
+            <select style={IS} value={f.relationshipStage} onChange={set("relationshipStage")}>
+              {["New", "Engaged", "Committed", "Dormant"].map((s) => <option key={s}>{s}</option>)}
+            </select>
+          </div>
+          <div><div style={lbl}>Location</div><input style={IS} value={f.location} onChange={set("location")} /></div>
+          <div><div style={lbl}>Next action due</div><input type="date" style={IS} value={f.nextDate} onChange={set("nextDate")} /></div>
+        </div>
+
+        <div style={{ marginTop: 12 }}>
+          <div style={lbl}>Next action</div>
+          <input style={IS} value={f.nextAction} onChange={set("nextAction")} />
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <div style={lbl}>Notes</div>
+          <textarea style={{ ...IS, minHeight: 68 }} value={f.notes} onChange={set("notes")} />
+        </div>
+
+        {fieldDefs.length > 0 && (
+          <div style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid var(--cardBorder)" }}>
+            <CustomFieldInputs defs={fieldDefs} values={custom} onChange={setCustom}
+                               columns={3} isMobile={isMobile} />
+          </div>
+        )}
+
+        {err && <div style={{ color: "#E24B4A", fontSize: 12.5, marginTop: 10 }}>{err}</div>}
+        <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
+          <button style={btn(true)}
+            onClick={async () => {
+              try {
+                await onSubmit({
+                  firstName: f.firstName || undefined,
+                  lastName:  f.lastName || undefined,
+                  primaryEmail: f.primaryEmail || undefined,
+                  emails: f.primaryEmail ? [f.primaryEmail] : [],
+                  title: f.title || undefined,
+                  orgId: f.orgId || undefined,
+                  warmth: f.warmth,
+                  relationshipStage: f.relationshipStage,
+                  location: f.location || undefined,
+                  notes: f.notes || undefined,
+                  nextAction: f.nextAction || undefined,
+                  nextActionAt: f.nextDate
+                    ? new Date(`${f.nextDate}T12:00:00`).getTime()
+                    : undefined,
+                  custom,
+                });
+                onDone();
+              } catch (e) {
+                setErr(e.message ?? "Could not save the changes.");
+              }
+            }}>
+            Save changes
           </button>
           <button style={btn(false)} onClick={onDone}>Cancel</button>
         </div>
