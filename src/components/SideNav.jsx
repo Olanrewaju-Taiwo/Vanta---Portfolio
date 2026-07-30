@@ -1,0 +1,383 @@
+/**
+ * SideNav.jsx — collapsible left navigation plus a slim workspace header.
+ *
+ * Replaces the old TopNav dropdown. Every view is reachable at a glance
+ * instead of behind a menu, and the rail collapses to icons so it costs
+ * little width on smaller screens.
+ *
+ * Width is published as the --navW custom property rather than passed down,
+ * so the main content can offset itself without App having to re-render on
+ * every collapse.
+ *
+ * On mobile the rail becomes an overlay drawer opened from the header, since
+ * a permanent rail would eat too much of a phone screen.
+ */
+
+import React, { useEffect, useRef, useState } from "react";
+import { useQuery, useMutation } from "convex/react";
+import { api } from "../../convex/_generated/api";
+
+const O = "#F97316";
+const WIDE = 236;
+const NARROW = 64;
+const LS_KEY = "vanta.nav.collapsed";
+
+/** Grouped navigation map — mirrors the Home command centre. */
+const NAV_SECTIONS = (isAdmin) => [
+  {
+    label: "Portfolio",
+    items: [
+      { id: "dashboard", icon: "dashboard",    label: "Portfolio" },
+      { id: "pipeline",  icon: "account_tree", label: "Pipeline" },
+      { id: "bank_view", icon: "lightbulb",    label: "Idea Bank" },
+      { id: "assess",    icon: "fact_check",   label: "Assessment" },
+      { id: "intake",    icon: "add_circle",   label: "Idea Intake" },
+    ],
+  },
+  {
+    label: "Investment",
+    items: [
+      { id: "diligence", icon: "checklist_rtl", label: "Due Diligence" },
+      { id: "committee", icon: "how_to_vote",   label: "Investment Committee" },
+      { id: "decisions", icon: "flag",          label: "Decisions" },
+    ],
+  },
+  {
+    label: "Relationships",
+    items: [
+      { id: "contacts",    icon: "contacts",    label: "Contacts" },
+      { id: "ir",          icon: "hub",         label: "IR Portal" },
+      { id: "investors",   icon: "groups",      label: "Investors" },
+      { id: "engagements", icon: "event",       label: "Engagements" },
+      { id: "fundraising", icon: "trending_up", label: "Fundraising" },
+    ],
+  },
+  {
+    label: "Operations",
+    items: [
+      { id: "financials", icon: "payments",  label: "Financials" },
+      { id: "services",   icon: "handshake", label: "Services" },
+      { id: "risk",       icon: "radar",     label: "Risk Radar" },
+    ],
+  },
+  {
+    label: "Intelligence",
+    items: [
+      { id: "mpr",    icon: "grid_view",   label: "Single View" },
+      { id: "report", icon: "description", label: "Monthly Report" },
+      { id: "ask",    icon: "forum",       label: "AI Ask" },
+    ],
+  },
+  ...(isAdmin ? [{
+    label: "Admin",
+    items: [
+      { id: "team",        icon: "admin_panel_settings", label: "Team Access" },
+      { id: "automations", icon: "bolt",                 label: "Automations" },
+      { id: "fields",      icon: "tune",                 label: "Custom Fields" },
+      { id: "config",      icon: "settings",             label: "Display Settings" },
+      { id: "activity",    icon: "monitoring",           label: "Activity" },
+      { id: "crm",         icon: "checklist",            label: "CRM Readiness" },
+    ],
+  }] : []),
+];
+
+function Icon({ name, size = 18, style }) {
+  return <span className="material-symbols-outlined" style={{ fontSize: size, lineHeight: 1, ...style }}>{name}</span>;
+}
+
+// ── NAV ITEM ───────────────────────────────────────────────────────────────────
+
+function NavItem({ item, active, collapsed, onClick }) {
+  const [hov, setHov] = useState(false);
+  return (
+    <button
+      onClick={onClick}
+      title={collapsed ? item.label : undefined}
+      onMouseEnter={() => setHov(true)}
+      onMouseLeave={() => setHov(false)}
+      style={{
+        position: "relative",
+        display: "flex", alignItems: "center", gap: 11,
+        width: "100%", height: 36,
+        padding: collapsed ? 0 : "0 10px",
+        justifyContent: collapsed ? "center" : "flex-start",
+        borderRadius: 9, border: "none", cursor: "pointer",
+        fontFamily: "inherit", fontSize: 12.5,
+        fontWeight: active ? 800 : 600,
+        textAlign: "left",
+        background: active ? "var(--accentBg)" : hov ? "var(--bgSub)" : "transparent",
+        color: active ? "var(--accent)" : hov ? "var(--text)" : "var(--textMuted)",
+        transition: "background 0.13s ease, color 0.13s ease",
+      }}
+    >
+      {/* Active marker — reads at a glance even when collapsed */}
+      {active && (
+        <span style={{
+          position: "absolute", left: collapsed ? 6 : 0, top: 8, bottom: 8,
+          width: 3, borderRadius: 2, background: O,
+        }} />
+      )}
+      <Icon name={item.icon} size={18} style={{ flexShrink: 0, color: active ? O : "inherit" }} />
+      {!collapsed && (
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {item.label}
+        </span>
+      )}
+    </button>
+  );
+}
+
+// ── NOTIFICATIONS ──────────────────────────────────────────────────────────────
+
+function NotificationBell({ iconBtn }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  const items = useQuery(api.notifications.listMine, { limit: 20 }) ?? [];
+  const markReadMut = useMutation(api.notifications.markRead);
+  const unread = items.filter((n) => !n.read).length;
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  return (
+    <div ref={ref} style={{ position: "relative", flexShrink: 0 }}>
+      <button onClick={() => setOpen((o) => !o)} title="Notifications"
+              style={{ ...iconBtn, color: open ? O : "var(--textMuted)" }}>
+        <Icon name="notifications" size={18} />
+        {unread > 0 && (
+          <span style={{
+            position: "absolute", top: 3, right: 3, minWidth: 14, height: 14,
+            background: O, color: "#fff", borderRadius: 8, fontSize: 9, fontWeight: 800,
+            display: "flex", alignItems: "center", justifyContent: "center", padding: "0 3px",
+          }}>{unread > 9 ? "9+" : unread}</span>
+        )}
+      </button>
+
+      {open && (
+        <div style={{
+          position: "absolute", top: "calc(100% + 10px)", right: 0,
+          width: 340, maxHeight: 420, overflowY: "auto",
+          background: "var(--card)", border: "1px solid var(--cardBorder)",
+          borderRadius: 14, boxShadow: "var(--cardShadowHover)", zIndex: 400,
+        }}>
+          <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--cardBorder)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span style={{ fontSize: 13, fontWeight: 800 }}>Notifications</span>
+            {unread > 0 && (
+              <button onClick={() => items.filter((n) => !n.read).forEach((n) => markReadMut({ id: n._id }).catch(() => {}))}
+                      style={{ background: "transparent", border: "none", color: O, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+                Mark all read
+              </button>
+            )}
+          </div>
+          {items.length === 0 ? (
+            <div style={{ padding: "22px 16px", fontSize: 12.5, color: "var(--textDim)", textAlign: "center" }}>
+              No notifications yet — they appear when ventures move stage, IC decides, capital is called…
+            </div>
+          ) : items.map((n) => (
+            <div key={n._id} onClick={() => !n.read && markReadMut({ id: n._id }).catch(() => {})}
+                 style={{ padding: "11px 16px", borderBottom: "1px solid var(--cardBorder)", cursor: "pointer", background: n.read ? "transparent" : "var(--accentBg)" }}>
+              <div style={{ fontSize: 12.5, fontWeight: n.read ? 600 : 800, lineHeight: 1.45 }}>{n.title}</div>
+              <div style={{ fontSize: 11, color: "var(--textMuted)", marginTop: 2 }}>
+                {n.body ? `${n.body} · ` : ""}{new Date(n.ts).toLocaleString()}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── COMPONENT ──────────────────────────────────────────────────────────────────
+
+export default function SideNav({
+  currentLabel, currentView, onHome, onNav, onBack, onForward,
+  onToggleTheme, onSignOut, dark, isAdmin, isMobile, onAdminAccess, onExitAdmin,
+}) {
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem(LS_KEY) === "1"; } catch { return false; }
+  });
+  const [drawer, setDrawer] = useState(false);
+
+  // Publish the rail width so <main> can offset itself without prop drilling.
+  useEffect(() => {
+    const w = isMobile ? 0 : collapsed ? NARROW : WIDE;
+    document.documentElement.style.setProperty("--navW", `${w}px`);
+  }, [collapsed, isMobile]);
+
+  useEffect(() => {
+    try { localStorage.setItem(LS_KEY, collapsed ? "1" : "0"); } catch { /* storage unavailable */ }
+  }, [collapsed]);
+
+  // Close the mobile drawer on Escape.
+  useEffect(() => {
+    if (!drawer) return;
+    const onKey = (e) => { if (e.key === "Escape") setDrawer(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [drawer]);
+
+  const shown = isMobile ? drawer : true;
+  const rail  = isMobile ? WIDE : collapsed ? NARROW : WIDE;
+
+  const iconBtn = {
+    background: "transparent", border: "none", borderRadius: 9,
+    width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center",
+    cursor: "pointer", color: "var(--textMuted)", fontFamily: "inherit",
+    flexShrink: 0, position: "relative", transition: "all 0.15s ease",
+  };
+
+  const go = (id) => { setDrawer(false); onNav ? onNav(id) : onHome(); };
+
+  return (
+    <>
+      {/* Scrim behind the mobile drawer */}
+      {isMobile && drawer && (
+        <div onClick={() => setDrawer(false)}
+             style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 240 }} />
+      )}
+
+      {/* ── Rail ── */}
+      <aside style={{
+        position: "fixed", top: 0, left: 0, bottom: 0, zIndex: 250,
+        width: rail,
+        transform: shown ? "translateX(0)" : `translateX(-${rail}px)`,
+        transition: "width 0.16s ease, transform 0.2s ease",
+        background: "var(--glassNavBg)",
+        backdropFilter: "blur(16px) saturate(150%)",
+        WebkitBackdropFilter: "blur(16px) saturate(150%)",
+        borderRight: "1px solid var(--cardBorder)",
+        display: "flex", flexDirection: "column",
+        overflow: "hidden",
+      }}>
+        {/* Brand */}
+        <div style={{
+          height: 56, flexShrink: 0, display: "flex", alignItems: "center",
+          gap: 10, padding: collapsed && !isMobile ? 0 : "0 14px",
+          justifyContent: collapsed && !isMobile ? "center" : "flex-start",
+          borderBottom: "1px solid var(--cardBorder)",
+        }}>
+          <button onClick={onHome} title="Command Centre"
+                  style={{ display: "flex", alignItems: "center", gap: 10, background: "transparent", border: "none", cursor: "pointer", padding: 0, fontFamily: "inherit" }}>
+            <div style={{
+              width: 30, height: 30, borderRadius: 9, flexShrink: 0,
+              background: `linear-gradient(135deg, ${O} 0%, #EA6A0A 100%)`,
+              display: "flex", alignItems: "center", justifyContent: "center",
+              fontSize: 13, fontWeight: 900, color: "#fff", boxShadow: "var(--accentGlow)",
+            }}>V</div>
+            {(!collapsed || isMobile) && (
+              <span style={{ fontSize: 12, fontWeight: 900, letterSpacing: "2.4px", color: "var(--text)" }}>
+                VANTA
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Sections */}
+        <nav style={{ flex: 1, overflowY: "auto", overflowX: "hidden", padding: "10px 10px 14px" }}>
+          {NAV_SECTIONS(isAdmin).map((section, si) => (
+            <div key={section.label} style={{ marginBottom: 10 }}>
+              {collapsed && !isMobile ? (
+                si > 0 && <div style={{ height: 1, background: "var(--cardBorder)", margin: "10px 8px" }} />
+              ) : (
+                <div style={{
+                  fontSize: 9.5, fontWeight: 800, color: "var(--textDim)",
+                  textTransform: "uppercase", letterSpacing: "1.1px",
+                  padding: "0 10px", marginBottom: 5, marginTop: si > 0 ? 6 : 0,
+                }}>
+                  {section.label}
+                </div>
+              )}
+              <div style={{ display: "grid", gap: 2 }}>
+                {section.items.map((item) => (
+                  <NavItem key={item.id} item={item} collapsed={collapsed && !isMobile}
+                           active={currentView === item.id} onClick={() => go(item.id)} />
+                ))}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        {/* Footer utilities */}
+        <div style={{
+          flexShrink: 0, borderTop: "1px solid var(--cardBorder)",
+          padding: 10, display: "flex", gap: 4,
+          flexDirection: collapsed && !isMobile ? "column" : "row",
+          alignItems: "center", justifyContent: collapsed && !isMobile ? "center" : "space-between",
+        }}>
+          <div style={{ display: "flex", gap: 4, alignItems: "center", flexDirection: collapsed && !isMobile ? "column" : "row" }}>
+            <button onClick={onToggleTheme} title={dark ? "Light mode" : "Dark mode"} style={iconBtn}>
+              <Icon name={dark ? "light_mode" : "dark_mode"} />
+            </button>
+            {isAdmin
+              ? onExitAdmin && (
+                  <button onClick={onExitAdmin} title="Exit admin" style={{ ...iconBtn, color: O }}>
+                    <Icon name="lock_open" />
+                  </button>
+                )
+              : onAdminAccess && (
+                  <button onClick={onAdminAccess} title="Admin access" style={iconBtn}>
+                    <Icon name="lock" />
+                  </button>
+                )}
+            <button onClick={onSignOut} title="Sign out" style={iconBtn}>
+              <Icon name="logout" />
+            </button>
+          </div>
+
+          {!isMobile && (
+            <button onClick={() => setCollapsed((c) => !c)}
+                    title={collapsed ? "Expand menu" : "Collapse menu"} style={iconBtn}>
+              <Icon name={collapsed ? "chevron_right" : "chevron_left"} />
+            </button>
+          )}
+        </div>
+      </aside>
+
+      {/* ── Workspace header ── */}
+      <div style={{
+        position: "sticky", top: 0, zIndex: 200, height: 56,
+        margin: "0 0 4px",
+        background: "var(--glassNavBg)",
+        backdropFilter: "blur(16px) saturate(150%)",
+        WebkitBackdropFilter: "blur(16px) saturate(150%)",
+        borderBottom: "1px solid var(--cardBorder)",
+        display: "flex", alignItems: "center", gap: 8, padding: "0 16px",
+      }}>
+        {isMobile && (
+          <button onClick={() => setDrawer(true)} title="Menu" style={iconBtn}>
+            <Icon name="menu" size={20} />
+          </button>
+        )}
+
+        <div style={{ display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>
+          <button onClick={onBack} title="Back" style={iconBtn}><Icon name="arrow_back" /></button>
+          <button onClick={onForward} title="Forward" style={iconBtn}><Icon name="arrow_forward" /></button>
+        </div>
+
+        <div style={{
+          fontSize: 14, fontWeight: 800, color: "var(--text)", flex: 1,
+          overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis",
+          letterSpacing: "-0.2px", paddingLeft: 4,
+        }}>
+          {currentLabel}
+        </div>
+
+        <div style={{ display: "flex", gap: 4, alignItems: "center", flexShrink: 0 }}>
+          {isAdmin && !isMobile && (
+            <span style={{
+              fontSize: 9.5, fontWeight: 800, padding: "3px 9px", borderRadius: 20,
+              background: "var(--accentBg)", color: "var(--accent)",
+              border: "1px solid var(--accentBorder)", letterSpacing: "0.6px",
+            }}>ADMIN</span>
+          )}
+          <NotificationBell iconBtn={iconBtn} />
+        </div>
+      </div>
+    </>
+  );
+}

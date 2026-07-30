@@ -18,7 +18,7 @@
  *   - handleUpdateIdea, handleAddIdea, handleHideItem, handleMoveToBank, handleMoveToDashboard
  *   - importFromSheets / fixActivePortfolio (Convex bulk-import)
  *   - renderView() — switch statement routing view IDs to components
- *   - TopNav rendered on all non-home views (replaces sidebar entirely)
+ *   - SideNav — collapsible rail plus workspace header, rendered on every view
  *   - Admin PIN modal overlay
  */
 
@@ -36,7 +36,7 @@ import useBreakpoint from "./hooks/useBreakpoint.js";
 import useTheme from "./hooks/useTheme.js";
 
 // ── Component imports ──────────────────────────────────────────────────────────
-import TopNav            from "./components/TopNav.jsx";
+import SideNav           from "./components/SideNav.jsx";
 import DialogHost        from "./components/ui/DialogHost.jsx";
 import Dashboard         from "./components/Dashboard.jsx";
 import BankView          from "./components/BankView.jsx";
@@ -897,7 +897,7 @@ export default function App() {
   };
 
   // ── Layout measurements ────────────────────────────────────────────────────
-  // Home is full-width with its own header; all other views get TopNav + padding.
+  // Home is full-width with its own header; all other views get page padding.
   const isHome  = view === "home" && !selectedIdea;
   const mainPad = isHome ? 0 : (isMobile ? "16px 14px" : "28px 32px");
 
@@ -1053,10 +1053,15 @@ export default function App() {
       )}
 
       {/* ── Main content ── */}
-      <main style={{ flex: 1, padding: mainPad, minHeight: "100vh", overflowX: "hidden" }}>
-        {/* TopNav — persistent on every view, including home */}
+      {/* marginLeft tracks the rail via --navW, which SideNav keeps current. */}
+      <main style={{
+        flex: 1, minHeight: "100vh", overflowX: "hidden",
+        marginLeft: isMobile ? 0 : "var(--navW, 236px)",
+        transition: "margin-left 0.16s ease",
+      }}>
+        {/* SideNav — rail plus workspace header, on every view including home */}
         {(
-          <TopNav
+          <SideNav
             currentLabel={selectedIdea ? selectedIdea.name : (VIEW_LABELS[view] || "Command Centre")}
             currentView={view}
             onHome={() => navTo("home")}
@@ -1072,7 +1077,10 @@ export default function App() {
             onExitAdmin={() => { setPinUnlocked(false); setShowPin(false); }}
           />
         )}
-        <React.Suspense fallback={<WorkspaceLoading />}>{renderView()}</React.Suspense>
+        {/* Padding lives here, not on <main>, so the header stays full-bleed. */}
+        <div style={{ padding: mainPad }}>
+          <React.Suspense fallback={<WorkspaceLoading />}>{renderView()}</React.Suspense>
+        </div>
       </main>
     </div>
   );

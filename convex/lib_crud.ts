@@ -12,12 +12,117 @@
  */
 
 import { query, mutation, MutationCtx, QueryCtx } from "./_generated/server";
+import { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { internal } from "./_generated/api";
 import { requireEditor } from "./authz";
 
 type AnyRecord = Record<string, unknown>;
+
+// ── Legacy field normalisation ───────────────────────────────────────────────
+//
+// Dates were stored as free-text strings and ventures were joined by name, so
+// nothing could be sorted, filtered, or safely renamed. Rather than rewrite the
+// inline form in every workspace, writes are normalised here, once, at the
+// boundary every view already goes through.
+//
+// Both representations are kept in step: the timestamp and the id are what new
+// code reads, while the original string and name stay populated so the existing
+// views keep rendering unchanged. When the last view has moved over, the string
+// halves can be dropped.
+
+/** Per-table map of legacy string date field → its typed timestamp twin. */
+const DATE_TWINS: Record<string, Record<string, string>> = {
+  decisions:    { deadline: "deadlineAt" },
+  actions:      { dueDate: "dueAt" },
+  engagements:  { date: "occurredAt", nextDate: "nextActionAt" },
+  fundraising:  { expectedClose: "expectedCloseAt" },
+  commitments:  { date: "dateAt" },
+  capitalCalls: { dueDate: "dueAt" },
+  icMemos:      { meetingDate: "meetingDateAt", decisionDate: "decisionDateAt" },
+};
+
+/** Tables carrying a `venture` name that should resolve to a portfolio id. */
+const VENTURE_LINKED = new Set([
+  "decisions", "actions", "engagements", "fundraising", "diligence", "icMemos", "documents",
+]);
+
+/**
+ * Parse the date formats these forms actually produce. Returns undefined for
+ * anything unrecognised: a date we cannot read is not worth failing a write
+ * over, it just means the typed twin stays empty.
+ */
+function parseDate(value: unknown): number | undefined {
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  if (typeof value !== "string") return undefined;
+  const raw = value.trim();
+  if (!raw) return undefined;
+
+  // yyyy-mm-dd from a date input. Pinned to midday so a timezone shift cannot
+  // move it onto the previous day.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const ts = Date.parse(`${raw}T12:00:00Z`);
+    return Number.isNaN(ts) ? undefined : ts;
+  }
+  // dd/mm/yyyy — the local convention, and the opposite of what Date.parse assumes.
+  const dmy = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (dmy) {
+    const ts = Date.UTC(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]), 12);
+    return Number.isNaN(ts) ? undefined : ts;
+  }
+  const ts = Date.parse(raw);
+  return Number.isNaN(ts) ? undefined : ts;
+}
+
+/** Render a timestamp back to the yyyy-mm-dd the legacy views expect. */
+function toDateString(ts: number): string {
+  return new Date(ts).toISOString().slice(0, 10);
+}
+
+/**
+ * Fill in the typed half of every dual-written field, in both directions, and
+ * resolve a venture name to its id.
+ */
+export async function normaliseRecord(
+  ctx: MutationCtx,
+  table: string,
+  rec: AnyRecord,
+): Promise<AnyRecord> {
+  const out: AnyRecord = { ...rec };
+
+  const twins = DATE_TWINS[table];
+  if (twins) {
+    for (const [stringField, tsField] of Object.entries(twins)) {
+      const hasString = out[stringField] !== undefined && out[stringField] !== "";
+      const hasTs = typeof out[tsField] === "number";
+
+      if (hasString && !hasTs) {
+        const ts = parseDate(out[stringField]);
+        if (ts !== undefined) out[tsField] = ts;
+      } else if (hasTs && !hasString) {
+        out[stringField] = toDateString(out[tsField] as number);
+      }
+    }
+  }
+
+  if (VENTURE_LINKED.has(table)) {
+    const name = typeof out.venture === "string" ? out.venture.trim() : "";
+    if (name && !out.ventureId) {
+      const match = await ctx.db
+        .query("portfolio")
+        .withIndex("by_name", (q) => q.eq("name", name))
+        .first();
+      // No match is fine: the name stays as the label and the link is simply absent.
+      if (match) out.ventureId = match._id;
+    } else if (out.ventureId && !name) {
+      const venture = await ctx.db.get(out.ventureId as Id<"portfolio">);
+      if (venture) out.venture = venture.name;
+    }
+  }
+
+  return out;
+}
 
 export function stripNulls(obj: AnyRecord): AnyRecord {
   return Object.fromEntries(
@@ -189,7 +294,7 @@ export function makeCrud(table: string, eventPrefix: string, requireField?: stri
     handler: async (ctx, args) => {
       await requireEditor(ctx); // viewers are read-only
       const { _id, _creationTime, id, sheetRow, ...rest } = (args.item ?? {}) as AnyRecord;
-      const clean = stripNulls(rest);
+      const clean = await normaliseRecord(ctx, table, stripNulls(rest));
       if (requireField && !(typeof clean[requireField] === "string" && (clean[requireField] as string).trim())) {
         throw new Error(`"${requireField}" is required`);
       }
@@ -210,7 +315,8 @@ export function makeCrud(table: string, eventPrefix: string, requireField?: stri
       await requireEditor(ctx); // viewers are read-only
       const { _id, _creationTime, id, ...fields } = (args.fields ?? {}) as AnyRecord;
       const existing = await ctx.db.get(args.id);
-      await ctx.db.patch(args.id, stripNulls(fields) as never);
+      const patch = await normaliseRecord(ctx, table, stripNulls(fields));
+      await ctx.db.patch(args.id, patch as never);
       await emitEvent(ctx, {
         type: `${eventPrefix}.updated`,
         entity: table,
@@ -247,7 +353,7 @@ export function makeCrud(table: string, eventPrefix: string, requireField?: stri
       let inserted = 0;
       for (const item of args.items) {
         const { _id, _creationTime, id, sheetRow, ...rest } = (item ?? {}) as AnyRecord;
-        const clean = stripNulls(rest);
+        const clean = await normaliseRecord(ctx, table, stripNulls(rest));
         if (Object.keys(clean).length === 0) continue;
         if (requireField && !(typeof clean[requireField] === "string" && (clean[requireField] as string).trim())) continue;
         // Preserve the old client-side id so historical references still resolve

@@ -42,6 +42,7 @@ import type * as seed from "../seed.js";
 import type * as services from "../services.js";
 import type * as userInvites from "../userInvites.js";
 import type * as userRoles from "../userRoles.js";
+import type * as workload from "../workload.js";
 
 import type {
   ApiFromModules,
@@ -84,6 +85,7 @@ declare const fullApi: ApiFromModules<{
   services: typeof services;
   userInvites: typeof userInvites;
   userRoles: typeof userRoles;
+  workload: typeof workload;
 }>;
 
 /**
