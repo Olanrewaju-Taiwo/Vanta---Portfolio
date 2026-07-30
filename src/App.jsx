@@ -223,18 +223,6 @@ export default function App() {
   // Contact the rail's search asked us to open, consumed once by ContactsView.
   const [focusContact, setFocusContact] = useState(null);
 
-  /**
-   * Open a venture's profile from anywhere it is named.
-   *
-   * Most views only hold the venture's name, not its row, so this is the
-   * single place that resolves one to the other. Passed down wherever a
-   * venture name is rendered, so those names are links rather than dead ends.
-   */
-  const openVentureByName = useCallback((name) => {
-    if (!name) return;
-    const idea = portfolio.find((p) => p.name === name);
-    if (idea) { setSelectedIdea(idea); navTo("dashboard"); }
-  }, [portfolio, navTo]);
   const [editingItem,  setEditingItem]  = useState(null); // open edit modal
 
   // Opens an initiative profile and records who looked at it
@@ -341,6 +329,23 @@ export default function App() {
   const capitalCalls = withId(cvxCapitalCalls);
   const lpReports    = withId(cvxLpReports);
   const documents    = withId(cvxDocuments);
+
+  /**
+   * Open a venture's profile from anywhere it is named.
+   *
+   * Most views hold only the venture's name, not its row, so this is the
+   * single place that resolves one to the other. Passed down wherever a
+   * venture name is rendered, so those names are links rather than dead ends.
+   *
+   * Declared here, after `portfolio`, and not with the other UI state: a
+   * dependency on a `const` declared further down the component throws on
+   * every render.
+   */
+  const openVentureByName = useCallback((name) => {
+    if (!name) return;
+    const idea = portfolio.find((p) => p.name === name);
+    if (idea) { setSelectedIdea(idea); navTo("dashboard"); }
+  }, [portfolio, navTo]);
   const diligence    = withId(cvxDiligence);
   const icMemos      = withId(cvxIcMemos);
   const commitments  = withId(cvxCommitments);
