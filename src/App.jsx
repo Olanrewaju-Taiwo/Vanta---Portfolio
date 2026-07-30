@@ -89,6 +89,7 @@ const VIEW_LABELS = {
   decisions:   "Decisions & Actions",
   services:    "Services",
   bank:        "Idea Bank (Archive)",
+  contacts:    "Contacts",
   investors:   "Investor Database",
   engagements: "Engagements",
   fundraising: "Fundraising Pipeline",
@@ -183,6 +184,7 @@ export default function App() {
     "/decisions":   "decisions",
     "/services":    "services",
     "/bank":        "bank",
+    "/contacts":    "contacts",
     "/investors":   "investors",
     "/engagements": "engagements",
     "/fundraising": "fundraising",
@@ -829,7 +831,7 @@ export default function App() {
       case "crm":
         return <CRMView />;
       case "contacts":
-        return <ContactsView isAdmin={isAdmin} />;
+        return <ContactsView isEditor={isEditor} isMobile={isMobile} />;
       case "pipeline":
         return (
           <PipelineView
