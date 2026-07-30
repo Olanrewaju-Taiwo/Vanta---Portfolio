@@ -165,10 +165,21 @@ export default defineSchema({
     // EVO stage-gate position (0–7, per POL-EVO-001). The legacy `stage`
     // field is kept in sync via EVO_STAGES[n].legacy on every gate move.
     evoStage:         v.optional(v.number()),
+
+    // Relationship graph links. Additive only: this table holds the platform's
+    // real data, so nothing existing changes shape.
+    orgId:             v.optional(v.id("organizations")),
+    lastInteractionAt: v.optional(v.number()),
+    custom:            v.optional(v.any()),
   })
     .index("by_name",  ["name"])
     .index("by_stage", ["stage"])
-    .index("by_tab",   ["portfolioTab"]),
+    .index("by_tab",   ["portfolioTab"])
+    .index("by_org",   ["orgId"])
+    .searchIndex("search_name", {
+      searchField: "name",
+      filterFields: ["stage", "portfolioTab", "sector"],
+    }),
 
   // ── Venture-linked operational tables (migrated from Google Sheets) ────────
   // Each record links to a venture by name (legacy) and optionally by id so
@@ -183,9 +194,14 @@ export default defineSchema({
     status:    v.optional(v.string()), // Pending | Approved | Rejected | Closed
     notes:     v.optional(v.string()),
     legacyId:  v.optional(v.string()),
+    // Typed replacements for the string date above. New writes set these; the
+    // string field stays until every view reads the timestamp.
+    deadlineAt: v.optional(v.number()),
+    ownerEmail: v.optional(v.string()),
   })
     .index("by_status",  ["status"])
-    .index("by_venture", ["venture"]),
+    .index("by_venture", ["venture"])
+    .index("by_deadline", ["deadlineAt"]),
 
   actions: defineTable({
     venture:   v.optional(v.string()),
@@ -197,9 +213,16 @@ export default defineSchema({
     status:    v.optional(v.string()),
     notes:     v.optional(v.string()),
     legacyId:  v.optional(v.string()),
+    // Typed replacements: a real timestamp makes "what is overdue" a query
+    // rather than a string comparison, and unlocks reminders.
+    dueAt:      v.optional(v.number()),
+    ownerEmail: v.optional(v.string()),
+    contactId:  v.optional(v.id("contacts")),
   })
     .index("by_status",  ["status"])
-    .index("by_venture", ["venture"]),
+    .index("by_venture", ["venture"])
+    .index("by_due",     ["dueAt"])
+    .index("by_ownerEmail", ["ownerEmail", "dueAt"]),
 
   investors: defineTable({
     name:           v.string(),
@@ -214,9 +237,15 @@ export default defineSchema({
     ventures:       v.optional(v.array(v.string())),
     totalCommitted: v.optional(v.number()),
     legacyId:       v.optional(v.string()),
+    // Links into the relationship graph. contactPerson/email/phone above stay
+    // as a display fallback for rows imported before contacts existed.
+    orgId:            v.optional(v.id("organizations")),
+    primaryContactId: v.optional(v.id("contacts")),
+    lastInteractionAt: v.optional(v.number()),
   })
     .index("by_name", ["name"])
-    .index("by_type", ["type"]),
+    .index("by_type", ["type"])
+    .index("by_org",  ["orgId"]),
 
   engagements: defineTable({
     contact:       v.optional(v.string()),
@@ -232,9 +261,18 @@ export default defineSchema({
     status:        v.optional(v.string()),
     triumpLead:    v.optional(v.string()),
     legacyId:      v.optional(v.string()),
+    // Typed replacements for `date` / `nextDate`, plus real contact links.
+    occurredAt:    v.optional(v.number()),
+    nextActionAt:  v.optional(v.number()),
+    contactId:     v.optional(v.id("contacts")),
+    orgId:         v.optional(v.id("organizations")),
+    /** Set once this engagement has been mirrored into interactions. */
+    interactionId: v.optional(v.id("interactions")),
   })
     .index("by_venture", ["venture"])
-    .index("by_status",  ["status"]),
+    .index("by_status",  ["status"])
+    .index("by_occurredAt", ["occurredAt"])
+    .index("by_contact", ["contactId", "occurredAt"]),
 
   fundraising: defineTable({
     venture:       v.optional(v.string()),
@@ -250,9 +288,15 @@ export default defineSchema({
     notes:         v.optional(v.string()),
     status:        v.optional(v.string()),
     legacyId:      v.optional(v.string()),
+    // Typed close date drives forecasting: weighted pipeline by period needs a
+    // real date, which a free-text string cannot give.
+    expectedCloseAt: v.optional(v.number()),
+    leadContactId:   v.optional(v.id("contacts")),
+    orgId:           v.optional(v.id("organizations")),
   })
     .index("by_venture", ["venture"])
-    .index("by_stage",   ["stage"]),
+    .index("by_stage",   ["stage"])
+    .index("by_expectedClose", ["expectedCloseAt"]),
 
   services: defineTable({
     name:           v.string(),
@@ -272,7 +316,13 @@ export default defineSchema({
     blockers:       v.optional(v.string()),
     rag:            v.optional(v.string()),
     legacyId:       v.optional(v.string()),
-  }).index("by_name", ["name"]),
+    // clientContact above stays as the display fallback for existing rows.
+    clientContactId:   v.optional(v.id("contacts")),
+    orgId:             v.optional(v.id("organizations")),
+    lastInteractionAt: v.optional(v.number()),
+  })
+    .index("by_name", ["name"])
+    .index("by_org",  ["orgId"]),
 
   // ── Due Diligence ───────────────────────────────────────────────────────────
   // One row per venture per domain (Legal, Financial, Commercial, Technical,
@@ -313,9 +363,12 @@ export default defineSchema({
     decisionDate:    v.optional(v.string()),
     submittedBy:     v.optional(v.string()),
     legacyId:        v.optional(v.string()),
+    meetingDateAt:   v.optional(v.number()),
+    decisionDateAt:  v.optional(v.number()),
   })
     .index("by_venture", ["venture"])
-    .index("by_status",  ["status"]),
+    .index("by_status",  ["status"])
+    .index("by_meetingDate", ["meetingDateAt"]),
 
   icVotes: defineTable({
     memoId:  v.id("icMemos"),
@@ -339,9 +392,13 @@ export default defineSchema({
     date:          v.optional(v.string()),
     notes:         v.optional(v.string()),
     legacyId:      v.optional(v.string()),
+    dateAt:        v.optional(v.number()),
+    orgId:         v.optional(v.id("organizations")),
+    contactId:     v.optional(v.id("contacts")),
   })
     .index("by_investor", ["investor"])
-    .index("by_round",    ["round"]),
+    .index("by_round",    ["round"])
+    .index("by_date",     ["dateAt"]),
 
   // ── Automation engine ───────────────────────────────────────────────────────
   // User-defined rules matched against every emitted event. Channels:
@@ -386,9 +443,12 @@ export default defineSchema({
     investor:  v.optional(v.string()),  // blank = fund-wide
     notes:     v.optional(v.string()),
     legacyId:  v.optional(v.string()),
+    dueAt:     v.optional(v.number()),
+    orgId:     v.optional(v.id("organizations")),
   })
     .index("by_status", ["status"])
-    .index("by_kind",   ["kind"]),
+    .index("by_kind",   ["kind"])
+    .index("by_due",    ["dueAt"]),
 
   lpReports: defineTable({
     period:    v.optional(v.string()),  // e.g. "Q2 2026"
@@ -442,4 +502,234 @@ export default defineSchema({
   })
     .index("by_recipient", ["recipient", "ts"])
     .index("by_ts",        ["ts"]),
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // RELATIONSHIP CORE
+  //
+  // Before this, people existed only as loose strings (investors.contactPerson,
+  // engagements.contact, services.clientContact) so there was no way to ask
+  // "what do we know about this person" or "who do we know here". These four
+  // tables are the relationship graph: organizations own contacts, contacts
+  // link to anything via contactLinks, and every touchpoint lands in
+  // interactions. Everything else in the platform hangs off portfolio; this
+  // hangs off people.
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /** Companies: investors, clients, partners, vendors, and portfolio ventures. */
+  organizations: defineTable({
+    name:        v.string(),
+    /** Primary email domain, e.g. "trium.ng". Used to auto-match inbound mail. */
+    domain:      v.optional(v.string()),
+    /** Investor | Client | Partner | Vendor | Venture | Regulator | Other */
+    type:        v.optional(v.string()),
+    website:     v.optional(v.string()),
+    description: v.optional(v.string()),
+    country:     v.optional(v.string()),
+    sector:      v.optional(v.string()),
+    /** When this org IS a portfolio venture, the two are the same entity. */
+    ventureId:   v.optional(v.id("portfolio")),
+    /** Bridge to the pre-existing investors table during the transition. */
+    investorId:  v.optional(v.id("investors")),
+    /** Email of the internal user who owns this relationship. */
+    owner:       v.optional(v.string()),
+    warmth:      v.optional(v.string()), // Hot | Warm | Cold
+    notes:       v.optional(v.string()),
+    /** Denormalised from interactions so lists sort without N queries. */
+    lastInteractionAt: v.optional(v.number()),
+    /** Values for admin-defined fieldDefs, keyed by fieldDefs.key. */
+    custom:      v.optional(v.any()),
+    isSeed:      v.optional(v.boolean()),
+    legacyId:    v.optional(v.string()),
+  })
+    .index("by_name",      ["name"])
+    .index("by_domain",    ["domain"])
+    .index("by_type",      ["type"])
+    .index("by_venture",   ["ventureId"])
+    .index("by_owner",     ["owner"])
+    .index("by_lastInteraction", ["lastInteractionAt"])
+    .searchIndex("search_name", { searchField: "name", filterFields: ["type", "owner"] }),
+
+  /** People. The entity the platform was missing. */
+  contacts: defineTable({
+    /** Full display name, kept denormalised so it can back the search index. */
+    name:         v.string(),
+    firstName:    v.optional(v.string()),
+    lastName:     v.optional(v.string()),
+    /** Lowercased. Secondary addresses live in contactEmails. */
+    primaryEmail: v.optional(v.string()),
+    phones:       v.optional(v.array(v.string())),
+    title:        v.optional(v.string()),
+    orgId:        v.optional(v.id("organizations")),
+    /** Denormalised org name so contact lists render without a join. */
+    orgName:      v.optional(v.string()),
+    owner:        v.optional(v.string()), // internal user who owns the relationship
+    warmth:       v.optional(v.string()), // Hot | Warm | Cold
+    /** New | Engaged | Committed | Dormant */
+    relationshipStage: v.optional(v.string()),
+    tags:         v.optional(v.array(v.string())),
+    linkedIn:     v.optional(v.string()),
+    location:     v.optional(v.string()),
+    notes:        v.optional(v.string()),
+    lastInteractionAt: v.optional(v.number()),
+    nextAction:   v.optional(v.string()),
+    nextActionAt: v.optional(v.number()),
+    /** manual | outlook | import */
+    source:       v.optional(v.string()),
+    custom:       v.optional(v.any()),
+    isSeed:       v.optional(v.boolean()),
+    legacyId:     v.optional(v.string()),
+  })
+    .index("by_primaryEmail", ["primaryEmail"])
+    .index("by_org",          ["orgId"])
+    .index("by_owner",        ["owner"])
+    .index("by_lastInteraction", ["lastInteractionAt"])
+    .index("by_nextAction",   ["nextActionAt"])
+    .searchIndex("search_name", {
+      searchField: "name",
+      filterFields: ["orgId", "owner", "warmth", "relationshipStage"],
+    }),
+
+  /**
+   * Every known address for a contact, one row each. A person mails from work,
+   * gmail and phone; sync has to resolve all of them to one contact, and an
+   * array field cannot be indexed for that lookup.
+   */
+  contactEmails: defineTable({
+    email:     v.string(), // always lowercased on write
+    contactId: v.id("contacts"),
+    isPrimary: v.optional(v.boolean()),
+    isSeed:    v.optional(v.boolean()),
+  })
+    .index("by_email",   ["email"])
+    .index("by_contact", ["contactId"]),
+
+  /**
+   * Contacts related to anything: a venture, an organization, a service
+   * engagement. One person can sit against several ventures in different
+   * roles, which a single foreign key on contacts could not express.
+   */
+  contactLinks: defineTable({
+    contactId:  v.id("contacts"),
+    /** Table name: portfolio | organizations | investors | services | fundraising */
+    targetType: v.string(),
+    targetId:   v.string(),
+    /** Founder | Board | LP Contact | Advisor | Client Sponsor | Introducer */
+    role:       v.optional(v.string()),
+    isPrimary:  v.optional(v.boolean()),
+    notes:      v.optional(v.string()),
+    isSeed:     v.optional(v.boolean()),
+  })
+    .index("by_contact", ["contactId"])
+    .index("by_target",  ["targetType", "targetId"]),
+
+  /**
+   * The relationship timeline: emails, meetings, calls and notes.
+   *
+   * `occurredAt` is a real timestamp, not a string, so this is sortable and
+   * filterable. `externalId` carries the provider's message id so a repeated
+   * sync updates rather than duplicates.
+   */
+  interactions: defineTable({
+    /** email | meeting | call | note | task */
+    type:        v.string(),
+    /** inbound | outbound | internal */
+    direction:   v.optional(v.string()),
+    subject:     v.optional(v.string()),
+    body:        v.optional(v.string()),
+    /** Short plain-text snippet for timeline rows. */
+    preview:     v.optional(v.string()),
+    occurredAt:  v.number(),
+    durationMinutes: v.optional(v.number()),
+    /** Denormalised for rendering; interactionContacts is the queryable link. */
+    contactIds:  v.optional(v.array(v.id("contacts"))),
+    orgId:       v.optional(v.id("organizations")),
+    ventureId:   v.optional(v.id("portfolio")),
+    /** Email of the internal user whose mailbox or calendar this came from. */
+    ownerEmail:  v.optional(v.string()),
+    /** Raw addresses seen on the message, before contact resolution. */
+    participants: v.optional(v.array(v.string())),
+    /** manual | outlook | sendgrid */
+    source:      v.optional(v.string()),
+    /** Provider message id. Dedupe key for sync. */
+    externalId:  v.optional(v.string()),
+    threadId:    v.optional(v.string()),
+    outcome:     v.optional(v.string()),
+    nextAction:  v.optional(v.string()),
+    nextActionAt: v.optional(v.number()),
+    custom:      v.optional(v.any()),
+    isSeed:      v.optional(v.boolean()),
+    legacyId:    v.optional(v.string()),
+  })
+    .index("by_occurredAt", ["occurredAt"])
+    .index("by_org",        ["orgId", "occurredAt"])
+    .index("by_venture",    ["ventureId", "occurredAt"])
+    .index("by_owner",      ["ownerEmail", "occurredAt"])
+    .index("by_external",   ["externalId"])
+    .index("by_thread",     ["threadId"])
+    .searchIndex("search_subject", {
+      searchField: "subject",
+      filterFields: ["type", "orgId", "ventureId"],
+    }),
+
+  /** Join table making "every interaction for this contact" a single indexed read. */
+  interactionContacts: defineTable({
+    interactionId: v.id("interactions"),
+    contactId:     v.id("contacts"),
+    /** Copied from the interaction so the timeline sorts without a join. */
+    occurredAt:    v.number(),
+    isSeed:        v.optional(v.boolean()),
+  })
+    .index("by_contact",     ["contactId", "occurredAt"])
+    .index("by_interaction", ["interactionId"]),
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // CUSTOM FIELDS
+  // Admin-defined fields per entity. Definitions live here; values live in the
+  // `custom` object on each record, keyed by `key`.
+  // ══════════════════════════════════════════════════════════════════════════
+
+  fieldDefs: defineTable({
+    /** contacts | organizations | portfolio | interactions */
+    entity:   v.string(),
+    key:      v.string(),
+    label:    v.string(),
+    /** text | longtext | number | date | select | multiselect | boolean | url */
+    type:     v.string(),
+    options:  v.optional(v.array(v.string())),
+    required: v.optional(v.boolean()),
+    helpText: v.optional(v.string()),
+    order:    v.optional(v.number()),
+    active:   v.optional(v.boolean()),
+    isSeed:   v.optional(v.boolean()),
+  })
+    .index("by_entity", ["entity", "order"])
+    .index("by_key",    ["entity", "key"]),
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // MAILBOX SYNC
+  // OAuth state for Microsoft Graph. Tokens are held server-side only and are
+  // never returned to the client by any query.
+  // ══════════════════════════════════════════════════════════════════════════
+
+  mailAccounts: defineTable({
+    /** Vanta user this mailbox belongs to. */
+    userEmail:    v.string(),
+    provider:     v.string(), // microsoft
+    accountEmail: v.string(),
+    refreshToken: v.optional(v.string()),
+    accessToken:  v.optional(v.string()),
+    expiresAt:    v.optional(v.number()),
+    /** Graph delta cursors, so each sync only fetches what changed. */
+    mailDeltaLink:     v.optional(v.string()),
+    calendarDeltaLink: v.optional(v.string()),
+    /** connected | error | disconnected */
+    status:       v.optional(v.string()),
+    scope:        v.optional(v.string()),
+    lastSyncAt:   v.optional(v.number()),
+    lastError:    v.optional(v.string()),
+    /** Domains to skip when creating contacts, e.g. internal staff mail. */
+    excludeDomains: v.optional(v.array(v.string())),
+  })
+    .index("by_userEmail",    ["userEmail"])
+    .index("by_accountEmail", ["accountEmail"]),
 });

@@ -207,6 +207,7 @@ export default function Home({
     { id: "services",    icon: "handshake",   label: "Services",        desc: `${(services || []).length} client engagements`,           color: "#F97316", badge: 0 },
     { id: "decisions",   icon: "flag",        label: "Decisions",       desc: "Open decisions and action items",                         color: "#F97316", badge: pendingDecisions },
     { id: "report",      icon: "description", label: "Monthly Report",  desc: "Board-ready exports",                                     color: "#F97316", badge: 0 },
+    { id: "contacts",    icon: "contacts",    label: "Contacts",        desc: "People, organizations and the relationship timeline",     color: "#F97316", badge: 0 },
     { id: "engagements", icon: "event",       label: "Engagements",     desc: `${(engagements || []).filter((e) => e.status === "Pending").length} pending meetings`, color: "#F97316", badge: 0 },
     { id: "fundraising", icon: "trending_up", label: "Fundraising",     desc: `${(fundraising || []).filter((f) => f.status === "Active").length} active raises`,     color: "#F97316", badge: 0 },
     ...(isAdmin ? [

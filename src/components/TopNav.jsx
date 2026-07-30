@@ -51,6 +51,7 @@ const NAV_SECTIONS = (isAdmin) => [
   {
     label: "Investor Relations", color: "#F97316",
     items: [
+      { id: "contacts",    icon: "contacts",    label: "Contacts" },
       { id: "ir",          icon: "hub",         label: "IR Portal" },
       { id: "investors",   icon: "groups",      label: "Investors" },
       { id: "engagements", icon: "event",       label: "Engagements" },

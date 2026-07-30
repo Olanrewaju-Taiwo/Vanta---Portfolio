@@ -62,6 +62,7 @@ const InvestorDB          = React.lazy(() => import("./components/InvestorDB.jsx
 const EngagementTracker   = React.lazy(() => import("./components/EngagementTracker.jsx"));
 const FundraisingPipeline = React.lazy(() => import("./components/FundraisingPipeline.jsx"));
 const CRMView             = React.lazy(() => import("./components/CRMView.jsx"));
+const ContactsView        = React.lazy(() => import("./components/ContactsView.jsx"));
 const MPRView             = React.lazy(() => import("./components/MPRView.jsx"));
 const AppConfig           = React.lazy(() => import("./components/AppConfig.jsx"));
 const ActivityView        = React.lazy(() => import("./components/ActivityView.jsx"));
@@ -827,6 +828,8 @@ export default function App() {
         );
       case "crm":
         return <CRMView />;
+      case "contacts":
+        return <ContactsView isAdmin={isAdmin} />;
       case "pipeline":
         return (
           <PipelineView
