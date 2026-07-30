@@ -28,7 +28,7 @@ import { cardSm } from "../styles.js";
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
-export default function RiskRadar({ portfolio, decisions, actions }) {
+export default function RiskRadar({ portfolio, decisions, actions, onOpenVenture }) {
   // ── Build the flags array ──────────────────────────────────────────────────
   const flags = [];
 
@@ -134,14 +134,30 @@ export default function RiskRadar({ portfolio, decisions, actions }) {
       {/* ── Flag cards ── */}
       <div style={{ display: "grid", gap: 10 }}>
         {sorted.map((f, i) => (
+          // Every flag names a venture, so every flag opens that venture.
+          // Previously this was a dead end: you could see what was wrong but
+          // not reach the thing it was wrong about.
           <div
             key={i}
+            onClick={() => f.name && onOpenVenture?.(f.name)}
+            title={f.name ? `Open ${f.name}` : undefined}
             style={{
               ...cardSm,
               borderLeft: `3px solid ${sevColor[f.sev]}`,
               display: "flex",
               alignItems: "flex-start",
               gap: 14,
+              cursor: f.name ? "pointer" : "default",
+              transition: "box-shadow 0.15s ease, transform 0.15s ease",
+            }}
+            onMouseEnter={(e) => {
+              if (!f.name) return;
+              e.currentTarget.style.boxShadow = "var(--cardShadowHover)";
+              e.currentTarget.style.transform = "translateX(2px)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.boxShadow = "";
+              e.currentTarget.style.transform = "";
             }}
           >
             {/* Severity pill */}
@@ -165,7 +181,12 @@ export default function RiskRadar({ portfolio, decisions, actions }) {
                   marginBottom: 3, flexWrap: "wrap",
                 }}
               >
-                <span style={{ fontWeight: 700, fontSize: 14 }}>{f.name}</span>
+                <span style={{
+                  fontWeight: 700, fontSize: 14,
+                  color: f.name ? "var(--accent)" : "var(--text)",
+                }}>
+                  {f.name || "Unassigned"}
+                </span>
                 <span
                   style={{
                     fontSize: 12, color: "var(--textMuted)",

@@ -222,6 +222,19 @@ export default function App() {
   const [selectedIdea, setSelectedIdea] = useState(null); // open initiative profile
   // Contact the rail's search asked us to open, consumed once by ContactsView.
   const [focusContact, setFocusContact] = useState(null);
+
+  /**
+   * Open a venture's profile from anywhere it is named.
+   *
+   * Most views only hold the venture's name, not its row, so this is the
+   * single place that resolves one to the other. Passed down wherever a
+   * venture name is rendered, so those names are links rather than dead ends.
+   */
+  const openVentureByName = useCallback((name) => {
+    if (!name) return;
+    const idea = portfolio.find((p) => p.name === name);
+    if (idea) { setSelectedIdea(idea); navTo("dashboard"); }
+  }, [portfolio, navTo]);
   const [editingItem,  setEditingItem]  = useState(null); // open edit modal
 
   // Opens an initiative profile and records who looked at it
@@ -783,7 +796,10 @@ export default function App() {
         );
       case "risk":
         return (
-          <RiskRadar portfolio={portfolio} decisions={decisions} actions={actions} />
+          <RiskRadar
+            portfolio={portfolio} decisions={decisions} actions={actions}
+            onOpenVenture={openVentureByName}
+          />
         );
       case "report":
         return (
@@ -855,10 +871,7 @@ export default function App() {
           <WorkloadView
             isMobile={isMobile}
             onNav={navTo}
-            onOpenVenture={(name) => {
-              const idea = portfolio.find((p) => p.name === name);
-              if (idea) { setSelectedIdea(idea); navTo("dashboard"); }
-            }}
+            onOpenVenture={openVentureByName}
           />
         );
       case "pipeline":
