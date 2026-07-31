@@ -431,6 +431,8 @@ export default function App() {
   const removeFundraisingMut = useMutation(api.fundraising.remove);
   const updateEngagementMut  = useMutation(api.engagements.update);
   const removeEngagementMut  = useMutation(api.engagements.remove);
+  const removeDecisionMut    = useMutation(api.decisions.remove);
+  const removeActionMut      = useMutation(api.actions.remove);
 
   const [auditLog, setAuditLog] = useState(() => LS.get("vanta3_audit") || []);
 
@@ -902,8 +904,13 @@ export default function App() {
         return (
           <Decisions
             decisions={decisions} actions={actions} isAdmin={isAdmin}
-            onUpdateDecision={(id, s) => updDecisionMut({ id, fields: { status: s } })}
-            onUpdateAction={(id, s)   => updActionMut({ id, fields: { status: s } })}
+            isEditor={isEditor} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
+            onUpdateDecision={guard("Update decision", (id, s) => updDecisionMut({ id, fields: { status: s } }), "Decision updated")}
+            onUpdateAction={guard("Update action", (id, s) => updActionMut({ id, fields: { status: s } }), "Action updated")}
+            onUpdateDecisionFields={guard("Update decision", (id, fields) => updDecisionMut({ id, fields }), "Decision updated")}
+            onDeleteDecision={guard("Delete decision", (id) => removeDecisionMut({ id }), "Decision deleted")}
+            onUpdateActionFields={guard("Update action", (id, fields) => updActionMut({ id, fields }), "Action updated")}
+            onDeleteAction={guard("Delete action", (id) => removeActionMut({ id }), "Action deleted")}
           />
         );
       case "services":

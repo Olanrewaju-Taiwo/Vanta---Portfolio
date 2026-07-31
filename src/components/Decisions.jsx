@@ -17,13 +17,43 @@
  *   onUpdateAction    {Function} — (id, newStatus) => void — called when admin closes an action
  */
 
-import React from "react";
+import React, { useState } from "react";
 import { daysDue } from "../utils.js";
 import { card, btn } from "../styles.js";
+import { RecordForm } from "./RecordManager.jsx";
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
-export default function Decisions({ decisions, actions, isAdmin, onUpdateDecision, onUpdateAction }) {
+/** Editable fields for a leadership decision. */
+const DECISION_FIELDS = [
+  { key: "venture",    label: "Venture",  type: "text" },
+  { key: "decision",   label: "Decision", type: "longtext" },
+  { key: "ownerEmail", label: "Owner",    type: "text" },
+  { key: "deadlineAt", label: "Deadline", type: "date" },
+  { key: "status",     label: "Status",   type: "select", options: ["Pending", "Approved", "Declined", "Closed"] },
+  { key: "notes",      label: "Notes",    type: "longtext" },
+];
+
+/** Editable fields for an action item. */
+const ACTION_FIELDS = [
+  { key: "action",     label: "Action",   type: "longtext" },
+  { key: "venture",    label: "Venture",  type: "text" },
+  { key: "ownerEmail", label: "Owner",    type: "text" },
+  { key: "dueAt",      label: "Due",      type: "date" },
+  { key: "priority",   label: "Priority", type: "select", options: ["High", "Medium", "Low"] },
+  { key: "status",     label: "Status",   type: "select", options: ["Open", "In Progress", "On Track", "Blocked", "Closed"] },
+  { key: "notes",      label: "Notes",    type: "longtext" },
+];
+
+export default function Decisions({
+  decisions, actions, isAdmin, isEditor, isSuperAdmin, isMobile,
+  onUpdateDecision, onUpdateAction,
+  onUpdateDecisionFields, onDeleteDecision, onUpdateActionFields, onDeleteAction,
+}) {
+  const [editDecision,    setEditDecision]    = useState(null);
+  const [confirmDecision, setConfirmDecision] = useState(null);
+  const [editAction,      setEditAction]      = useState(null);
+  const [confirmAction,   setConfirmAction]   = useState(null);
 
   /**
    * Returns a colour string for a date field based on how overdue/urgent it is.
@@ -75,7 +105,8 @@ export default function Decisions({ decisions, actions, isAdmin, onUpdateDecisio
             {decisions.map((d) => {
               const dd = daysDue(d.deadlineAt ?? d.deadline);
               return (
-                <tr key={d.id} style={{ borderBottom: "1px solid var(--cardBorder)" }}>
+                <React.Fragment key={d.id}>
+                <tr style={{ borderBottom: "1px solid var(--cardBorder)" }}>
                   {/* Venture name */}
                   <td style={{ padding: "12px 16px", fontWeight: 700, fontSize: 14 }}>{d.venture}</td>
 
@@ -122,26 +153,61 @@ export default function Decisions({ decisions, actions, isAdmin, onUpdateDecisio
                     </span>
                   </td>
 
-                  {/* Admin action buttons — only shown for Pending decisions */}
-                  <td style={{ padding: "12px 16px" }}>
-                    {isAdmin && d.status === "Pending" && (
-                      <div style={{ display: "flex", gap: 6 }}>
-                        <button
-                          onClick={() => onUpdateDecision(d.id, "Approved")}
-                          style={{ ...btn(true), padding: "5px 12px", fontSize: 12 }}
-                        >
-                          Approve
-                        </button>
-                        <button
-                          onClick={() => onUpdateDecision(d.id, "Declined")}
-                          style={{ ...btn(false, true), padding: "5px 12px", fontSize: 12 }}
-                        >
-                          Decline
-                        </button>
-                      </div>
-                    )}
+                  {/* Admin action buttons */}
+                  <td style={{ padding: "12px 16px", whiteSpace: "nowrap" }}>
+                    <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
+                      {isAdmin && d.status === "Pending" && (
+                        <>
+                          <button onClick={() => onUpdateDecision(d.id, "Approved")}
+                                  style={{ ...btn(true), padding: "5px 12px", fontSize: 12 }}>
+                            Approve
+                          </button>
+                          <button onClick={() => onUpdateDecision(d.id, "Declined")}
+                                  style={{ ...btn(false, true), padding: "5px 12px", fontSize: 12 }}>
+                            Decline
+                          </button>
+                        </>
+                      )}
+                      {isEditor && (
+                        confirmDecision === d.id ? (
+                          <>
+                            <button onClick={() => { onDeleteDecision?.(d._id ?? d.id); setConfirmDecision(null); }}
+                                    style={{ ...btn(false), padding: "5px 10px", fontSize: 12, color: "#E24B4A", borderColor: "#E24B4A" }}>
+                              Confirm
+                            </button>
+                            <button onClick={() => setConfirmDecision(null)}
+                                    style={{ ...btn(false), padding: "5px 10px", fontSize: 12 }}>Cancel</button>
+                          </>
+                        ) : (
+                          <>
+                            <button onClick={() => setEditDecision(editDecision === d.id ? null : d.id)}
+                                    style={{ ...btn(false), padding: "5px 11px", fontSize: 12 }}>
+                              {editDecision === d.id ? "Close" : "Edit"}
+                            </button>
+                            {isSuperAdmin && (
+                              <button onClick={() => setConfirmDecision(d.id)}
+                                      style={{ ...btn(false), padding: "5px 11px", fontSize: 12, color: "#E24B4A" }}>
+                                Delete
+                              </button>
+                            )}
+                          </>
+                        )
+                      )}
+                    </div>
                   </td>
                 </tr>
+                {editDecision === d.id && (
+                  <tr key={`${d.id}-edit`}>
+                    <td colSpan={6} style={{ padding: "0 16px 8px", background: "var(--inputBg)" }}>
+                      <RecordForm
+                        embedded title="Edit decision" fields={DECISION_FIELDS} initial={d} isMobile={isMobile}
+                        onCancel={() => setEditDecision(null)}
+                        onSave={async (payload) => { await onUpdateDecisionFields?.(d._id ?? d.id, payload); setEditDecision(null); }}
+                      />
+                    </td>
+                  </tr>
+                )}
+                </React.Fragment>
               );
             })}
           </tbody>
@@ -174,7 +240,8 @@ export default function Decisions({ decisions, actions, isAdmin, onUpdateDecisio
             {actions.map((a) => {
               const dd = daysDue(a.dueAt ?? a.dueDate);
               return (
-                <tr key={a.id} style={{ borderBottom: "1px solid var(--cardBorder)" }}>
+                <React.Fragment key={a.id}>
+                <tr style={{ borderBottom: "1px solid var(--cardBorder)" }}>
                   {/* Action text */}
                   <td style={{ padding: "12px 16px", color: "var(--textMuted)", maxWidth: 260, lineHeight: 1.4, fontSize: 14 }}>
                     {a.action}
@@ -236,18 +303,55 @@ export default function Decisions({ decisions, actions, isAdmin, onUpdateDecisio
                     </span>
                   </td>
 
-                  {/* Admin close button — only for open actions */}
-                  <td style={{ padding: "12px 16px" }}>
-                    {isAdmin && a.status !== "Closed" && (
-                      <button
-                        onClick={() => onUpdateAction(a.id, "Closed")}
-                        style={{ ...btn(false), padding: "5px 12px", fontSize: 12, opacity: 0.7 }}
-                      >
-                        Close
-                      </button>
-                    )}
+                  {/* Admin controls */}
+                  <td style={{ padding: "12px 16px", whiteSpace: "nowrap" }}>
+                    <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
+                      {isAdmin && a.status !== "Closed" && (
+                        <button onClick={() => onUpdateAction(a.id, "Closed")}
+                                style={{ ...btn(false), padding: "5px 12px", fontSize: 12, opacity: 0.7 }}>
+                          Close
+                        </button>
+                      )}
+                      {isEditor && (
+                        confirmAction === a.id ? (
+                          <>
+                            <button onClick={() => { onDeleteAction?.(a._id ?? a.id); setConfirmAction(null); }}
+                                    style={{ ...btn(false), padding: "5px 10px", fontSize: 12, color: "#E24B4A", borderColor: "#E24B4A" }}>
+                              Confirm
+                            </button>
+                            <button onClick={() => setConfirmAction(null)}
+                                    style={{ ...btn(false), padding: "5px 10px", fontSize: 12 }}>Cancel</button>
+                          </>
+                        ) : (
+                          <>
+                            <button onClick={() => setEditAction(editAction === a.id ? null : a.id)}
+                                    style={{ ...btn(false), padding: "5px 11px", fontSize: 12 }}>
+                              {editAction === a.id ? "Close" : "Edit"}
+                            </button>
+                            {isSuperAdmin && (
+                              <button onClick={() => setConfirmAction(a.id)}
+                                      style={{ ...btn(false), padding: "5px 11px", fontSize: 12, color: "#E24B4A" }}>
+                                Delete
+                              </button>
+                            )}
+                          </>
+                        )
+                      )}
+                    </div>
                   </td>
                 </tr>
+                {editAction === a.id && (
+                  <tr key={`${a.id}-edit`}>
+                    <td colSpan={7} style={{ padding: "0 16px 8px", background: "var(--inputBg)" }}>
+                      <RecordForm
+                        embedded title="Edit action" fields={ACTION_FIELDS} initial={a} isMobile={isMobile}
+                        onCancel={() => setEditAction(null)}
+                        onSave={async (payload) => { await onUpdateActionFields?.(a._id ?? a.id, payload); setEditAction(null); }}
+                      />
+                    </td>
+                  </tr>
+                )}
+                </React.Fragment>
               );
             })}
           </tbody>
