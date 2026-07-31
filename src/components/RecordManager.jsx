@@ -120,7 +120,14 @@ function FieldInput({ field, value, onChange }) {
   );
 }
 
-function RecordForm({ title, fields, initial, isMobile, onCancel, onSave }) {
+/**
+ * The add/edit form on its own.
+ *
+ * Exported because most workspaces already have a good way of presenting
+ * their records — cards, a pipeline, a matrix — and should edit in place
+ * rather than growing a second table underneath that repeats the same rows.
+ */
+export function RecordForm({ title, fields, initial, isMobile, onCancel, onSave, embedded }) {
   const [draft, setDraft] = useState(() => {
     const d = {};
     for (const f of fields) {
@@ -135,7 +142,9 @@ function RecordForm({ title, fields, initial, isMobile, onCancel, onSave }) {
   const editable = fields.filter((f) => !f.readOnly);
 
   return (
-    <div style={{ padding: "18px 24px 22px", borderBottom: "1px solid var(--cardBorder)", background: "var(--inputBg)" }}>
+    <div style={embedded
+      ? { padding: "16px 0 4px", borderTop: "1px solid var(--cardBorder)", marginTop: 14 }
+      : { padding: "18px 24px 22px", borderBottom: "1px solid var(--cardBorder)", background: "var(--inputBg)" }}>
       <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 14 }}>{title}</div>
       <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3, 1fr)", gap: 12 }}>
         {editable.map((f) => (

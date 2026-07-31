@@ -21,7 +21,7 @@
 import React, { useState } from "react";
 import { card, IS, lbl, btn } from "../styles.js";
 import ImportButton from "./ui/ImportButton.jsx";
-import RecordManager from "./RecordManager.jsx";
+import { RecordForm } from "./RecordManager.jsx";
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
@@ -54,6 +54,9 @@ export default function ServicesView({
   const [fType,    setFType]    = useState("All"); // engagement type filter
   const [fStage,   setFStage]   = useState("All"); // stage filter
   const [expanded, setExpanded] = useState(null);  // id of the currently expanded card
+  const [editingId,       setEditingId]       = useState(null); // card being edited in place
+  const [confirmingDelete, setConfirmingDelete] = useState(null);
+  const [addingNew,       setAddingNew]       = useState(false);
 
   // ── Derived filter options (built from live data) ──────────────────────────
   const types  = ["All", ...new Set(services.map((s) => s.engagementType).filter(Boolean))];
@@ -95,10 +98,31 @@ export default function ServicesView({
             Client engagements and co-build partnerships
           </div>
         </div>
-        {onImport && (
-          <ImportButton tab="services" onImport={onImport} label="Refresh Services" />
-        )}
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          {isEditor && onAdd && (
+            <button style={btn(true)} onClick={() => setAddingNew((v) => !v)}>
+              {addingNew ? "Cancel" : "+ Add engagement"}
+            </button>
+          )}
+          {onImport && (
+            <ImportButton tab="services" onImport={onImport} label="Refresh Services" />
+          )}
+        </div>
       </div>
+
+      {addingNew && (
+        <div style={{ ...card, marginBottom: 16 }}>
+          <RecordForm
+            embedded
+            title="New engagement"
+            fields={SERVICE_FIELDS}
+            initial={null}
+            isMobile={isMobile}
+            onCancel={() => setAddingNew(false)}
+            onSave={async (payload) => { await onAdd(payload); setAddingNew(false); }}
+          />
+        </div>
+      )}
 
       {/* ── Summary stat cards ── */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, marginBottom: 16 }}>
@@ -199,8 +223,61 @@ export default function ServicesView({
                   <div style={{ fontSize: 11, color: "var(--textMuted)", marginTop: 4 }}>
                     {isExp ? "▲ Collapse" : "▼ Expand"}
                   </div>
+
+                  {/* Edit in place on the record itself, rather than in a
+                      separate table repeating the same rows. */}
+                  {isEditor && (
+                    <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", marginTop: 8 }}>
+                      {confirmingDelete === s.id ? (
+                        <>
+                          <span style={{ fontSize: 11.5, color: "#E24B4A", alignSelf: "center" }}>Delete?</span>
+                          <button
+                            onClick={(e) => { e.stopPropagation(); onDelete?.(s._id ?? s.id); setConfirmingDelete(null); }}
+                            style={{ ...btn(false, false, true), padding: "3px 10px", fontSize: 11.5, color: "#E24B4A", borderColor: "#E24B4A" }}>
+                            Confirm
+                          </button>
+                          <button onClick={(e) => { e.stopPropagation(); setConfirmingDelete(null); }}
+                                  style={{ ...btn(false, false, true), padding: "3px 10px", fontSize: 11.5 }}>
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            onClick={(e) => { e.stopPropagation(); setEditingId(editingId === s.id ? null : s.id); setExpanded(s.id); }}
+                            style={{ ...btn(false, false, true), padding: "3px 12px", fontSize: 11.5 }}>
+                            {editingId === s.id ? "Close" : "Edit"}
+                          </button>
+                          {isSuperAdmin && (
+                            <button onClick={(e) => { e.stopPropagation(); setConfirmingDelete(s.id); }}
+                                    style={{ ...btn(false, false, true), padding: "3px 12px", fontSize: 11.5, color: "#E24B4A" }}>
+                              Delete
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
+
+              {/* Inline editor for this engagement */}
+              {editingId === s.id && (
+                <div onClick={(e) => e.stopPropagation()}>
+                  <RecordForm
+                    embedded
+                    title={`Edit ${s.name}`}
+                    fields={SERVICE_FIELDS}
+                    initial={s}
+                    isMobile={isMobile}
+                    onCancel={() => setEditingId(null)}
+                    onSave={async (payload) => {
+                      await onUpdate?.(s._id ?? s.id, payload);
+                      setEditingId(null);
+                    }}
+                  />
+                </div>
+              )}
 
               {/* Always visible: lead, fee structure, phase */}
               <div
@@ -284,28 +361,6 @@ export default function ServicesView({
         )}
       </div>
 
-      {/* ── Manage records ──
-          The cards above are for reading. This is where the same records get
-          added, amended and removed, which the view previously could not do
-          at all despite the server supporting it. */}
-      {isEditor && (
-        <div style={{ marginTop: 24 }}>
-          <RecordManager
-            title="Manage engagements"
-            addLabel="Add engagement"
-            rows={services}
-            fields={SERVICE_FIELDS}
-            isMobile={isMobile}
-            isEditor={isEditor}
-            isSuperAdmin={isSuperAdmin}
-            onAdd={onAdd}
-            onUpdate={onUpdate}
-            onDelete={onDelete}
-            emptyNote="No engagements recorded yet."
-            sortBy={(a, b) => (a.name || "").localeCompare(b.name || "")}
-          />
-        </div>
-      )}
     </div>
   );
 }
