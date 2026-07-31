@@ -25,10 +25,31 @@
 
 import React, { useState } from "react";
 import { card, IS, lbl, btn } from "../styles.js";
+import { isOverdue, isDone } from "../utils.js";
+import { RecordForm } from "./RecordManager.jsx";
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
-export default function EngagementTracker({ engagements, onAdd, onComplete, isAdmin }) {
+/** Editable fields for an engagement. */
+const ENGAGEMENT_FIELDS = [
+  { key: "contact",       label: "Contact",      type: "text" },
+  { key: "type",          label: "Type",         type: "select", options: ["Meeting", "Call", "Email", "Event", "Site visit"] },
+  { key: "venture",       label: "Venture",      type: "text" },
+  // Typed dates, so overdue detection and sorting work off a real timestamp.
+  { key: "occurredAt",    label: "Date",         type: "date" },
+  { key: "status",        label: "Status",       type: "select", options: ["Open", "Overdue", "Completed", "Cancelled"] },
+  { key: "triumpLead",    label: "Trium lead",   type: "text" },
+  { key: "nextAction",    label: "Next action",  type: "text" },
+  { key: "nextActionAt",  label: "Next due",     type: "date" },
+  { key: "summary",       label: "Summary",      type: "longtext" },
+  { key: "outcome",       label: "Outcome",      type: "longtext" },
+];
+
+export default function EngagementTracker({
+  engagements, onAdd, onComplete, isAdmin, isEditor, isSuperAdmin, isMobile, onUpdate, onDelete,
+}) {
+  const [editingId,        setEditingId]        = useState(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(null);
   // ── Filter state ───────────────────────────────────────────────────────────
   const [search,   setSearch]   = useState("");
   const [fStatus,  setFStatus]  = useState("All");
@@ -210,7 +231,10 @@ export default function EngagementTracker({ engagements, onAdd, onComplete, isAd
       <div style={{ display: "grid", gap: 12 }}>
         {filtered.map((e) => {
           // Flag next action as overdue if the date has passed and status is not Completed
-          const overdue = e.nextDate && new Date(e.nextDate) < new Date() && e.status !== "Completed";
+          // Prefer the typed timestamp, and route through the shared helper so
+          // this agrees with the platform-wide overdue view. new Date() on a
+          // dd/mm/yyyy string is Invalid Date, which read as "not overdue".
+          const overdue = isOverdue(e.nextActionAt ?? e.nextDate) && !isDone(e.status);
           return (
             <div
               key={e.id}
@@ -262,8 +286,47 @@ export default function EngagementTracker({ engagements, onAdd, onComplete, isAd
                       Mark done
                     </button>
                   )}
+                  {isEditor && (
+                    confirmingDelete === e.id ? (
+                      <>
+                        <button onClick={() => { onDelete?.(e._id ?? e.id); setConfirmingDelete(null); }}
+                                style={{ ...btn(false), padding: "4px 10px", fontSize: 11, color: "#E24B4A", borderColor: "#E24B4A" }}>
+                          Confirm
+                        </button>
+                        <button onClick={() => setConfirmingDelete(null)}
+                                style={{ ...btn(false), padding: "4px 10px", fontSize: 11 }}>
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button onClick={() => setEditingId(editingId === e.id ? null : e.id)}
+                                style={{ ...btn(false), padding: "4px 10px", fontSize: 11 }}>
+                          {editingId === e.id ? "Close" : "Edit"}
+                        </button>
+                        {isSuperAdmin && (
+                          <button onClick={() => setConfirmingDelete(e.id)}
+                                  style={{ ...btn(false), padding: "4px 10px", fontSize: 11, color: "#E24B4A" }}>
+                            Delete
+                          </button>
+                        )}
+                      </>
+                    )
+                  )}
                 </div>
               </div>
+
+              {editingId === e.id && (
+                <RecordForm
+                  embedded
+                  title={`Edit engagement with ${e.contact || "contact"}`}
+                  fields={ENGAGEMENT_FIELDS}
+                  initial={e}
+                  isMobile={isMobile}
+                  onCancel={() => setEditingId(null)}
+                  onSave={async (payload) => { await onUpdate?.(e._id ?? e.id, payload); setEditingId(null); }}
+                />
+              )}
 
               {/* Summary */}
               {e.summary && (

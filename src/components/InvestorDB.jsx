@@ -23,10 +23,29 @@
 import React, { useState } from "react";
 import { fmt } from "../utils.js";
 import { card, IS, lbl, btn } from "../styles.js";
+import { RecordForm } from "./RecordManager.jsx";
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
-export default function InvestorDB({ investors, onAdd, isAdmin }) {
+/** Editable fields for an investor relationship. */
+const INVESTOR_FIELDS = [
+  { key: "name",           label: "Investor",     type: "text" },
+  { key: "type",           label: "Type",         type: "select", options: ["LP", "GP", "DFI", "Strategic Partner", "Angel", "Family Office", "Regulator"] },
+  { key: "contactPerson",  label: "Contact",      type: "text" },
+  { key: "email",          label: "Email",        type: "text" },
+  { key: "phone",          label: "Phone",        type: "text" },
+  { key: "stage",          label: "Stage",        type: "select", options: ["Prospect", "Screening", "Diligence", "Committed", "Funded", "Passed"] },
+  { key: "warmth",         label: "Warmth",       type: "select", options: ["Hot", "Warm", "Cold"] },
+  { key: "totalCommitted", label: "Committed",    type: "money" },
+  { key: "relationship",   label: "Relationship", type: "longtext" },
+  { key: "notes",          label: "Notes",        type: "longtext" },
+];
+
+export default function InvestorDB({
+  investors, onAdd, isAdmin, isEditor, isSuperAdmin, isMobile, onUpdate, onDelete,
+}) {
+  const [editingId,        setEditingId]        = useState(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(null);
   // ── Filter / search state ──────────────────────────────────────────────────
   const [search,    setSearch]    = useState("");
   const [fType,     setFType]     = useState("All");
@@ -309,8 +328,8 @@ export default function InvestorDB({ investors, onAdd, isAdmin }) {
           </thead>
           <tbody>
             {filtered.map((inv) => (
+              <React.Fragment key={inv.id}>
               <tr
-                key={inv.id}
                 style={{ borderBottom: "1px solid var(--cardBorder)", cursor: "pointer" }}
                 onMouseEnter={(e) => (e.currentTarget.style.background = "var(--inputBg)")}
                 onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
@@ -341,15 +360,60 @@ export default function InvestorDB({ investors, onAdd, isAdmin }) {
                     ? new Date(inv.lastContact).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })
                     : "—"}
                 </td>
-                <td style={{ padding: "12px 16px" }}>
-                  <button
-                    onClick={() => setSelected(inv)}
-                    style={{ ...btn(false), padding: "5px 12px", fontSize: 12 }}
-                  >
-                    View →
-                  </button>
+                <td style={{ padding: "12px 16px", whiteSpace: "nowrap" }}>
+                  {confirmingDelete === inv.id ? (
+                    <>
+                      <span style={{ fontSize: 11.5, color: "#E24B4A", marginRight: 6 }}>Delete?</span>
+                      <button
+                        onClick={() => { onDelete?.(inv._id ?? inv.id); setConfirmingDelete(null); }}
+                        style={{ ...btn(false), padding: "5px 10px", fontSize: 12, color: "#E24B4A", borderColor: "#E24B4A" }}>
+                        Confirm
+                      </button>
+                      <button onClick={() => setConfirmingDelete(null)}
+                              style={{ ...btn(false), padding: "5px 10px", fontSize: 12, marginLeft: 4 }}>
+                        Cancel
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button onClick={() => setSelected(inv)}
+                              style={{ ...btn(false), padding: "5px 12px", fontSize: 12 }}>
+                        View →
+                      </button>
+                      {isEditor && (
+                        <button onClick={() => setEditingId(editingId === inv.id ? null : inv.id)}
+                                style={{ ...btn(false), padding: "5px 12px", fontSize: 12, marginLeft: 4 }}>
+                          {editingId === inv.id ? "Close" : "Edit"}
+                        </button>
+                      )}
+                      {isSuperAdmin && (
+                        <button onClick={() => setConfirmingDelete(inv.id)}
+                                style={{ ...btn(false), padding: "5px 12px", fontSize: 12, marginLeft: 4, color: "#E24B4A" }}>
+                          Delete
+                        </button>
+                      )}
+                    </>
+                  )}
                 </td>
               </tr>
+              {/* Editor opens under the row it belongs to, so the record being
+                  changed stays in view. */}
+              {editingId === inv.id && (
+                <tr key={`${inv.id}-edit`}>
+                  <td colSpan={7} style={{ padding: "0 16px 8px", background: "var(--inputBg)" }}>
+                    <RecordForm
+                      embedded
+                      title={`Edit ${inv.name}`}
+                      fields={INVESTOR_FIELDS}
+                      initial={inv}
+                      isMobile={isMobile}
+                      onCancel={() => setEditingId(null)}
+                      onSave={async (payload) => { await onUpdate?.(inv._id ?? inv.id, payload); setEditingId(null); }}
+                    />
+                  </td>
+                </tr>
+              )}
+              </React.Fragment>
             ))}
           </tbody>
         </table>

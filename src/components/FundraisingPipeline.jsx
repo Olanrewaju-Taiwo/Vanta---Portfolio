@@ -23,10 +23,31 @@
 import React, { useState } from "react";
 import { fmt } from "../utils.js";
 import { card, IS, lbl, btn } from "../styles.js";
+import { RecordForm } from "./RecordManager.jsx";
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
-export default function FundraisingPipeline({ fundraising, onAdd, isAdmin }) {
+/** Editable fields for a raise. */
+const ROUND_FIELDS = [
+  { key: "venture",       label: "Venture",     type: "text" },
+  { key: "round",         label: "Round",       type: "select", options: ["Pre-Seed", "Seed", "Series A", "Series B", "Bridge", "Internal Tranche"] },
+  { key: "targetAmount",  label: "Target",      type: "money" },
+  { key: "raisedAmount",  label: "Raised",      type: "money" },
+  { key: "stage",         label: "Stage",       type: "select", options: ["Pipeline", "Pitched", "Diligence", "Term Sheet", "Closing", "Closed", "Passed"] },
+  { key: "lead",          label: "Lead",        type: "text" },
+  { key: "probability",   label: "Probability %", type: "number" },
+  // The typed close date, not the legacy string, so forecasting can use it.
+  { key: "expectedCloseAt", label: "Expected close", type: "date" },
+  { key: "status",        label: "Status",      type: "select", options: ["Active", "On Hold", "Closed", "Abandoned"] },
+  { key: "investors",     label: "Investors",   type: "text" },
+  { key: "notes",         label: "Notes",       type: "longtext" },
+];
+
+export default function FundraisingPipeline({
+  fundraising, onAdd, isAdmin, isEditor, isSuperAdmin, isMobile, onUpdate, onDelete,
+}) {
+  const [editingId,        setEditingId]        = useState(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(null);
   // ── Form state ─────────────────────────────────────────────────────────────
   const [addingNew, setAddingNew] = useState(false);
   const [newDeal, setNewDeal] = useState({
@@ -192,7 +213,7 @@ export default function FundraisingPipeline({ fundraising, onAdd, isAdmin }) {
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14, minWidth: 700 }}>
           <thead>
             <tr style={{ borderBottom: "1px solid var(--cardBorder)" }}>
-              {["Venture", "Round", "Target", "Raised", "Stage", "Lead", "Probability", "Close", ""].map((h) => (
+              {["Venture", "Round", "Target", "Raised", "Stage", "Lead", "Probability", "Close", "", ...(isEditor ? ["Actions"] : [])].map((h) => (
                 <th
                   key={h}
                   style={{
@@ -211,7 +232,8 @@ export default function FundraisingPipeline({ fundraising, onAdd, isAdmin }) {
               // Percentage of target raised (for progress bar)
               const pct = f.targetAmount > 0 ? Math.round((f.raisedAmount / f.targetAmount) * 100) : 0;
               return (
-                <tr key={f.id} style={{ borderBottom: "1px solid var(--cardBorder)" }}>
+                <React.Fragment key={f.id}>
+                <tr style={{ borderBottom: "1px solid var(--cardBorder)" }}>
                   <td style={{ padding: "12px 16px", fontWeight: 700 }}>{f.venture}</td>
                   <td style={{ padding: "12px 16px", color: "var(--textMuted)" }}>{f.round}</td>
                   <td style={{ padding: "12px 16px", color: "var(--accent)", fontWeight: 600 }}>{fmt(f.targetAmount)}</td>
@@ -256,7 +278,53 @@ export default function FundraisingPipeline({ fundraising, onAdd, isAdmin }) {
                   <td style={{ padding: "12px 16px", color: "var(--textMuted)", fontSize: 13, maxWidth: 200, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                     {f.notes || ""}
                   </td>
+
+                  {isEditor && (
+                    <td style={{ padding: "12px 16px", whiteSpace: "nowrap", textAlign: "right" }}>
+                      {confirmingDelete === f.id ? (
+                        <>
+                          <button onClick={() => { onDelete?.(f._id ?? f.id); setConfirmingDelete(null); }}
+                                  style={{ ...btn(false), padding: "4px 10px", fontSize: 11.5, color: "#E24B4A", borderColor: "#E24B4A" }}>
+                            Confirm
+                          </button>
+                          <button onClick={() => setConfirmingDelete(null)}
+                                  style={{ ...btn(false), padding: "4px 10px", fontSize: 11.5, marginLeft: 4 }}>
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button onClick={() => setEditingId(editingId === f.id ? null : f.id)}
+                                  style={{ ...btn(false), padding: "4px 11px", fontSize: 11.5 }}>
+                            {editingId === f.id ? "Close" : "Edit"}
+                          </button>
+                          {isSuperAdmin && (
+                            <button onClick={() => setConfirmingDelete(f.id)}
+                                    style={{ ...btn(false), padding: "4px 11px", fontSize: 11.5, marginLeft: 4, color: "#E24B4A" }}>
+                              Delete
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </td>
+                  )}
                 </tr>
+                {editingId === f.id && (
+                  <tr key={`${f.id}-edit`}>
+                    <td colSpan={10} style={{ padding: "0 16px 8px", background: "var(--inputBg)" }}>
+                      <RecordForm
+                        embedded
+                        title={`Edit ${f.venture} ${f.round || ""}`.trim()}
+                        fields={ROUND_FIELDS}
+                        initial={f}
+                        isMobile={isMobile}
+                        onCancel={() => setEditingId(null)}
+                        onSave={async (payload) => { await onUpdate?.(f._id ?? f.id, payload); setEditingId(null); }}
+                      />
+                    </td>
+                  </tr>
+                )}
+                </React.Fragment>
               );
             })}
           </tbody>

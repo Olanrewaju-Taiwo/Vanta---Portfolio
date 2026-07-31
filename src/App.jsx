@@ -423,6 +423,12 @@ export default function App() {
   const addServiceMut      = useMutation(api.services.add);
   const updateServiceMut   = useMutation(api.services.update);
   const removeServiceMut   = useMutation(api.services.remove);
+  const updateInvestorMut  = useMutation(api.investors.update);
+  const removeInvestorMut  = useMutation(api.investors.remove);
+  const updateFundraisingMut = useMutation(api.fundraising.update);
+  const removeFundraisingMut = useMutation(api.fundraising.remove);
+  const updateEngagementMut  = useMutation(api.engagements.update);
+  const removeEngagementMut  = useMutation(api.engagements.remove);
 
   const [auditLog, setAuditLog] = useState(() => LS.get("vanta3_audit") || []);
 
@@ -898,7 +904,9 @@ export default function App() {
           <InvestorDB
             investors={investors}
             onAdd={(contact) => addInvestorMut({ item: contact })}
-            isAdmin={isAdmin}
+            onUpdate={(id, fields) => updateInvestorMut({ id, fields })}
+            onDelete={(id) => removeInvestorMut({ id })}
+            isAdmin={isAdmin} isEditor={isEditor} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
           />
         );
       case "engagements":
@@ -907,7 +915,9 @@ export default function App() {
             engagements={engagements}
             onAdd={(eng) => addEngagementMut({ item: eng })}
             onComplete={(id) => updEngagementMut({ id, fields: { status: "Completed" } })}
-            isAdmin={isAdmin}
+            onUpdate={(id, fields) => updateEngagementMut({ id, fields })}
+            onDelete={(id) => removeEngagementMut({ id })}
+            isAdmin={isAdmin} isEditor={isEditor} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
           />
         );
       case "fundraising":
@@ -915,7 +925,9 @@ export default function App() {
           <FundraisingPipeline
             fundraising={fundraising}
             onAdd={(deal) => addFundraisingMut({ item: deal })}
-            isAdmin={isAdmin}
+            onUpdate={(id, fields) => updateFundraisingMut({ id, fields })}
+            onDelete={(id) => removeFundraisingMut({ id })}
+            isAdmin={isAdmin} isEditor={isEditor} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
           />
         );
       case "crm":
