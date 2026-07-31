@@ -25,6 +25,8 @@ import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { fmt } from "../utils.js";
 import { card, lbl, btn, IS } from "../styles.js";
+import { RecordForm } from "./RecordManager.jsx";
+import { guard } from "../toast.js";
 
 const norm = (s) => (s || "").toLowerCase().trim();
 
@@ -49,7 +51,26 @@ function Chip({ value }) {
 
 // ── MEMO DETAIL ────────────────────────────────────────────────────────────────
 
-function MemoDetail({ memo, diligence, isEditor, onBack }) {
+/** Editable fields for an investment memo. */
+const MEMO_FIELDS = [
+  { key: "venture",         label: "Venture",        type: "text" },
+  { key: "title",           label: "Title",          type: "text" },
+  { key: "amountRequested", label: "Amount",         type: "money" },
+  { key: "tranche",         label: "Tranche",        type: "text" },
+  { key: "status",          label: "Status",         type: "select", options: ["Draft", "Submitted", "Scheduled", "Voting", "Approved", "Rejected", "Conditional"] },
+  { key: "recommendation",  label: "Recommendation", type: "text" },
+  // Typed dates, so a memo edited here still reaches the overdue view.
+  { key: "meetingDateAt",   label: "Meeting date",   type: "date" },
+  { key: "decisionDateAt",  label: "Decision date",  type: "date" },
+  { key: "submittedBy",     label: "Submitted by",   type: "text" },
+  { key: "summary",         label: "Summary",        type: "longtext" },
+  { key: "conditions",      label: "Conditions",     type: "longtext" },
+  { key: "minutes",         label: "Minutes",        type: "longtext" },
+];
+
+function MemoDetail({ memo, diligence, isEditor, isSuperAdmin, isMobile, onBack, onUpdateMemo, onDeleteMemo }) {
+  const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const votes = useQuery(api.icMemos.votesFor, { memoId: memo._id }) ?? [];
   const castVoteMut = useMutation(api.icMemos.castVote);
   const submitMut   = useMutation(api.icMemos.submit);
@@ -80,7 +101,46 @@ function MemoDetail({ memo, diligence, isEditor, onBack }) {
 
   return (
     <div>
-      <button style={{ ...btn(false, false, true), marginBottom: 16 }} onClick={onBack}>← All memos</button>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, marginBottom: 16, flexWrap: "wrap" }}>
+        <button style={btn(false, false, true)} onClick={onBack}>← All memos</button>
+        {isEditor && (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button style={btn(false, false, true)} onClick={() => setEditing((v) => !v)}>
+              {editing ? "Close editor" : "Edit memo"}
+            </button>
+            {isSuperAdmin && (
+              confirmDelete ? (
+                <>
+                  <span style={{ fontSize: 12.5, color: "#E24B4A", alignSelf: "center" }}>Delete this memo?</span>
+                  <button style={{ ...btn(false), color: "#E24B4A", borderColor: "#E24B4A" }}
+                          onClick={async () => { await onDeleteMemo?.(memo._id); setConfirmDelete(false); onBack(); }}>
+                    Confirm
+                  </button>
+                  <button style={btn(false)} onClick={() => setConfirmDelete(false)}>Cancel</button>
+                </>
+              ) : (
+                <button style={{ ...btn(false), color: "#E24B4A" }} onClick={() => setConfirmDelete(true)}>
+                  Delete memo
+                </button>
+              )
+            )}
+          </div>
+        )}
+      </div>
+
+      {editing && (
+        <div style={{ ...card, marginBottom: 16 }}>
+          <RecordForm
+            embedded
+            title={`Edit ${memo.title || "memo"}`}
+            fields={MEMO_FIELDS}
+            initial={memo}
+            isMobile={isMobile}
+            onCancel={() => setEditing(false)}
+            onSave={async (payload) => { await onUpdateMemo?.(memo._id, payload); setEditing(false); }}
+          />
+        </div>
+      )}
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,2fr) minmax(0,1fr)", gap: 16, alignItems: "start" }}>
         {/* ── Left: memo body ── */}
@@ -239,10 +299,12 @@ function MemoDetail({ memo, diligence, isEditor, onBack }) {
 
 // ── MAIN VIEW ──────────────────────────────────────────────────────────────────
 
-export default function InvestmentCommitteeView({ portfolio, diligence, isEditor }) {
+export default function InvestmentCommitteeView({ portfolio, diligence, isEditor, isSuperAdmin, isMobile }) {
   const memosRaw = useQuery(api.icMemos.list);
   const allVotes = useQuery(api.icMemos.allVotes) ?? [];
   const addMemoMut = useMutation(api.icMemos.add);
+  const updateMemoMut = useMutation(api.icMemos.update);
+  const removeMemoMut = useMutation(api.icMemos.remove);
 
   const memos = (memosRaw ?? []).map((m) => ({ ...m, id: m._id }));
   const [selectedId, setSelectedId] = useState(null);
@@ -260,7 +322,15 @@ export default function InvestmentCommitteeView({ portfolio, diligence, isEditor
 
   const selected = memos.find((m) => m._id === selectedId);
   if (selected) {
-    return <MemoDetail memo={selected} diligence={diligence} isEditor={isEditor} onBack={() => setSelectedId(null)} />;
+    return (
+      <MemoDetail
+        memo={selected} diligence={diligence}
+        isEditor={isEditor} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
+        onBack={() => setSelectedId(null)}
+        onUpdateMemo={guard("Update memo", (id, fields) => updateMemoMut({ id, fields }), "Memo updated")}
+        onDeleteMemo={guard("Delete memo", (id) => removeMemoMut({ id }), "Memo deleted")}
+      />
+    );
   }
 
   const inFlight = memos.filter((m) => !["Approved", "Rejected"].includes(m.status));

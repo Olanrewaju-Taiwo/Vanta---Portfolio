@@ -1035,6 +1035,8 @@ export default function App() {
             portfolio={portfolio}
             diligence={diligence}
             isEditor={isEditor}
+            isSuperAdmin={isSuperAdmin}
+            isMobile={isMobile}
           />
         );
       case "automations":
