@@ -420,6 +420,9 @@ export default function App() {
   const seedEngagementsMut = useMutation(api.engagements.bulkImport);
   const seedFundraisingMut = useMutation(api.fundraising.bulkImport);
   const seedServicesMut    = useMutation(api.services.bulkImport);
+  const addServiceMut      = useMutation(api.services.add);
+  const updateServiceMut   = useMutation(api.services.update);
+  const removeServiceMut   = useMutation(api.services.remove);
 
   const [auditLog, setAuditLog] = useState(() => LS.get("vanta3_audit") || []);
 
@@ -430,6 +433,9 @@ export default function App() {
   const isEditor = roleIsEditor;
   // isAdmin: superAdmins always; admins after PIN unlock; never viewers
   const isAdmin  = myRole?.role === "superAdmin" || (pinUnlocked && roleIsEditor);
+  // isSuperAdmin: the delete gate. Server enforces the same rule, so this only
+  // decides whether the control is offered.
+  const isSuperAdmin = myRole?.role === "superAdmin";
   const [showPin,  setShowPin]  = useState(false);
   const [pin,      setPin]      = useState("");
   const [pinErr,   setPinErr]   = useState("");
@@ -876,7 +882,11 @@ export default function App() {
         return (
           <ServicesView
             services={services} dark={dark} isAdmin={isAdmin}
+            isEditor={isEditor} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
             onImport={(d) => { if (d.services?.length) seedServicesMut({ items: d.services, replace: true }); }}
+            onAdd={(item) => addServiceMut({ item })}
+            onUpdate={(id, fields) => updateServiceMut({ id, fields })}
+            onDelete={(id) => removeServiceMut({ id })}
           />
         );
       case "bank":

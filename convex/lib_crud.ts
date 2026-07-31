@@ -16,7 +16,7 @@ import { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { internal } from "./_generated/api";
-import { requireEditor } from "./authz";
+import { requireEditor, requireSuperAdmin } from "./authz";
 
 type AnyRecord = Record<string, unknown>;
 
@@ -330,7 +330,9 @@ export function makeCrud(table: string, eventPrefix: string, requireField?: stri
   const remove = mutation({
     args: { id: v.id(table) },
     handler: async (ctx, args) => {
-      await requireEditor(ctx); // viewers are read-only
+      // Deleting is the one action that cannot be undone from the UI, so it
+      // sits a level above editing: admins add and amend, super admins remove.
+      await requireSuperAdmin(ctx);
       const existing = await ctx.db.get(args.id);
       await ctx.db.delete(args.id);
       await emitEvent(ctx, {

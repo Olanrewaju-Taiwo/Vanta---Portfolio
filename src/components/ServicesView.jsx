@@ -21,10 +21,34 @@
 import React, { useState } from "react";
 import { card, IS, lbl, btn } from "../styles.js";
 import ImportButton from "./ui/ImportButton.jsx";
+import RecordManager from "./RecordManager.jsx";
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
-export default function ServicesView({ services, dark, isAdmin, onImport }) {
+/**
+ * Field config for the record manager. Kept beside the view so the columns a
+ * user edits are the columns they read, rather than drifting apart.
+ */
+const SERVICE_FIELDS = [
+  { key: "name",           label: "Engagement",   type: "text" },
+  { key: "client",         label: "Client",       type: "text" },
+  { key: "clientContact",  label: "Contact",      type: "text",   hideOnMobile: true },
+  { key: "engagementType", label: "Type",         type: "select", options: ["Advisory", "Co-build", "Retainer", "Project", "Partnership"] },
+  { key: "stage",          label: "Stage",        type: "select", options: ["Scoping", "Proposal", "Contracting", "Delivery", "Closed"] },
+  { key: "dealValue",      label: "Deal value",   type: "text",   hideOnMobile: true },
+  { key: "feeStructure",   label: "Fee",          type: "text",   hideOnMobile: true },
+  { key: "triumLead",      label: "Lead",         type: "text",   hideOnMobile: true },
+  { key: "rag",            label: "RAG",          type: "select", options: ["Green", "Amber", "Red"] },
+  { key: "nextStep",       label: "Next step",    type: "text",   hideOnMobile: true },
+  { key: "blockers",       label: "Blockers",     type: "longtext" },
+  { key: "description",    label: "Description",  type: "longtext" },
+  { key: "milestones",     label: "Milestones",   type: "longtext" },
+];
+
+export default function ServicesView({
+  services, dark, isAdmin, isEditor, isSuperAdmin, isMobile,
+  onImport, onAdd, onUpdate, onDelete,
+}) {
   // ── Filter/search state ────────────────────────────────────────────────────
   const [search,   setSearch]   = useState("");
   const [fType,    setFType]    = useState("All"); // engagement type filter
@@ -259,6 +283,29 @@ export default function ServicesView({ services, dark, isAdmin, onImport }) {
           </div>
         )}
       </div>
+
+      {/* ── Manage records ──
+          The cards above are for reading. This is where the same records get
+          added, amended and removed, which the view previously could not do
+          at all despite the server supporting it. */}
+      {isEditor && (
+        <div style={{ marginTop: 24 }}>
+          <RecordManager
+            title="Manage engagements"
+            addLabel="Add engagement"
+            rows={services}
+            fields={SERVICE_FIELDS}
+            isMobile={isMobile}
+            isEditor={isEditor}
+            isSuperAdmin={isSuperAdmin}
+            onAdd={onAdd}
+            onUpdate={onUpdate}
+            onDelete={onDelete}
+            emptyNote="No engagements recorded yet."
+            sortBy={(a, b) => (a.name || "").localeCompare(b.name || "")}
+          />
+        </div>
+      )}
     </div>
   );
 }
