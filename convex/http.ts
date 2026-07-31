@@ -140,4 +140,116 @@ http.route({
   }),
 });
 
+/**
+ * POST /integrations/email?secret=…
+ *
+ * Ingests a delivered message into the relationship timeline. One endpoint
+ * serves every capture route, because they differ only in transport:
+ *
+ *   Power Automate  — "When a new email arrives (V3)" into an HTTP action
+ *                     posting JSON. Runs as the user, so it needs no tenant
+ *                     admin and no app registration.
+ *   Inbound Parse   — SendGrid posts multipart/form-data to this same path.
+ *   Graph sync      — will call the underlying mutation directly rather than
+ *                     going over HTTP.
+ *
+ * Security: the shared secret must match EMAIL_INGEST_SECRET, supplied either
+ * as ?secret= or as an X-Vanta-Secret header. Header is preferable — query
+ * strings turn up in logs — but Power Automate makes query params easier, so
+ * both are accepted.
+ *
+ * Always returns 200 once authorised, including for messages it decides to
+ * skip. A sender that retries on non-2xx would otherwise hammer this endpoint
+ * over a message that will never be accepted.
+ */
+http.route({
+  path: "/integrations/email",
+  method: "POST",
+  handler: httpAction(async (ctx, req) => {
+    const expected = process.env.EMAIL_INGEST_SECRET;
+    if (!expected) return json({ error: "ingest not configured" }, 503);
+
+    const url = new URL(req.url);
+    const supplied = req.headers.get("x-vanta-secret") ?? url.searchParams.get("secret") ?? "";
+    if (supplied !== expected) return json({ error: "unauthorized" }, 401);
+
+    const contentType = req.headers.get("content-type") ?? "";
+    let f: Record<string, string> = {};
+
+    try {
+      if (contentType.includes("application/json")) {
+        const body = (await req.json()) as Record<string, any>;
+        // Accept both our own field names and the ones Graph and Outlook use,
+        // so a Power Automate flow can pass its trigger output through with
+        // minimal mapping.
+        const pick = (...keys: string[]) => {
+          for (const k of keys) {
+            const val = k.split(".").reduce<any>((acc, part) => acc?.[part], body);
+            if (val !== undefined && val !== null && val !== "") return val;
+          }
+          return undefined;
+        };
+        const stringify = (val: unknown) =>
+          val === undefined ? undefined
+            : Array.isArray(val) ? val.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(", ")
+            : typeof val === "object" ? JSON.stringify(val)
+            : String(val);
+
+        f = {
+          externalId: stringify(pick("externalId", "messageId", "internetMessageId", "id", "Message-Id")) ?? "",
+          from:       stringify(pick("from", "From", "sender", "from.emailAddress.address")) ?? "",
+          to:         stringify(pick("to", "To", "toRecipients")) ?? "",
+          cc:         stringify(pick("cc", "Cc", "ccRecipients")) ?? "",
+          subject:    stringify(pick("subject", "Subject")) ?? "",
+          text:       stringify(pick("text", "bodyPreview", "Body", "body.content")) ?? "",
+          html:       stringify(pick("html", "bodyHtml")) ?? "",
+          occurredAt: stringify(pick("occurredAt", "receivedDateTime", "sentDateTime", "DateTimeReceived", "date")) ?? "",
+          threadId:   stringify(pick("threadId", "conversationId")) ?? "",
+          ownerEmail: stringify(pick("ownerEmail", "mailbox", "userEmail")) ?? "",
+        };
+      } else {
+        // SendGrid Inbound Parse, and anything else posting a form.
+        const form = await req.formData();
+        // forEach rather than entries(): this tsconfig's lib does not include
+        // dom.iterable, so the iterator form does not typecheck.
+        form.forEach((val, k) => {
+          if (typeof val === "string") f[k] = val;
+        });
+        // Inbound Parse does not send a message id field; it is in the raw
+        // headers blob, which is the only stable dedupe key available.
+        if (!f.externalId) {
+          const headers = f.headers ?? "";
+          f.externalId = headers.match(/^Message-I[Dd]:\s*(.+)$/m)?.[1]?.trim() ?? "";
+          f.occurredAt = f.occurredAt || (headers.match(/^Date:\s*(.+)$/m)?.[1]?.trim() ?? "");
+        }
+      }
+    } catch {
+      return json({ error: "could not read body" }, 400);
+    }
+
+    // Without a stable id every redelivery would create a duplicate, so
+    // synthesise one from the content rather than accepting that.
+    if (!f.externalId) {
+      const basis = `${f.from}|${f.to}|${f.subject}|${f.occurredAt || ""}`;
+      f.externalId = `synth:${basis.slice(0, 200)}`;
+    }
+
+    const result = await ctx.runMutation(internal.emailIngest.ingest, {
+      externalId: f.externalId,
+      from:       f.from || undefined,
+      to:         f.to || undefined,
+      cc:         f.cc || undefined,
+      subject:    f.subject || undefined,
+      text:       f.text || undefined,
+      html:       f.html || undefined,
+      occurredAt: f.occurredAt || undefined,
+      threadId:   f.threadId || undefined,
+      ownerEmail: f.ownerEmail || undefined,
+      source:     contentType.includes("application/json") ? "power-automate" : "inbound-parse",
+    });
+
+    return json(result);
+  }),
+});
+
 export default http;

@@ -393,8 +393,63 @@ export const unlink = mutation({
 });
 
 /**
- * Find-or-create by address, used by mailbox sync. Internal: it runs without a
- * user session, so it must never be reachable from the client.
+ * Find-or-create a contact by address.
+ *
+ * Exported as a plain function so mailbox ingest can call it inside its own
+ * transaction rather than as a separate mutation: a message names several
+ * people, and resolving them should succeed or fail as one unit with the
+ * interaction it belongs to.
+ */
+export async function upsertContactByEmail(
+  ctx: MutationCtx,
+  args: {
+    email: string;
+    name?: string;
+    orgId?: Id<"organizations">;
+    source?: string;
+  },
+): Promise<Id<"contacts">> {
+  const email = norm(args.email);
+  const hit = await ctx.db
+    .query("contactEmails")
+    .withIndex("by_email", (q) => q.eq("email", email))
+    .first();
+
+  if (hit) {
+    // Late-arriving detail is worth keeping: a first sighting often has only
+    // an address, and a later message carries the display name or the org.
+    const existing = await ctx.db.get(hit.contactId);
+    if (existing) {
+      const patch: Record<string, unknown> = {};
+      if (args.name?.trim() && existing.name === existing.primaryEmail) {
+        patch.name = args.name.trim();
+      }
+      if (args.orgId && !existing.orgId) {
+        const org = await ctx.db.get(args.orgId);
+        patch.orgId = args.orgId;
+        patch.orgName = org?.name;
+      }
+      if (Object.keys(patch).length) await ctx.db.patch(hit.contactId, patch);
+    }
+    return hit.contactId;
+  }
+
+  const org = args.orgId ? await ctx.db.get(args.orgId) : null;
+  const contactId = await ctx.db.insert("contacts", {
+    name: args.name?.trim() || email,
+    primaryEmail: email,
+    orgId: args.orgId,
+    orgName: org?.name,
+    relationshipStage: "New",
+    source: args.source ?? "outlook",
+  });
+  await ctx.db.insert("contactEmails", { email, contactId, isPrimary: true });
+  return contactId;
+}
+
+/**
+ * Mutation wrapper for the above. Internal: it runs without a user session,
+ * so it must never be reachable from the client.
  */
 export const upsertByEmail = internalMutation({
   args: {
@@ -403,24 +458,5 @@ export const upsertByEmail = internalMutation({
     orgId:  v.optional(v.id("organizations")),
     source: v.optional(v.string()),
   },
-  handler: async (ctx, args) => {
-    const email = norm(args.email);
-    const hit = await ctx.db
-      .query("contactEmails")
-      .withIndex("by_email", (q) => q.eq("email", email))
-      .first();
-    if (hit) return hit.contactId;
-
-    const org = args.orgId ? await ctx.db.get(args.orgId) : null;
-    const contactId = await ctx.db.insert("contacts", {
-      name: args.name?.trim() || email,
-      primaryEmail: email,
-      orgId: args.orgId,
-      orgName: org?.name,
-      relationshipStage: "New",
-      source: args.source ?? "outlook",
-    });
-    await ctx.db.insert("contactEmails", { email, contactId, isPrimary: true });
-    return contactId;
-  },
+  handler: (ctx, args) => upsertContactByEmail(ctx, args),
 });

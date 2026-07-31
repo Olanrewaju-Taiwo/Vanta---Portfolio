@@ -278,8 +278,67 @@ export const remove = mutation({
 /**
  * Upsert a message pulled from a mailbox, keyed on the provider's id so a
  * repeated or overlapping sync window updates rather than duplicates.
- * Internal: runs without a user session.
+ *
+ * Exported as a plain function so ingest can run it in the same transaction
+ * that resolved the contacts it references.
  */
+export async function upsertExternalInteraction(
+  ctx: MutationCtx,
+  args: {
+    externalId: string;
+    type: string;
+    direction?: string;
+    subject?: string;
+    body?: string;
+    occurredAt: number;
+    durationMinutes?: number;
+    contactIds?: Id<"contacts">[];
+    orgId?: Id<"organizations">;
+    ventureId?: Id<"portfolio">;
+    ownerEmail?: string;
+    participants?: string[];
+    threadId?: string;
+    source?: string;
+  },
+): Promise<{ interactionId: Id<"interactions">; created: boolean }> {
+  const contactIds = args.contactIds ?? [];
+  const fields = {
+    type:       args.type,
+    direction:  args.direction,
+    subject:    args.subject,
+    body:       args.body,
+    preview:    makePreview(args.body, args.subject),
+    occurredAt: args.occurredAt,
+    durationMinutes: args.durationMinutes,
+    contactIds,
+    orgId:      args.orgId,
+    ventureId:  args.ventureId,
+    ownerEmail: args.ownerEmail,
+    participants: args.participants,
+    threadId:   args.threadId,
+    externalId: args.externalId,
+    source:     args.source ?? "outlook",
+  };
+
+  const existing = await ctx.db
+    .query("interactions")
+    .withIndex("by_external", (q) => q.eq("externalId", args.externalId))
+    .first();
+
+  const interactionId = existing
+    ? (await ctx.db.patch(existing._id, fields), existing._id)
+    : await ctx.db.insert("interactions", fields);
+
+  await syncJoins(ctx, interactionId, contactIds, args.occurredAt);
+  await touchRecency(ctx, args.occurredAt, {
+    contactIds,
+    orgId: args.orgId,
+    ventureId: args.ventureId,
+  });
+  return { interactionId, created: !existing };
+}
+
+/** Mutation wrapper for the above. Internal: runs without a user session. */
 export const recordExternal = internalMutation({
   args: {
     externalId:  v.string(),
@@ -298,40 +357,8 @@ export const recordExternal = internalMutation({
     source:      v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const contactIds = args.contactIds ?? [];
-    const fields = {
-      type:       args.type,
-      direction:  args.direction,
-      subject:    args.subject,
-      body:       args.body,
-      preview:    makePreview(args.body, args.subject),
-      occurredAt: args.occurredAt,
-      durationMinutes: args.durationMinutes,
-      contactIds,
-      orgId:      args.orgId,
-      ventureId:  args.ventureId,
-      ownerEmail: args.ownerEmail,
-      participants: args.participants,
-      threadId:   args.threadId,
-      externalId: args.externalId,
-      source:     args.source ?? "outlook",
-    };
-
-    const existing = await ctx.db
-      .query("interactions")
-      .withIndex("by_external", (q) => q.eq("externalId", args.externalId))
-      .first();
-
-    const interactionId = existing
-      ? (await ctx.db.patch(existing._id, fields), existing._id)
-      : await ctx.db.insert("interactions", fields);
-
-    await syncJoins(ctx, interactionId, contactIds, args.occurredAt);
-    await touchRecency(ctx, args.occurredAt, {
-      contactIds,
-      orgId: args.orgId,
-      ventureId: args.ventureId,
-    });
+    const { interactionId } = await upsertExternalInteraction(ctx, args);
     return interactionId;
   },
 });
+
