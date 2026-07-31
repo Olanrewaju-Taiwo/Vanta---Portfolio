@@ -17,10 +17,10 @@ const MESSAGE_SCHEMA = {
   content: { required: true,  check: (v) => {
     if (isStr(v)) return v.length > 60000 ? '"content" text exceeds 60 000 chars' : null;
     if (!Array.isArray(v)) return '"content" must be a string or array';
-    if (v.length > 15) return '"content" array exceeds 15 items';
+    if (v.length > 30) return '"content" array exceeds 30 items';
     for (const block of v) {
       if (!isObj(block)) return 'content block must be an object';
-      if (!["text","document"].includes(block.type)) return `unknown content block type: ${block.type}`;
+      if (!["text","document","tool_use","tool_result"].includes(block.type)) return `unknown content block type: ${block.type}`;
       if (block.type === "text" && typeof block.text === "string" && block.text.length > 60000)
         return 'text block exceeds 60 000 chars';
       if (block.type === "document") {
@@ -29,6 +29,17 @@ const MESSAGE_SCHEMA = {
         if (block.source.media_type !== "application/pdf") return 'only application/pdf documents are supported';
         if (typeof block.source.data !== "string") return 'document data must be a base64 string';
         if (block.source.data.length > 10_000_000) return 'document exceeds 10 MB';
+      }
+      // tool_use blocks are echoed back verbatim from a prior assistant turn.
+      if (block.type === "tool_use") {
+        if (typeof block.name !== "string") return 'tool_use block missing name';
+        if (JSON.stringify(block.input ?? {}).length > 20000) return 'tool_use input too large';
+      }
+      // tool_result carries the executed tool output back to the model.
+      if (block.type === "tool_result") {
+        if (typeof block.tool_use_id !== "string") return 'tool_result missing tool_use_id';
+        const size = typeof block.content === "string" ? block.content.length : JSON.stringify(block.content ?? "").length;
+        if (size > 120000) return 'tool_result content exceeds 120 000 chars';
       }
     }
     return null;
@@ -43,7 +54,11 @@ const BODY_SCHEMA = {
     const { ok, errors } = validate(MESSAGE_SCHEMA, msg);
     return ok ? null : errors[0];
   })},
-  system:     { required: false, check: str(4000), trim: true },
+  system:      { required: false, check: str(20000), trim: true },
+  // Agentic tool-calling: caller supplies tool schemas; Anthropic returns
+  // tool_use blocks which the client executes and returns as tool_result.
+  tools:       { required: false, check: (v) => !Array.isArray(v) ? 'tools must be an array' : (v.length > 24 ? 'too many tools' : null) },
+  tool_choice: { required: false, check: (v) => isObj(v) ? null : 'tool_choice must be an object' },
 };
 
 module.exports = async function handler(req, res) {
@@ -77,7 +92,9 @@ module.exports = async function handler(req, res) {
     const safeMaxTokens = Math.min(data.max_tokens || 1500, MAX_TOKENS_CAP);
 
     const body = { model: safeModel, max_tokens: safeMaxTokens, messages: data.messages };
-    if (data.system) body.system = data.system;
+    if (data.system)      body.system      = data.system;
+    if (data.tools)       body.tools       = data.tools;
+    if (data.tool_choice) body.tool_choice = data.tool_choice;
 
     const r    = await fetch("https://api.anthropic.com/v1/messages", {
       method:  "POST",

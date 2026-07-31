@@ -63,7 +63,6 @@ const ServicesView        = React.lazy(() => import("./components/ServicesView.j
 const InvestorDB          = React.lazy(() => import("./components/InvestorDB.jsx"));
 const EngagementTracker   = React.lazy(() => import("./components/EngagementTracker.jsx"));
 const FundraisingPipeline = React.lazy(() => import("./components/FundraisingPipeline.jsx"));
-const CRMView             = React.lazy(() => import("./components/CRMView.jsx"));
 const ContactsView        = React.lazy(() => import("./components/ContactsView.jsx"));
 const AiDock              = React.lazy(() => import("./components/AiDock.jsx"));
 const WorkloadView        = React.lazy(() => import("./components/WorkloadView.jsx"));
@@ -100,7 +99,6 @@ const VIEW_LABELS = {
   investors:   "Investor Database",
   engagements: "Engagements",
   fundraising: "Fundraising Pipeline",
-  crm:         "CRM Readiness",
   team:        "Team Access",
   config:      "Display Settings",
   activity:    "Activity",
@@ -229,7 +227,6 @@ export default function App() {
     "/investors":   "investors",
     "/engagements": "engagements",
     "/fundraising": "fundraising",
-    "/crm":         "crm",
     "/team":        "team",
     "/config":      "config",
     "/activity":    "activity",
@@ -252,6 +249,11 @@ export default function App() {
     navigate(VIEW_TO_PATH[v] ?? "/" + v);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate, track]);
+
+  // Unknown / removed routes (e.g. legacy /crm) fall back to the dashboard.
+  useEffect(() => {
+    if (!PATH_TO_VIEW[location.pathname]) navigate("/dashboard");
+  }, [location.pathname, navigate]);
 
   const [selectedIdea, setSelectedIdea] = useState(null); // open initiative profile
   // Contact the rail's search asked us to open, consumed once by ContactsView.
@@ -901,7 +903,7 @@ export default function App() {
         );
       case "ask":
         return (
-          <AiAsk portfolio={portfolio} decisions={decisions} actions={actions} />
+          <AiAsk onNav={navTo} />
         );
       case "decisions":
         return (
@@ -962,8 +964,6 @@ export default function App() {
             isAdmin={isAdmin} isEditor={isEditor} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
           />
         );
-      case "crm":
-        return <CRMView />;
       case "contacts":
         return (
           <ContactsView
@@ -1247,7 +1247,7 @@ export default function App() {
 
       {/* Assistant — reachable from every view without leaving it */}
       <React.Suspense fallback={null}>
-        <AiDock portfolio={portfolio} decisions={decisions} actions={actions} isMobile={isMobile} />
+        <AiDock isMobile={isMobile} onNav={navTo} />
       </React.Suspense>
     </div>
   );

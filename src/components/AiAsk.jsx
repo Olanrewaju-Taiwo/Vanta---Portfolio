@@ -19,65 +19,66 @@
  */
 
 import React, { useState } from "react";
-import { fmt, callClaude } from "../utils.js";
+import { useConvex } from "convex/react";
 import { card, IS, btn } from "../styles.js";
+import { runAgent } from "../ai/agent.js";
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
-export default function AiAsk({ portfolio, decisions, actions }) {
-  // ── Component state ────────────────────────────────────────────────────────
+export default function AiAsk({ onNav }) {
+  const convex = useConvex();
   const [question, setQuestion] = useState("");
   const [answer,   setAnswer]   = useState("");
   const [loading,  setLoading]  = useState(false);
+  const [step,     setStep]     = useState("");
   const [history,  setHistory]  = useState([]); // [{q, a, time}, …]
 
-  // ── Suggestion chips ───────────────────────────────────────────────────────
-  // Common questions surfaced as clickable chips to lower the barrier to entry.
+  // Whole-app suggestion chips.
   const SUGGESTIONS = [
-    "Which ideas have been in Pretotype the longest?",
+    "Summarise all Red RAG ventures",
+    "Which investors haven't been contacted recently?",
+    "What's overdue across the pipeline?",
+    "Which due diligence items are in progress?",
     "What is our total capital exposure?",
-    "Which initiatives have no lead assigned?",
-    "Summarise all Red RAG initiatives",
-    "Which decisions are most overdue?",
-    "What is our sector concentration?",
+    "Which contacts are linked to fintech ventures?",
   ];
 
-  // ── ask() ──────────────────────────────────────────────────────────────────
-  /**
-   * Sends a question to Claude with the full portfolio as context.
-   * The prompt constrains the model to use only the provided data so that
-   * answers remain grounded and cite initiative names explicitly.
-   *
-   * @param {string} q - The question text to send.
-   */
+  // ── ask() — runs the whole-app tool-calling agent ──────────────────────────
   const ask = async (q) => {
-    if (!q.trim()) return;
+    const text = (q ?? question).trim();
+    if (!text || loading) return;
     setLoading(true);
     setAnswer("");
+    setStep("");
 
-    // Build a compact one-line summary per initiative for the prompt context.
-    const ctx = portfolio
-      .map(
-        (p) =>
-          `${p.name}|${p.stage}|${p.rag}|Lead:${p.lead || "—"}|Sector:${p.sector}|Rating:${p.rating || "—"}|Deployed:${fmt(p.capitalDeployed)}|Days:${p.daysInStage || "—"}|Milestones:${(p.milestones || "").slice(0, 80)}`
-      )
-      .join("\n");
+    // Prior Q&A pairs (stored newest-first) become chronological agent history.
+    const agentHistory = [...history].reverse().flatMap((h) => [
+      { role: "user", content: h.q },
+      { role: "assistant", content: h.a },
+    ]);
 
     try {
-      const r = await callClaude(
-        `You are a venture portfolio analyst for Trium Limited. Answer this question using ONLY the portfolio data. Be specific, factual, and concise. Reference initiative names.\n\nPortfolio:\n${ctx}\n\nPending decisions: ${decisions
-          .map((d) => `${d.venture}:${d.decision}(${d.status})`)
-          .join("; ")}\n\nQuestion: ${q}\n\nAnswer in 3-6 sentences.`
-      );
-
-      // Push to conversation history (cap at 10 entries)
-      setHistory((h) => [{ q, a: r, time: new Date().toLocaleTimeString() }, ...h.slice(0, 9)]);
-      setAnswer(r);
+      const { text: a } = await runAgent({
+        history: agentHistory,
+        question: text,
+        convex,
+        onNav,
+        onStep: (s) =>
+          setStep(
+            s.tool === "search" ? "Searching…"
+              : s.tool === "navigate" ? "Opening…"
+              : s.tool === "get_record" ? `Looking up ${s.input?.name ?? "record"}…`
+              : `Reading ${String(s.input?.collection || "records").replace(/_/g, " ")}…`
+          ),
+      });
+      setHistory((h) => [{ q: text, a, time: new Date().toLocaleTimeString() }, ...h.slice(0, 9)]);
+      setAnswer(a);
     } catch (e) {
       setAnswer("Error: " + e.message);
     }
 
     setLoading(false);
+    setStep("");
   };
 
   // ── Render ─────────────────────────────────────────────────────────────────
@@ -86,10 +87,10 @@ export default function AiAsk({ portfolio, decisions, actions }) {
     <div>
       {/* ── Header ── */}
       <div style={{ fontSize: 26, fontWeight: 900, letterSpacing: "-0.5px", marginBottom: 4 }}>
-        AI Portfolio Assistant
+        AI Assistant
       </div>
       <div style={{ fontSize: 14, color: "var(--textMuted)", marginBottom: 20 }}>
-        Ask any question about your portfolio — AI answers using your actual data
+        Ask anything across Vanta — ventures, contacts, investors, pipeline, diligence, fund. Answers use your live data, and I can open screens for you.
       </div>
 
       {/* ── Question input + suggestion chips ── */}
@@ -101,14 +102,14 @@ export default function AiAsk({ portfolio, decisions, actions }) {
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && !loading && ask(question)}
-            placeholder="Ask anything about your portfolio…"
+            placeholder="Ask anything across Vanta…"
           />
           <button
             onClick={() => ask(question)}
             disabled={loading || !question.trim()}
             style={{ ...btn(true), whiteSpace: "nowrap", fontSize: 14 }}
           >
-            {loading ? "Thinking…" : "Ask →"}
+            {loading ? (step || "Thinking…") : "Ask →"}
           </button>
         </div>
 

@@ -13,22 +13,34 @@
  */
 
 import React, { useEffect, useRef, useState } from "react";
-import { fmt, callClaude } from "../utils.js";
+import { useConvex } from "convex/react";
 import { IS, btn } from "../styles.js";
+import { runAgent } from "../ai/agent.js";
 
 const O = "#F97316";
 
 const SUGGESTIONS = [
   "Which ventures are Red RAG?",
-  "What is our total capital exposure?",
-  "Which decisions are most overdue?",
-  "Which ideas have been in Pretotype longest?",
+  "Which investors haven't been contacted recently?",
+  "What's overdue across the pipeline?",
+  "Summarise the due diligence in progress",
 ];
 
-export default function AiDock({ portfolio = [], decisions = [], actions = [], isMobile }) {
+/** Friendly one-liner for the tool the agent is currently running. */
+function describeStep({ tool, input }) {
+  if (tool === "navigate") return "Opening…";
+  if (tool === "search") return `Searching for “${input?.query ?? ""}”…`;
+  if (tool === "get_record") return `Looking up ${input?.name ?? "record"}…`;
+  if (tool === "list_records") return `Reading ${String(input?.collection ?? "records").replace(/_/g, " ")}…`;
+  return "Working…";
+}
+
+export default function AiDock({ isMobile, onNav }) {
+  const convex = useConvex();
   const [open,     setOpen]     = useState(false);
   const [question, setQuestion] = useState("");
   const [loading,  setLoading]  = useState(false);
+  const [step,     setStep]     = useState("");
   const [thread,   setThread]   = useState([]); // [{ role, text, time }]
   const bodyRef = useRef(null);
 
@@ -50,26 +62,27 @@ export default function AiDock({ portfolio = [], decisions = [], actions = [], i
     setQuestion("");
     setThread((t) => [...t, { role: "user", text, time: new Date().toLocaleTimeString() }]);
     setLoading(true);
+    setStep("");
 
-    // Same grounding as the full AiAsk view: one compact line per venture, so
-    // the model answers from the data rather than from memory.
-    const context = portfolio
-      .map((p) =>
-        `${p.name}|${p.stage}|${p.rag}|Lead:${p.lead || "—"}|Sector:${p.sector}|Rating:${p.rating || "—"}|Deployed:${fmt(p.capitalDeployed)}|Days:${p.daysInStage || "—"}`,
-      )
-      .join("\n");
+    // Prior turns become agent history (drop errors; map ai→assistant).
+    const history = thread
+      .filter((m) => m.role === "user" || m.role === "ai")
+      .map((m) => ({ role: m.role === "ai" ? "assistant" : "user", content: m.text }));
 
     try {
-      const answer = await callClaude(
-        `You are a venture portfolio analyst for Trium Limited. Answer using ONLY the portfolio data below. Be specific and concise, and reference venture names.\n\nPortfolio:\n${context}\n\nPending decisions: ${decisions
-          .map((d) => `${d.venture}:${d.decision}(${d.status})`)
-          .join("; ")}\n\nQuestion: ${text}\n\nAnswer in 2-4 sentences.`,
-      );
+      const { text: answer } = await runAgent({
+        history,
+        question: text,
+        convex,
+        onNav,
+        onStep: (s) => setStep(describeStep(s)),
+      });
       setThread((t) => [...t, { role: "ai", text: answer, time: new Date().toLocaleTimeString() }]);
     } catch (e) {
       setThread((t) => [...t, { role: "error", text: e.message || "Could not reach the assistant.", time: "" }]);
     }
     setLoading(false);
+    setStep("");
   }
 
   const panelW = isMobile ? "calc(100vw - 24px)" : 380;
@@ -137,7 +150,7 @@ export default function AiDock({ portfolio = [], decisions = [], actions = [], i
             {thread.length === 0 && !loading && (
               <div>
                 <div style={{ fontSize: 12.5, color: "var(--textMuted)", lineHeight: 1.7, marginBottom: 14 }}>
-                  Ask anything about the portfolio. Answers come from your live data, not from general knowledge.
+                  Ask anything about Vanta — ventures, contacts, investors, pipeline, diligence, fund. Answers come from your live data, and I can open screens for you.
                 </div>
                 <div style={{ display: "grid", gap: 7 }}>
                   {SUGGESTIONS.map((s) => (
@@ -170,8 +183,9 @@ export default function AiDock({ portfolio = [], decisions = [], actions = [], i
             ))}
 
             {loading && (
-              <div style={{ fontSize: 12.5, color: "var(--textMuted)", padding: "4px 2px" }}>
-                Thinking…
+              <div style={{ fontSize: 12.5, color: "var(--textMuted)", padding: "4px 2px", display: "flex", alignItems: "center", gap: 7 }}>
+                <span className="material-symbols-outlined" style={{ fontSize: 15, color: O }}>bolt</span>
+                {step || "Thinking…"}
               </div>
             )}
           </div>
