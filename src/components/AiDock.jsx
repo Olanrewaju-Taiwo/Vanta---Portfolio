@@ -42,18 +42,32 @@ export default function AiDock({ isMobile, onNav }) {
   const [loading,  setLoading]  = useState(false);
   const [step,     setStep]     = useState("");
   const [thread,   setThread]   = useState([]); // [{ role, text, time }]
-  const bodyRef = useRef(null);
+  const bodyRef   = useRef(null);
+  const panelRef  = useRef(null);
+  const launchRef = useRef(null);
 
   // Keep the newest message in view as the thread grows.
   useEffect(() => {
     if (open && bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
   }, [thread, loading, open]);
 
+  // Escape, or a click anywhere outside the panel, closes it. The launcher is
+  // excluded from the outside test so its own click is not counted twice,
+  // which would close and immediately reopen.
   useEffect(() => {
     if (!open) return;
     const onKey = (e) => { if (e.key === "Escape") setOpen(false); };
+    const onDown = (e) => {
+      if (panelRef.current?.contains(e.target)) return;
+      if (launchRef.current?.contains(e.target)) return;
+      setOpen(false);
+    };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onDown);
+    };
   }, [open]);
 
   async function ask(q) {
@@ -97,6 +111,7 @@ export default function AiDock({ isMobile, onNav }) {
         fails to load, and it stays legible at this size.
       */}
       <button
+        ref={launchRef}
         onClick={() => setOpen((o) => !o)}
         title={open ? "Close assistant" : "Ask the assistant"}
         style={{
@@ -116,7 +131,7 @@ export default function AiDock({ isMobile, onNav }) {
 
       {/* Panel */}
       {open && (
-        <div style={{
+        <div ref={panelRef} style={{
           position: "fixed", right: isMobile ? 12 : 46, bottom: isMobile ? 16 : 24, zIndex: 455,
           width: panelW, height: panelH,
           display: "flex", flexDirection: "column", overflow: "hidden",
