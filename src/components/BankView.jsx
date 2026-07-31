@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { fmt } from "../utils.js";
 import { IS, btn } from "../styles.js";
 import ImportButton from "./ui/ImportButton.jsx";
+import { RecordForm } from "./RecordManager.jsx";
 
 const LANES = [
   { key: "awaiting review", label: "Awaiting review", color: "#F97316", bg: "#FFF4ED", icon: "schedule" },
@@ -60,10 +61,37 @@ function IdeaTile({ idea, lane, selected, onSelect }) {
   );
 }
 
-export default function BankView({ bank, isAdmin, onMoveToDashboard, onImport }) {
+/**
+ * Editable fields for an idea. A subset of the portfolio record: the columns
+ * that mean something while a concept is still in the bank, rather than all
+ * sixty, most of which only apply once it is a funded venture.
+ */
+const IDEA_FIELDS = [
+  { key: "name",             label: "Idea name",         type: "text" },
+  { key: "sector",           label: "Sector",            type: "text" },
+  { key: "lead",             label: "Lead",              type: "text" },
+  { key: "assessmentResult", label: "Assessment result", type: "select", options: ["passed", "reserved", "declined"] },
+  { key: "assessmentScore",  label: "Score (0-5)",       type: "number" },
+  { key: "capitalNeeded",    label: "Capital needed",    type: "money" },
+  { key: "phase",            label: "Phase",             type: "text" },
+  { key: "regulatoryFlag",   label: "Regulatory flag",   type: "text" },
+  { key: "valueProposition", label: "Value proposition", type: "longtext" },
+  { key: "targetCustomer",   label: "Target customer",   type: "longtext" },
+  { key: "problem",          label: "Problem",           type: "longtext" },
+  { key: "solution",         label: "Solution",          type: "longtext" },
+  { key: "nextStep",         label: "Next step",         type: "longtext" },
+  { key: "milestones",       label: "Milestones",        type: "longtext" },
+];
+
+export default function BankView({
+  bank, isAdmin, isEditor, isSuperAdmin, isMobile,
+  onMoveToDashboard, onImport, onUpdate, onDelete,
+}) {
   const [search, setSearch] = useState("");
   const [sector, setSector] = useState("All");
   const [selected, setSelected] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const sectors = useMemo(() => ["All", ...new Set(bank.map((idea) => (idea.sector || "").split("/")[0].trim()).filter(Boolean))], [bank]);
   const filtered = bank.filter((idea) => {
@@ -154,7 +182,49 @@ export default function BankView({ bank, isAdmin, onMoveToDashboard, onImport })
             <Detail label="Current evidence / milestones" value={selectedIdea.milestones} />
             <Detail label="Regulatory consideration" value={selectedIdea.regulatoryFlag} />
           </div>}
-          {isAdmin && <div style={{ marginTop: 20, paddingTop: 18, borderTop: "1px solid var(--cardBorder)" }}><button type="button" onClick={() => onMoveToDashboard(selectedIdea)} style={btn(true)}>{normaliseResult(selectedIdea) === "passed" || normaliseResult(selectedIdea) === "reserved" ? "Send to investment committee" : "Move to portfolio"}</button></div>}
+          {(isAdmin || isEditor) && (
+            <div style={{ marginTop: 20, paddingTop: 18, borderTop: "1px solid var(--cardBorder)", display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {isAdmin && (
+                <button type="button" onClick={() => onMoveToDashboard(selectedIdea)} style={btn(true)}>
+                  {normaliseResult(selectedIdea) === "passed" || normaliseResult(selectedIdea) === "reserved" ? "Send to investment committee" : "Move to portfolio"}
+                </button>
+              )}
+              {isEditor && (
+                <button type="button" onClick={() => setEditing((v) => !v)} style={btn(false)}>
+                  {editing ? "Close editor" : "Edit idea"}
+                </button>
+              )}
+              {isSuperAdmin && (
+                confirmDelete ? (
+                  <>
+                    <span style={{ fontSize: 12.5, color: "#E24B4A", alignSelf: "center" }}>Delete this idea?</span>
+                    <button type="button"
+                      onClick={async () => { await onDelete?.(selectedIdea._id ?? selectedIdea.id); setConfirmDelete(false); setSelected(null); }}
+                      style={{ ...btn(false), color: "#E24B4A", borderColor: "#E24B4A" }}>
+                      Confirm
+                    </button>
+                    <button type="button" onClick={() => setConfirmDelete(false)} style={btn(false)}>Cancel</button>
+                  </>
+                ) : (
+                  <button type="button" onClick={() => setConfirmDelete(true)} style={{ ...btn(false), color: "#E24B4A" }}>
+                    Delete
+                  </button>
+                )
+              )}
+            </div>
+          )}
+
+          {editing && (
+            <RecordForm
+              embedded
+              title={`Edit ${selectedIdea.name || "idea"}`}
+              fields={IDEA_FIELDS}
+              initial={selectedIdea}
+              isMobile={isMobile}
+              onCancel={() => setEditing(false)}
+              onSave={async (payload) => { await onUpdate?.(selectedIdea._id ?? selectedIdea.id, payload); setEditing(false); }}
+            />
+          )}
         </section>
       )}
     </div>

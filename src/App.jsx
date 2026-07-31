@@ -865,8 +865,11 @@ export default function App() {
         return (
           <BankView
             bank={bank} isAdmin={isAdmin} isEditor={isEditor}
+            isSuperAdmin={isSuperAdmin} isMobile={isMobile}
             onMoveToDashboard={handleMoveToDashboard}
             onImport={null}
+            onUpdate={guard("Update idea", (id, fields) => updPortfolioMut({ id, fields }), "Idea updated")}
+            onDelete={guard("Delete idea", (id) => rmvPortfolioMut({ id }), "Idea deleted")}
           />
         );
       case "intake":
@@ -988,10 +991,11 @@ export default function App() {
             diligence={diligence}
             icMemos={icMemos}
             documents={documents}
-            isEditor={isEditor}
+            isEditor={isEditor} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
             onSelectIdea={openIdea}
-            onUpdate={(id, changes) => handleUpdateIdea(id, changes, null, null, null)}
-            onGatePassed={(decision) => addDecisionMut({ item: decision })}
+            onUpdate={guard("Update venture", (id, changes) => handleUpdateIdea(id, changes, null, null, null), "Venture updated")}
+            onDelete={guard("Delete venture", (id) => rmvPortfolioMut({ id }), "Venture deleted")}
+            onGatePassed={guard("Record gate decision", (decision) => addDecisionMut({ item: decision }))}
           />
         );
       case "ir":

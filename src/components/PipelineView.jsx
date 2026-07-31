@@ -36,6 +36,7 @@ import { EVO_STAGES, EVO_FROM_LEGACY, EVO_KILL_RULES, RAG_META } from "../consta
 import { fmt } from "../utils.js";
 import { card, lbl, btn, IS } from "../styles.js";
 import { confirmDialog } from "./ui/DialogHost.jsx";
+import { RecordForm } from "./RecordManager.jsx";
 
 /**
  * Computes the hard (auto-evaluated) requirements for passing gate `fromIdx`.
@@ -194,7 +195,7 @@ function GateReviewModal({ item, fromIdx, context, onConfirm, onClose }) {
 
 // ── PIPELINE CARD ──────────────────────────────────────────────────────────────
 
-function PipelineCard({ item, idx, isEditor, onOpen, onForward, onBack }) {
+function PipelineCard({ item, idx, isEditor, onOpen, onForward, onBack, onEdit }) {
   const [hov, setHov] = useState(false);
   const rag = RAG_META[item.rag] || RAG_META.Amber;
   const stalled = (item.daysInStage ?? 0) > 90;
@@ -257,6 +258,10 @@ function PipelineCard({ item, idx, isEditor, onOpen, onForward, onBack }) {
                 ›
               </button>
             )}
+            <button title="Edit this venture" onClick={() => onEdit?.(item)}
+              style={{ background: "var(--inputBg)", border: "1px solid var(--inputBorder)", borderRadius: 6, width: 24, height: 24, cursor: "pointer", color: "var(--textMuted)", fontSize: 11, fontWeight: 700 }}>
+              ✎
+            </button>
           </div>
         )}
       </div>
@@ -266,11 +271,33 @@ function PipelineCard({ item, idx, isEditor, onOpen, onForward, onBack }) {
 
 // ── MAIN VIEW ──────────────────────────────────────────────────────────────────
 
-export default function PipelineView({ portfolio, diligence = [], icMemos = [], documents = [], isEditor, onSelectIdea, onUpdate, onGatePassed }) {
+/** Editable fields for a venture in the pipeline. */
+const VENTURE_FIELDS = [
+  { key: "name",            label: "Venture",         type: "text" },
+  { key: "sector",          label: "Sector",          type: "text" },
+  { key: "lead",            label: "Lead",            type: "text" },
+  { key: "rag",             label: "RAG",             type: "select", options: ["Green", "Amber", "Red"] },
+  { key: "ragDriver",       label: "RAG driver",      type: "text" },
+  { key: "capitalDeployed", label: "Capital deployed", type: "money" },
+  { key: "capitalNeeded",   label: "Capital needed",  type: "money" },
+  { key: "burnRate",        label: "Burn rate",       type: "money" },
+  { key: "revenueMTD",      label: "Revenue MTD",     type: "money" },
+  { key: "daysInStage",     label: "Days in stage",   type: "number" },
+  { key: "nextStep",        label: "Next step",       type: "longtext" },
+  { key: "milestones",      label: "Milestones",      type: "longtext" },
+  { key: "valueDrivers",    label: "Value drivers",   type: "longtext" },
+];
+
+export default function PipelineView({
+  portfolio, diligence = [], icMemos = [], documents = [],
+  isEditor, isSuperAdmin, isMobile, onSelectIdea, onUpdate, onGatePassed, onDelete,
+}) {
   const [search, setSearch]   = useState("");
   const [fSector, setFSector] = useState("All");
   const [gateReview, setGateReview] = useState(null); // { item, fromIdx }
   const [showRules, setShowRules]   = useState(false);
+  const [editingItem, setEditingItem] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const sectors = useMemo(
     () => ["All", ...new Set(portfolio.map((p) => p.sector).filter(Boolean))],
@@ -400,6 +427,7 @@ export default function PipelineView({ portfolio, diligence = [], icMemos = [], 
                       onOpen={onSelectIdea}
                       onForward={handleForward}
                       onBack={handleBack}
+                      onEdit={setEditingItem}
                     />
                   ))
                 )}
@@ -414,6 +442,50 @@ export default function PipelineView({ portfolio, diligence = [], icMemos = [], 
           ))}
         </div>
       </div>
+
+      {/* ── Inline editor for the card whose pencil was pressed ── */}
+      {editingItem && (
+        <div style={{
+          marginTop: 18, background: "var(--card)", border: "1px solid var(--cardBorder)",
+          borderRadius: 16, boxShadow: "var(--cardShadowSm)", padding: "4px 24px 20px",
+        }}>
+          <RecordForm
+            embedded
+            title={`Edit ${editingItem.name}`}
+            fields={VENTURE_FIELDS}
+            initial={editingItem}
+            isMobile={isMobile}
+            onCancel={() => { setEditingItem(null); setConfirmDelete(false); }}
+            onSave={async (payload) => {
+              await onUpdate?.(editingItem._id ?? editingItem.id, payload);
+              setEditingItem(null);
+            }}
+          />
+          {isSuperAdmin && onDelete && (
+            <div style={{ borderTop: "1px solid var(--cardBorder)", paddingTop: 14, marginTop: 6, display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {confirmDelete ? (
+                <>
+                  <span style={{ fontSize: 12.5, color: "#E24B4A", alignSelf: "center" }}>
+                    Delete {editingItem.name} permanently?
+                  </span>
+                  <button onClick={async () => {
+                            await onDelete(editingItem._id ?? editingItem.id);
+                            setConfirmDelete(false); setEditingItem(null);
+                          }}
+                          style={{ ...btn(false), color: "#E24B4A", borderColor: "#E24B4A" }}>
+                    Confirm
+                  </button>
+                  <button onClick={() => setConfirmDelete(false)} style={btn(false)}>Cancel</button>
+                </>
+              ) : (
+                <button onClick={() => setConfirmDelete(true)} style={{ ...btn(false), color: "#E24B4A" }}>
+                  Delete venture
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ── Gate review modal ── */}
       {gateReview && (
