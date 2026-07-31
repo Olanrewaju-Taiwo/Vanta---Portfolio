@@ -37,6 +37,8 @@ import useTheme from "./hooks/useTheme.js";
 
 // ── Component imports ──────────────────────────────────────────────────────────
 import SideNav           from "./components/SideNav.jsx";
+import ToastHost         from "./components/ui/ToastHost.jsx";
+import { guard, toastError, friendlyError } from "./toast.js";
 import DialogHost        from "./components/ui/DialogHost.jsx";
 import Dashboard         from "./components/Dashboard.jsx";
 import BankView          from "./components/BankView.jsx";
@@ -431,6 +433,26 @@ export default function App() {
   const removeEngagementMut  = useMutation(api.engagements.remove);
 
   const [auditLog, setAuditLog] = useState(() => LS.get("vanta3_audit") || []);
+
+  /**
+   * Last resort for anything not routed through `guard`.
+   *
+   * A rejected promise with no handler is invisible to the user and only shows
+   * in the console, which is exactly the silent failure this is here to stop.
+   * Handlers should still use `guard` so the message names what was attempted;
+   * this only catches what slips past.
+   */
+  useEffect(() => {
+    const onRejection = (e) => {
+      const reason = e?.reason;
+      // Convex retries transport errors on its own; reporting those would cry
+      // wolf on a brief network blip.
+      if (String(reason?.message ?? "").includes("WebSocket")) return;
+      toastError("Something went wrong", friendlyError(reason));
+    };
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => window.removeEventListener("unhandledrejection", onRejection);
+  }, []);
 
   // ── UI state ───────────────────────────────────────────────────────────────
   const [pinUnlocked, setPinUnlocked] = useState(false);
@@ -890,9 +912,9 @@ export default function App() {
             services={services} dark={dark} isAdmin={isAdmin}
             isEditor={isEditor} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
             onImport={(d) => { if (d.services?.length) seedServicesMut({ items: d.services, replace: true }); }}
-            onAdd={(item) => addServiceMut({ item })}
-            onUpdate={(id, fields) => updateServiceMut({ id, fields })}
-            onDelete={(id) => removeServiceMut({ id })}
+            onAdd={guard("Add engagement", (item) => addServiceMut({ item }), "Engagement added")}
+            onUpdate={guard("Update engagement", (id, fields) => updateServiceMut({ id, fields }), "Engagement updated")}
+            onDelete={guard("Delete engagement", (id) => removeServiceMut({ id }), "Engagement deleted")}
           />
         );
       case "bank":
@@ -903,9 +925,9 @@ export default function App() {
         return (
           <InvestorDB
             investors={investors}
-            onAdd={(contact) => addInvestorMut({ item: contact })}
-            onUpdate={(id, fields) => updateInvestorMut({ id, fields })}
-            onDelete={(id) => removeInvestorMut({ id })}
+            onAdd={guard("Add investor", (contact) => addInvestorMut({ item: contact }), "Investor added")}
+            onUpdate={guard("Update investor", (id, fields) => updateInvestorMut({ id, fields }), "Investor updated")}
+            onDelete={guard("Delete investor", (id) => removeInvestorMut({ id }), "Investor deleted")}
             isAdmin={isAdmin} isEditor={isEditor} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
           />
         );
@@ -913,10 +935,10 @@ export default function App() {
         return (
           <EngagementTracker
             engagements={engagements}
-            onAdd={(eng) => addEngagementMut({ item: eng })}
-            onComplete={(id) => updEngagementMut({ id, fields: { status: "Completed" } })}
-            onUpdate={(id, fields) => updateEngagementMut({ id, fields })}
-            onDelete={(id) => removeEngagementMut({ id })}
+            onAdd={guard("Add engagement", (eng) => addEngagementMut({ item: eng }), "Engagement logged")}
+            onComplete={guard("Mark engagement done", (id) => updEngagementMut({ id, fields: { status: "Completed" } }), "Marked done")}
+            onUpdate={guard("Update engagement", (id, fields) => updateEngagementMut({ id, fields }), "Engagement updated")}
+            onDelete={guard("Delete engagement", (id) => removeEngagementMut({ id }), "Engagement deleted")}
             isAdmin={isAdmin} isEditor={isEditor} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
           />
         );
@@ -924,9 +946,9 @@ export default function App() {
         return (
           <FundraisingPipeline
             fundraising={fundraising}
-            onAdd={(deal) => addFundraisingMut({ item: deal })}
-            onUpdate={(id, fields) => updateFundraisingMut({ id, fields })}
-            onDelete={(id) => removeFundraisingMut({ id })}
+            onAdd={guard("Add raise", (deal) => addFundraisingMut({ item: deal }), "Raise added")}
+            onUpdate={guard("Update raise", (id, fields) => updateFundraisingMut({ id, fields }), "Raise updated")}
+            onDelete={guard("Delete raise", (id) => removeFundraisingMut({ id }), "Raise deleted")}
             isAdmin={isAdmin} isEditor={isEditor} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
           />
         );
@@ -1206,6 +1228,9 @@ export default function App() {
           <React.Suspense fallback={<WorkspaceLoading />}>{renderView()}</React.Suspense>
         </div>
       </main>
+
+      {/* Nothing may fail silently: every guarded action reports here */}
+      <ToastHost />
 
       {/* Assistant — reachable from every view without leaving it */}
       <React.Suspense fallback={null}>

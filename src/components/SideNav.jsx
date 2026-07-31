@@ -16,6 +16,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
+import { guard } from "../toast.js";
 
 const O = "#F97316";
 const WIDE = 236;
@@ -285,7 +286,9 @@ function NotificationBell({ iconBtn }) {
           <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--cardBorder)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <span style={{ fontSize: 13, fontWeight: 800 }}>Notifications</span>
             {unread > 0 && (
-              <button onClick={() => items.filter((n) => !n.read).forEach((n) => markReadMut({ id: n._id }).catch(() => {}))}
+              <button onClick={guard("Mark notifications read", async () => {
+                        for (const n of items.filter((x) => !x.read)) await markReadMut({ id: n._id });
+                      })}
                       style={{ background: "transparent", border: "none", color: O, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
                 Mark all read
               </button>
@@ -296,7 +299,7 @@ function NotificationBell({ iconBtn }) {
               No notifications yet — they appear when ventures move stage, IC decides, capital is called…
             </div>
           ) : items.map((n) => (
-            <div key={n._id} onClick={() => !n.read && markReadMut({ id: n._id }).catch(() => {})}
+            <div key={n._id} onClick={() => { if (!n.read) guard("Mark notification read", () => markReadMut({ id: n._id }))(); }}
                  style={{ padding: "11px 16px", borderBottom: "1px solid var(--cardBorder)", cursor: "pointer", background: n.read ? "transparent" : "var(--accentBg)" }}>
               <div style={{ fontSize: 12.5, fontWeight: n.read ? 600 : 800, lineHeight: 1.45 }}>{n.title}</div>
               <div style={{ fontSize: 11, color: "var(--textMuted)", marginTop: 2 }}>
