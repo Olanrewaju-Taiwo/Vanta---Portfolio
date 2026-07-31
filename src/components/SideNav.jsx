@@ -78,7 +78,6 @@ const NAV_SECTIONS = (isAdmin) => [
       { id: "fields",      icon: "tune",                 label: "Custom Fields" },
       { id: "config",      icon: "settings",             label: "Display Settings" },
       { id: "activity",    icon: "monitoring",           label: "Activity" },
-      { id: "crm",         icon: "checklist",            label: "CRM Readiness" },
     ],
   }] : []),
 ];

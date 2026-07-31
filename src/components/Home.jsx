@@ -220,7 +220,6 @@ export default function Home({
       { id: "config",   icon: "settings",             label: "Display Settings", desc: "Stage labels, colors and UI text", color: "#64748B", badge: 0 },
       { id: "fields",   icon: "tune",                 label: "Custom Fields",    desc: "Add fields without a schema change", color: "#64748B", badge: 0 },
       { id: "activity", icon: "monitoring",           label: "Activity",         desc: "Who's using Vanta and what they touch", color: "#64748B", badge: 0 },
-      { id: "crm",      icon: "checklist",            label: "CRM Readiness",    desc: "Operating-model scorecard",        color: "#64748B", badge: 0 },
     ] : []),
   ];
   const executiveCards = smallCards.filter((item) => ["bank_view", "assess", "financials", "mpr", "decisions", "report"].includes(item.id));

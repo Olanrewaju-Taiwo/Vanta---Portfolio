@@ -3,3 +3,6 @@
 !.env.example
 node_modules/
 dist/
+
+# foglamp scan (contains a secret edit token)
+.foglamp/
