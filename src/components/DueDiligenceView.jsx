@@ -20,25 +20,32 @@
 import React, { useMemo, useState } from "react";
 import { DD_DOMAINS, DD_RISK_RATINGS, DD_STATUSES } from "../constants.js";
 import { card, lbl, btn, IS } from "../styles.js";
+import {
+  deriveScore, deriveStatus, gateReadiness, requiredDomains, stageNameFor,
+} from "../diligence.js";
 
 const RISK_COLORS = { Low: "#1D9E75", Medium: "#BA7517", High: "#E24B4A", Critical: "#E24B4A" };
 const norm = (s) => (s || "").toLowerCase().trim();
 
 // ── DOMAIN CARD ────────────────────────────────────────────────────────────────
 
-function DomainCard({ rec, isEditor, onUpdate }) {
+function DomainCard({ rec, isEditor, onUpdate, required }) {
   const checklist = rec.checklist || [];
   const doneCount = checklist.filter((c) => c.done).length;
   const pct = checklist.length ? Math.round((doneCount / checklist.length) * 100) : 0;
   const riskColor = RISK_COLORS[rec.riskRating] || "var(--textMuted)";
+  const derived = deriveScore(rec);
 
   const toggleItem = (i) => {
     if (!isEditor) return;
     const next = checklist.map((c, j) => (j === i ? { ...c, done: !c.done } : c));
-    const allDone = next.every((c) => c.done);
+    // Ticking a box previously changed the status but left the score alone, so
+    // the headline number never moved and the panel felt inert. Score and
+    // status are both derived from the checklist now, in one place.
     onUpdate(rec._id || rec.id, {
       checklist: next,
-      status: allDone ? "Complete" : next.some((c) => c.done) ? "In Progress" : "Not Started",
+      status: deriveStatus(next),
+      score: deriveScore({ ...rec, checklist: next }),
     });
   };
 
@@ -46,7 +53,19 @@ function DomainCard({ rec, isEditor, onUpdate }) {
     <div style={{ ...card, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        <div style={{ fontSize: 15, fontWeight: 800 }}>{rec.domain}</div>
+        <div style={{ fontSize: 15, fontWeight: 800, display: "flex", alignItems: "center", gap: 8 }}>
+          {rec.domain}
+          {/* Which domains matter depends on how far the venture has come. */}
+          {required && (
+            <span style={{
+              fontSize: 9.5, fontWeight: 800, letterSpacing: "0.5px",
+              textTransform: "uppercase", padding: "2px 7px", borderRadius: 10,
+              background: "var(--accentBg)", color: "var(--accent)",
+            }}>
+              Required
+            </span>
+          )}
+        </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <span style={{
             fontSize: 10.5, fontWeight: 700, padding: "2px 9px", borderRadius: 12,
@@ -107,15 +126,16 @@ function DomainCard({ rec, isEditor, onUpdate }) {
         </div>
         <div>
           <div style={{ ...lbl, marginBottom: 4 }}>Score</div>
-          <select
-            value={rec.score ?? ""}
-            disabled={!isEditor}
-            onChange={(e) => onUpdate(rec._id || rec.id, { score: parseInt(e.target.value, 10) || 0 })}
-            style={{ ...IS, padding: "6px 9px", fontSize: 12 }}
-          >
-            <option value="">—</option>
-            {[0, 1, 2, 3, 4, 5].map((s) => <option key={s} value={s}>{s} / 5</option>)}
-          </select>
+          {/* Derived from the checklist rather than typed in, so the number
+              cannot drift from the evidence behind it. */}
+          <div style={{
+            ...IS, padding: "6px 9px", fontSize: 12, display: "flex",
+            alignItems: "center", justifyContent: "space-between",
+            background: "var(--inputBg)", cursor: "default",
+          }}>
+            <span style={{ fontWeight: 800 }}>{derived} / 5</span>
+            <span style={{ fontSize: 10.5, color: "var(--textDim)" }}>from checks</span>
+          </div>
         </div>
       </div>
 
@@ -166,10 +186,15 @@ export default function DueDiligenceView({ portfolio, diligence, isEditor, onAdd
     .filter((d) => norm(d.venture) === norm(active))
     .sort((a, b) => DD_DOMAINS.findIndex((x) => x.name === a.domain) - DD_DOMAINS.findIndex((x) => x.name === b.domain));
 
-  const scored = rows.filter((r) => typeof r.score === "number");
-  const overall = scored.length ? scored.reduce((s, r) => s + r.score, 0) / scored.length : null;
-  const completeCount = rows.filter((r) => r.status === "Complete").length;
+  // Scores come from the checklists, so the headline moves the moment a box
+  // is ticked rather than waiting for someone to set a dropdown.
+  const overall = rows.length ? rows.reduce((s, r) => s + deriveScore(r), 0) / rows.length : null;
+  const completeCount = rows.filter((r) => deriveStatus(r.checklist) === "Complete").length;
   const criticals = rows.filter((r) => r.riskRating === "Critical").length;
+
+  const venture = portfolio.find((p) => norm(p.name) === norm(active));
+  const required = new Set(venture ? requiredDomains(venture) : []);
+  const gate = venture ? gateReadiness(venture, rows) : null;
 
   const initialise = () => {
     for (const domain of DD_DOMAINS) {
@@ -218,6 +243,51 @@ export default function DueDiligenceView({ portfolio, diligence, isEditor, onAdd
         ))}
       </div>
 
+      {/* ── Gate readiness ──
+          The point of diligence is deciding whether a venture can advance, so
+          that verdict belongs here rather than being re-derived in Pipeline. */}
+      {gate && rows.length > 0 && (
+        <div style={{ ...card, marginBottom: 18, borderLeft: `3px solid ${gate.ready ? "#1D9E75" : "var(--accent)"}` }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 800 }}>
+                {gate.nextStage
+                  ? gate.ready
+                    ? `Ready to advance to ${gate.nextStage}`
+                    : `Not yet ready for ${gate.nextStage}`
+                  : "Final stage reached"}
+              </div>
+              <div style={{ fontSize: 12.5, color: "var(--textMuted)", marginTop: 3 }}>
+                Currently at {stageNameFor(venture)} · diligence requirements grow with each stage
+              </div>
+            </div>
+            <span style={{
+              fontSize: 10.5, fontWeight: 800, padding: "4px 11px", borderRadius: 20,
+              background: gate.ready ? "rgba(29,158,117,0.14)" : "var(--inputBg)",
+              color: gate.ready ? "#1D9E75" : "var(--textMuted)",
+            }}>
+              {gate.ready ? "GATE CLEAR" : "GATE BLOCKED"}
+            </span>
+          </div>
+
+          <div style={{ display: "grid", gap: 8, marginTop: 14 }}>
+            {gate.checks.map((c) => (
+              <div key={c.label} style={{ display: "flex", gap: 9, alignItems: "flex-start", fontSize: 13 }}>
+                <span style={{ color: c.pass ? "#1D9E75" : "#E24B4A", fontWeight: 800, lineHeight: 1.5 }}>
+                  {c.pass ? "✓" : "✕"}
+                </span>
+                <div>
+                  <div style={{ color: c.pass ? "var(--text)" : "var(--textMuted)" }}>{c.label}</div>
+                  {c.detail && (
+                    <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 1 }}>{c.detail}</div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* ── Domains ── */}
       {rows.length === 0 ? (
         <div style={{ ...card, textAlign: "center", padding: "48px 24px" }}>
@@ -233,7 +303,8 @@ export default function DueDiligenceView({ portfolio, diligence, isEditor, onAdd
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(340px,1fr))", gap: 14 }}>
           {rows.map((rec) => (
-            <DomainCard key={rec._id || rec.id} rec={rec} isEditor={isEditor} onUpdate={onUpdate} />
+            <DomainCard key={rec._id || rec.id} rec={rec} isEditor={isEditor} onUpdate={onUpdate}
+                        required={required.has(rec.domain)} />
           ))}
         </div>
       )}
