@@ -147,9 +147,13 @@ export default function AiDock({ isMobile, onNav }) {
           }}>
             <span className="material-symbols-outlined" style={{ fontSize: 18, color: O }}>auto_awesome</span>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 13.5, fontWeight: 800 }}>Portfolio Assistant</div>
+              <div style={{ fontSize: 13.5, fontWeight: 800 }}>Vanta Assistant</div>
+              {/* The assistant is no longer handed a portfolio array — it
+                  fetches what it needs through the agent's tools — so this
+                  cannot count ventures. It previously read portfolio.length,
+                  which threw the moment the panel rendered. */}
               <div style={{ fontSize: 11, color: "var(--textMuted)" }}>
-                Grounded in {portfolio.length} ventures
+                Answers from your live Vanta data
               </div>
             </div>
             {thread.length > 0 && (
