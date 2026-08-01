@@ -15,6 +15,7 @@ import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { card, IS, lbl, btn } from "../styles.js";
 import CustomFieldInputs, { formatCustomValue } from "./CustomFieldInputs.jsx";
+import { guard } from "../toast.js";
 
 // ── HELPERS ────────────────────────────────────────────────────────────────────
 
@@ -131,9 +132,17 @@ export default function ContactsView({ isMobile, isEditor = false, focusId, onFo
   const followUps = useQuery(api.contacts.dueFollowUps, {}) ?? [];
   const detail    = useQuery(api.contacts.get, selected ? { id: selected } : "skip");
 
-  const createContact  = useMutation(api.contacts.create);
-  const updateContact  = useMutation(api.contacts.update);
-  const logInteraction = useMutation(api.interactions.log);
+  // Wrapped so a rejected mutation surfaces as a toast rather than an
+  // unhandled promise rejection. The inline forms show their own error text
+  // when they await the result; the timeline logger does not, and that path
+  // was failing silently.
+  const createContactMut  = useMutation(api.contacts.create);
+  const updateContactMut  = useMutation(api.contacts.update);
+  const logInteractionMut = useMutation(api.interactions.log);
+
+  const createContact  = guard("Add contact", createContactMut, "Contact added");
+  const updateContact  = guard("Update contact", updateContactMut, "Contact updated");
+  const logInteraction = guard("Log interaction", logInteractionMut, "Interaction logged");
 
   // Open whatever the rail's search picked, then clear it so navigating away
   // and back does not reopen the same contact.

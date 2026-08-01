@@ -17,6 +17,7 @@ import React, { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { card, IS, lbl, btn } from "../styles.js";
+import { guard } from "../toast.js";
 
 const ENTITIES = [
   { id: "contacts",      label: "Contacts",      hint: "People" },
@@ -48,10 +49,13 @@ export default function CustomFieldsAdmin({ isMobile }) {
 
   const defs = useQuery(api.fieldDefs.listAll, { entity }) ?? [];
 
+  // create is awaited inside save() and shows its error inline; the rest are
+  // fired from onClick without awaiting, so without this a rejection would
+  // vanish into the console and the button would look inert.
   const createField = useMutation(api.fieldDefs.create);
-  const setActive   = useMutation(api.fieldDefs.setActive);
-  const moveField   = useMutation(api.fieldDefs.move);
-  const removeField = useMutation(api.fieldDefs.remove);
+  const setActive   = guard("Change field state", useMutation(api.fieldDefs.setActive));
+  const moveField   = guard("Reorder field", useMutation(api.fieldDefs.move));
+  const removeField = guard("Delete field", useMutation(api.fieldDefs.remove), "Field deleted");
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
