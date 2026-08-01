@@ -10,8 +10,33 @@
 import { authFetch } from "../utils.js";
 import { AGENT_TOOLS, makeToolExecutor } from "./tools.js";
 
-const MODEL = "claude-sonnet-4-5";
+/**
+ * Sonnet 5 is the current model in the tier this agent was already written
+ * for, and the documented migration target from Sonnet 4.5. It matters here
+ * for one specific reason: Sonnet 4.5 has no `effort` parameter, so there was
+ * no way to tell the model to keep its deliberation short.
+ *
+ * Use "claude-opus-5" instead if answer quality on hard questions matters
+ * more than turnaround.
+ */
+const MODEL = "claude-sonnet-5";
+
+/**
+ * Low effort scopes the model to what was asked: fewer, more consolidated
+ * tool calls and less preamble. That suits a lookup assistant, where most
+ * questions are answered by one or two reads. Raise to "medium" if answers
+ * start looking under-researched.
+ */
+const EFFORT = "low";
+
 const MAX_ROUNDS = 6;
+
+/**
+ * Adaptive thinking is on by default on Sonnet 5, and `max_tokens` caps
+ * thinking and reply text together — the previous 1500 was sized for a model
+ * that did not think, and would now truncate mid-answer.
+ */
+const MAX_TOKENS = 4096;
 
 /**
  * Cap on a single tool result, in characters.
@@ -37,7 +62,19 @@ async function callAnthropic({ messages, signal }) {
   const res = await authFetch("/api/claude", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model: MODEL, max_tokens: 1500, system: SYSTEM, tools: AGENT_TOOLS, messages }),
+    body: JSON.stringify({
+      model: MODEL,
+      max_tokens: MAX_TOKENS,
+      system: SYSTEM,
+      tools: AGENT_TOOLS,
+      messages,
+      output_config: { effort: EFFORT },
+      // Caching is what makes a multi-round turn cheap. Tools render before
+      // system, which renders before messages, so caching the tail of the
+      // prompt covers the tool schemas, the system prompt and the transcript
+      // so far. Round 2 onwards reads that prefix instead of re-processing it.
+      cache_control: { type: "ephemeral" },
+    }),
     signal,
   });
   const data = await res.json().catch(() => ({}));

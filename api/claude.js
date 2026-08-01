@@ -3,11 +3,28 @@ const { rateLimit }   = require("./_rateLimit");
 const { validate, str, num, oneOf, arr, isStr, isObj } = require("./_validate");
 
 const ALLOWED_MODELS = new Set([
+  // Current generation. These are the models that support `effort`, which is
+  // the latency control the agent loop relies on.
+  "claude-opus-5",
+  "claude-sonnet-5",
+  "claude-haiku-4-5",
+  // Kept so anything still pinned to an older id keeps working.
   "claude-haiku-4-5-20251001",
   "claude-sonnet-4-5",
   "claude-opus-4-7",
 ]);
-const DEFAULT_MODEL  = "claude-haiku-4-5-20251001";
+const DEFAULT_MODEL  = "claude-haiku-4-5";
+
+/**
+ * Models that accept `output_config.effort`. Sonnet 4.5 and the dated Haiku
+ * 4.5 id reject it outright, so the field is stripped for those rather than
+ * letting the whole request 400.
+ */
+const EFFORT_MODELS = new Set([
+  "claude-opus-5",
+  "claude-sonnet-5",
+  "claude-opus-4-7",
+]);
 const MAX_TOKENS_CAP = 4096;
 
 // ── Input schema ─────────────────────────────────────────────────────────────
@@ -59,6 +76,16 @@ const BODY_SCHEMA = {
   // tool_use blocks which the client executes and returns as tool_result.
   tools:       { required: false, check: (v) => !Array.isArray(v) ? 'tools must be an array' : (v.length > 24 ? 'too many tools' : null) },
   tool_choice: { required: false, check: (v) => isObj(v) ? null : 'tool_choice must be an object' },
+  // Prompt caching. The agent loop re-sends the same tool schemas and system
+  // prompt on every round, so caching that prefix is the single biggest lever
+  // on both cost and latency for a multi-round turn.
+  cache_control: { required: false, check: (v) => isObj(v) ? null : 'cache_control must be an object' },
+  // Carries `effort`, which controls how much the model deliberates and how
+  // many tool calls it makes before answering.
+  output_config: { required: false, check: (v) => isObj(v) ? null : 'output_config must be an object' },
+  // Adaptive thinking is on by default on current models; a fast tool loop
+  // may want it off. Passed through rather than forced either way.
+  thinking:      { required: false, check: (v) => isObj(v) ? null : 'thinking must be an object' },
 };
 
 module.exports = async function handler(req, res) {
@@ -95,6 +122,13 @@ module.exports = async function handler(req, res) {
     if (data.system)      body.system      = data.system;
     if (data.tools)       body.tools       = data.tools;
     if (data.tool_choice) body.tool_choice = data.tool_choice;
+    if (data.cache_control) body.cache_control = data.cache_control;
+    if (data.thinking)      body.thinking      = data.thinking;
+    // `effort` is only understood by current-generation models; sending it to
+    // an older one is a 400, so it is dropped rather than forwarded blindly.
+    if (data.output_config && EFFORT_MODELS.has(safeModel)) {
+      body.output_config = data.output_config;
+    }
 
     const r    = await fetch("https://api.anthropic.com/v1/messages", {
       method:  "POST",
