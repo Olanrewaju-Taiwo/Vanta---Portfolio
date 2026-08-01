@@ -38,6 +38,7 @@ import useTheme from "./hooks/useTheme.js";
 // ── Component imports ──────────────────────────────────────────────────────────
 import SideNav           from "./components/SideNav.jsx";
 import ToastHost         from "./components/ui/ToastHost.jsx";
+import ViewBoundary      from "./components/ui/ViewBoundary.jsx";
 import { guard, toastError, friendlyError } from "./toast.js";
 import DialogHost        from "./components/ui/DialogHost.jsx";
 import Dashboard         from "./components/Dashboard.jsx";
@@ -1238,7 +1239,11 @@ export default function App() {
         )}
         {/* Padding lives here, not on <main>, so the header stays full-bleed. */}
         <div style={{ padding: mainPad }}>
-          <React.Suspense fallback={<WorkspaceLoading />}>{renderView()}</React.Suspense>
+          {/* key={view} rebuilds the boundary on navigation — React keeps error
+              state otherwise, so one crash would follow you into every tab. */}
+          <ViewBoundary key={view} label={VIEW_LABELS[view] ?? "This page"}>
+            <React.Suspense fallback={<WorkspaceLoading />}>{renderView()}</React.Suspense>
+          </ViewBoundary>
         </div>
       </main>
 

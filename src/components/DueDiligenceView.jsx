@@ -230,7 +230,7 @@ export default function DueDiligenceView({ portfolio, diligence, isEditor, onAdd
       {/* ── Summary strip ── */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 12, marginBottom: 18 }}>
         {[
-          ["Overall Score", overall === null ? "—" : `${((overall / 5) * 100).toFixed(0)}%`, overall === null ? "" : `${overall.toFixed(1)} / 5 avg across ${scored.length} domains`],
+          ["Overall Score", overall === null ? "—" : `${((overall / 5) * 100).toFixed(0)}%`, overall === null ? "" : `${overall.toFixed(1)} / 5 avg across ${rows.length} domains`],
           ["Domains Complete", `${completeCount}/${rows.length || 7}`, rows.length ? "" : "Not initialised"],
           ["Critical Risks", criticals, criticals > 0 ? "Blocks Gate 3" : "None flagged"],
           ["Venture", active || "—", ""],
