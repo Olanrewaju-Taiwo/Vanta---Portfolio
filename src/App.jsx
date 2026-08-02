@@ -320,12 +320,20 @@ export default function App() {
   // Items with bank phases always belong in the bank regardless of stage.
   const isBankPhase = (p) => BANK_PHASES.has((p.phase || "").toLowerCase().trim());
 
+  // A freshly-sourced idea that still has a pipeline position (evoStage — e.g.
+  // Monday submissions at Sourcing) belongs in the pipeline even though its
+  // "Awaiting Review"/"Reserved" phase also files it in the Idea Bank. Such an
+  // item appears in BOTH: the bank view below still lists it via its phase.
+  // Assessed/decided items stay bank-only, so declined ideas never resurface.
+  const isFreshPipelineItem = (p) =>
+    typeof p.evoStage === "number" && (!p.assessmentStatus || p.assessmentStatus === "not_assessed");
+
   // Active pipeline: excludes hidden/banked items; portfolioTab is authoritative
   const portfolio = (cvxPortfolio ?? [])
     .filter((p) => {
       if (p.portfolioTab === "hidden") return false;
       if (p.portfolioTab === "bank")   return false;
-      if (isBankPhase(p))              return false;
+      if (isBankPhase(p) && !isFreshPipelineItem(p)) return false;
       return true;
     })
     .map((p) => ({ ...p, id: p._id }))
