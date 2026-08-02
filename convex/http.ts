@@ -22,8 +22,17 @@ const json = (body: unknown, status = 200) =>
  * Security: requests must carry the shared secret (set with
  * `npx convex env set MONDAY_WEBHOOK_SECRET <value>`); everything else is 401.
  * Monday sends a one-time { challenge } handshake on registration, which we
- * echo back. Item-creation events are mapped into Idea Bank entries; all
- * other event types are acknowledged and ignored.
+ * echo back.
+ *
+ * Register two triggers on the idea board, both pointing at this URL:
+ *   "When an item is created"          → creates the venture
+ *   "When a column value changes"      → fills in the form answers
+ * The second one matters. Monday creates a form item before it writes the
+ * answers, so creation alone can arrive empty. All other event types are
+ * acknowledged and ignored.
+ *
+ * Ideas land in the Pipeline at Sourcing, awaiting assessment — not the Idea
+ * Bank, which is where set-aside ideas go.
  */
 http.route({
   path: "/integrations/monday",
@@ -42,65 +51,127 @@ http.route({
     const event = body?.event;
     if (!event) return json({ ok: true, ignored: "no event" });
 
-    // Only item creations become ideas ("create_pulse" is Monday's item event)
+    /**
+     * Which events produce an idea.
+     *
+     * create_pulse alone is not enough for form submissions. Monday creates the
+     * item first and writes the answers a moment later, so a webhook that only
+     * listens for creation can arrive before a single answer exists — which is
+     * how an idea lands in Vanta named "Incoming form answer" with nothing in
+     * it. Column-change events are treated as ingestion too, and ingestIdea
+     * fills blanks on a record it has already seen, so a submission converges
+     * on the complete form regardless of the order the events arrive in.
+     */
     const type = String(event.type ?? "");
-    if (type !== "create_pulse" && type !== "create_item") {
-      return json({ ok: true, ignored: type });
-    }
+    const isCreate = type === "create_pulse" || type === "create_item";
+    const isUpdate = type === "change_column_value" || type === "update_column_value";
+    if (!isCreate && !isUpdate) return json({ ok: true, ignored: type });
 
     let name = String(event.pulseName ?? event.itemName ?? "").trim();
-    if (!name) return json({ ok: true, ignored: "unnamed item" });
+    const itemId  = event.pulseId ?? event.itemId;
+    const boardId = event.boardId;
+    if (!name && !itemId) return json({ ok: true, ignored: "unidentifiable item" });
 
-    const itemId = event.pulseId ?? event.itemId;
-    const trace  = `Imported from Monday.com — board ${event.boardId ?? "?"}, item ${itemId ?? "?"}`;
+    const itemUrl = boardId && itemId
+      ? `https://cx-team9.monday.com/boards/${boardId}/pulses/${itemId}`
+      : undefined;
+    const trace = `Imported from Monday.com — board ${boardId ?? "?"}, item ${itemId ?? "?"}`;
 
     // ── Rich mapping: fetch the item's columns (with titles) from the Monday
     //    API when MONDAY_API_TOKEN is configured on the deployment ──────────
-    const fields: Record<string, string | undefined> = {};
+    const fields: Record<string, any> = {};
     let mapped = false;
     const token = process.env.MONDAY_API_TOKEN;
 
     if (token && itemId) {
-      try {
+      const query =
+        "query ($ids: [ID!]) { items (ids: $ids) { name column_values { text column { title } } } }";
+      const fetchItem = async () => {
         const resp = await fetch("https://api.monday.com/v2", {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: token },
-          body: JSON.stringify({
-            query: "query ($ids: [ID!]) { items (ids: $ids) { name column_values { text column { title } } } }",
-            variables: { ids: [String(itemId)] },
-          }),
+          body: JSON.stringify({ query, variables: { ids: [String(itemId)] } }),
         });
         const data: any = await resp.json();
-        const item = data?.data?.items?.[0];
+        return data?.data?.items?.[0] ?? null;
+      };
+
+      try {
+        let item = await fetchItem();
+        // A form submission can be read back before its answers are committed.
+        // One retry costs a second and is the difference between a populated
+        // idea and an empty shell somebody has to go and chase.
+        const answered = (it: any) =>
+          (it?.column_values ?? []).some((cv: any) => String(cv?.text ?? "").trim());
+        if (item && !answered(item)) {
+          await new Promise((r) => setTimeout(r, 2500));
+          item = (await fetchItem()) ?? item;
+        }
+
         if (item) {
           if (item.name) name = String(item.name).trim() || name;
-          let submitter = "", email = "";
+          let submitter = "", email = "", teamEmail = "", statusText = "";
           const extras: string[] = [];
+          const files: string[]  = [];
 
           for (const cv of item.column_values ?? []) {
-            const title = String(cv?.column?.title ?? "").toLowerCase();
+            const raw   = String(cv?.column?.title ?? "");
+            const title = raw.toLowerCase();
             const text  = String(cv?.text ?? "").trim();
             if (!text || !title) continue;
 
-            if (/subitem|upload file|form_name|assessment|status|node coordinator/.test(title)) continue;
-            else if (/idea.?s name/.test(title))            name = text;
-            else if (/what is your idea/.test(title))       fields.description = text;
-            else if (/problem are you solving/.test(title)) fields.problem = text;
-            else if (/similar solution/.test(title))        fields.similarSolutions = text;
-            else if (/who is the solution/.test(title))     fields.targetCustomer = text;
-            else if (/go to market/.test(title))            fields.goToMarket = text;
-            else if (/drivers for our ecos/.test(title))    fields.valueDrivers = text;
-            else if (/monetize/.test(title))                fields.expectedRevenue = text;
-            else if (/categorize/.test(title))              fields.sector = text;
-            else if (/idea node/.test(title))               fields.ideaNode = text;
-            else if (/^your name/.test(title))              submitter = text;
-            else if (/email/.test(title))                   email = text;
-            else if (/additional details/.test(title))      extras.push(text);
-            else                                            extras.push(`${cv.column.title}: ${text}`);
+            // Order matters: the specific patterns have to be tested before the
+            // loose ones they would otherwise be swallowed by.
+            if (/subitem|form_name/.test(title))                     continue;
+            else if (/idea.?s name/.test(title))                     name = text;
+            else if (/what is your idea/.test(title))                fields.description = text;
+            // The single most substantive answer on the form, and it was being
+            // dumped into free text because nothing claimed it.
+            else if (/solution to this problem|business opportunity/.test(title)) fields.solution = text;
+            else if (/problem are you solving/.test(title))          fields.problem = text;
+            else if (/similar solution/.test(title))                 fields.similarSolutions = text;
+            else if (/who is the solution/.test(title))              fields.targetCustomer = text;
+            else if (/go to market/.test(title))                     fields.goToMarket = text;
+            else if (/drivers for our ecos/.test(title))             fields.valueDrivers = text;
+            else if (/monetize/.test(title))                         fields.expectedRevenue = text;
+            else if (/categorize/.test(title))                       fields.sector = text;
+            else if (/idea node/.test(title))                        fields.ideaNode = text;
+            else if (/^your name|^idea owner/.test(title))           submitter = text;
+            else if (/^your email|^official email/.test(title))      email = text;
+            else if (/team.*email|email/.test(title))                teamEmail = text;
+            // Assessment already done on the Monday side is evidence, not noise:
+            // it was previously discarded, so a scored idea arrived unscored.
+            else if (/assessment score/.test(title))                 fields.assessmentScore = Number(text) || undefined;
+            else if (/assessment rating/.test(title))                fields.assessmentResultRaw = text;
+            else if (/link to assessment/.test(title))               fields.phaseGateLink = text;
+            else if (/node coordinator/.test(title))                 fields.lead = text;
+            else if (/^status$/.test(title))                         statusText = text;
+            else if (/upload file|^files?$/.test(title))             files.push(text);
+            else if (/additional details/.test(title))               extras.push(text);
+            else                                                     extras.push(`${raw}: ${text}`);
           }
 
-          if (submitter || email) fields.submitterName = submitter + (email ? `${submitter ? " " : ""}(${email})` : "");
+          const contact = email || teamEmail;
+          if (submitter || contact) {
+            fields.submitterName = submitter + (contact ? `${submitter ? " " : ""}(${contact})` : "");
+          }
+
+          // A Monday status of Passed/Declined is a decision someone already
+          // made; carrying it over stops the same idea being re-triaged.
+          if (/^passed$/i.test(statusText))        { fields.assessmentStatus = "assessed"; fields.assessmentResult = "passed"; }
+          else if (/^declined|reject/i.test(statusText)) { fields.assessmentStatus = "assessed"; fields.assessmentResult = "declined"; }
+          else if (/^reserved|hold/i.test(statusText))   { fields.assessmentStatus = "assessed"; fields.assessmentResult = "reserved"; }
+          else if (statusText)                            extras.push(`Monday status: ${statusText}`);
+
+          if (fields.assessmentResultRaw) {
+            extras.push(`Assessment rating: ${fields.assessmentResultRaw}`);
+            delete fields.assessmentResultRaw;
+          }
+          if (files.length) extras.push(`Attachments: ${files.join(", ")}`);
+          if (itemUrl)      extras.push(`Monday item: ${itemUrl}`);
+
           fields.additionalContext = [...extras, trace].join("\n");
+          fields.nextStep = "Triage and assess for Gate 0";
           mapped = true;
         }
       } catch {
@@ -122,18 +193,29 @@ http.route({
         if (text && String(text).trim()) lines.push(`${key}: ${String(text).trim()}`);
       }
       if (lines.length) fields.description = lines.join("\n");
-      fields.additionalContext = trace;
+      fields.additionalContext = [itemUrl ? `Monday item: ${itemUrl}` : "", trace]
+        .filter(Boolean).join("\n");
       if (event.userId) fields.submitterName = `Monday user ${event.userId}`;
     }
 
+    // The form names its items "Incoming form answer" until the answer that
+    // holds the real title is written. Filing that as a venture name gives the
+    // Pipeline a column of identical, unreadable cards.
+    if (!name || /^incoming form answer$/i.test(name)) {
+      return json({ ok: true, ignored: "idea name not yet submitted", itemId });
+    }
+
     // Drop empty values so Convex stores only real data
-    const clean: Record<string, string> = {};
-    for (const [k, v] of Object.entries(fields)) if (v) clean[k] = v;
+    const clean: Record<string, any> = {};
+    for (const [k, val] of Object.entries(fields)) if (val !== undefined && val !== null && val !== "") clean[k] = val;
 
     const result = await ctx.runMutation(internal.integrations.ingestIdea, {
       name,
-      source: "monday",
-      fields: clean,
+      source:  "monday",
+      fields:  clean,
+      itemId:  itemId ? String(itemId) : undefined,
+      boardId: boardId ? String(boardId) : undefined,
+      url:     itemUrl,
     });
 
     return json({ ok: true, mapped, ...result });

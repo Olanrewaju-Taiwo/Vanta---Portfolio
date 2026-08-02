@@ -242,7 +242,7 @@ export function parseJSON(t) {
     return JSON.parse(c);
   } catch {
     // Try to extract the first {...} or [...] block from mixed prose + JSON
-    const m = c.match(/[\[{][\s\S]*[\]}]/);
+    const m = c.match(/[[{][\s\S]*[\]}]/);
     if (m) return JSON.parse(m[0]);
     throw new Error("Parse error");
   }

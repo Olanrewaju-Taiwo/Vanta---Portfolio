@@ -171,11 +171,20 @@ export default defineSchema({
     orgId:             v.optional(v.id("organizations")),
     lastInteractionAt: v.optional(v.number()),
     custom:            v.optional(v.any()),
+
+    // Provenance for items pushed in by an external tool. The item id is the
+    // only stable handle Monday gives us: names get edited on both sides, so
+    // deduping on name alone re-imports an item the moment someone renames it.
+    externalItemId:    v.optional(v.string()),
+    externalBoardId:   v.optional(v.string()),
+    externalUrl:       v.optional(v.string()),
+    ingestedAt:        v.optional(v.number()),
   })
     .index("by_name",  ["name"])
     .index("by_stage", ["stage"])
     .index("by_tab",   ["portfolioTab"])
     .index("by_org",   ["orgId"])
+    .index("by_externalItem", ["externalItemId"])
     .searchIndex("search_name", {
       searchField: "name",
       filterFields: ["stage", "portfolioTab", "sector"],
