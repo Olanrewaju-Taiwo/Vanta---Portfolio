@@ -16,6 +16,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useConvex } from "convex/react";
 import { IS, btn } from "../styles.js";
 import { runAgent } from "../ai/agent.js";
+import Markdown from "./ui/Markdown.jsx";
 
 const O = "#F97316";
 
@@ -196,7 +197,7 @@ export default function AiDock({ isMobile, onNav }) {
                   border: `1px solid ${m.role === "user" ? "var(--accentBorder)" : "var(--inputBorder)"}`,
                   fontWeight: m.role === "user" ? 600 : 400,
                 }}>
-                  {m.text}
+                  {m.role === "ai" ? <Markdown text={m.text} /> : m.text}
                 </div>
               </div>
             ))}

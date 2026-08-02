@@ -22,6 +22,7 @@ import React, { useState } from "react";
 import { useConvex } from "convex/react";
 import { card, IS, btn } from "../styles.js";
 import { runAgent } from "../ai/agent.js";
+import Markdown from "./ui/Markdown.jsx";
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
@@ -147,7 +148,7 @@ export default function AiAsk({ onNav }) {
           >
             Answer
           </div>
-          <div style={{ fontSize: 14, lineHeight: 1.7 }}>{answer}</div>
+          <div style={{ fontSize: 14, lineHeight: 1.7 }}><Markdown text={answer} /></div>
         </div>
       )}
 

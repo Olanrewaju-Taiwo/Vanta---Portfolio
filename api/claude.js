@@ -37,7 +37,12 @@ const MESSAGE_SCHEMA = {
     if (v.length > 30) return '"content" array exceeds 30 items';
     for (const block of v) {
       if (!isObj(block)) return 'content block must be an object';
-      if (!["text","document","tool_use","tool_result"].includes(block.type)) return `unknown content block type: ${block.type}`;
+      if (!["text","document","tool_use","tool_result","thinking","redacted_thinking"].includes(block.type)) return `unknown content block type: ${block.type}`;
+      // Extended-thinking blocks (Sonnet 5 etc.) are echoed back verbatim,
+      // signature included, so tool-use turns keep working. Preserve them
+      // intact — only guard against absurd sizes.
+      if (block.type === "thinking" && typeof block.thinking === "string" && block.thinking.length > 200000)
+        return 'thinking block too large';
       if (block.type === "text" && typeof block.text === "string" && block.text.length > 60000)
         return 'text block exceeds 60 000 chars';
       if (block.type === "document") {
