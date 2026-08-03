@@ -560,6 +560,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
     stageTabs: Object.fromEntries(STAGES.map((s) => [s, true])),
     stats: { total: true, ideas: true, pretotypes: true, mvp: true, ventures: true, capitalDeployed: true },
     fields: { phase: true, lead: true, capitalDeployed: true, milestones: true, nextStep: true, rag: true },
+    hiddenIds: [], // presentation-only: initiatives hidden from Single View
   };
 
   const cfg = {
@@ -567,6 +568,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
     stageTabs: { ...defaultConfig.stageTabs, ...(config.stageTabs || {}) },
     stats:     { ...defaultConfig.stats,     ...(config.stats     || {}) },
     fields:    { ...defaultConfig.fields,    ...(config.fields    || {}) },
+    hiddenIds: config.hiddenIds || [],
   };
 
   const saveConfig = (c) => {
@@ -574,9 +576,20 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
     try { localStorage.setItem("vanta_sv_config", JSON.stringify(c)); } catch {}
   };
 
+  // ── Presentation-only include/exclude ──────────────────────────────────────
+  // Hiding lives entirely in localStorage (vanta_sv_config); it never touches
+  // Convex or the portfolio data, so it changes only what this Single View
+  // presents, not the underlying pipeline.
+  const idOf       = (p) => p._id || p.id;
+  const isHidden   = (p) => (cfg.hiddenIds || []).includes(idOf(p));
+  const hideIdea   = (p)  => saveConfig({ ...config, hiddenIds: [...(config.hiddenIds || []), idOf(p)] });
+  const restoreIdea = (id) => saveConfig({ ...config, hiddenIds: (config.hiddenIds || []).filter((x) => x !== id) });
+  const hiddenList = portfolio.filter(isHidden);
+
   const allPhases        = ["All", ...new Set(portfolio.map((p) => p.phase).filter(Boolean))];
   const displayPortfolio = (cfg.showSunsetted ? portfolio : portfolio.filter((p) => !isSunset(p)))
-    .filter((p) => fPhase === "All" || p.phase === fPhase);
+    .filter((p) => fPhase === "All" || p.phase === fPhase)
+    .filter((p) => !isHidden(p));
 
   const visibleStages    = STAGES.filter((s) => cfg.stageTabs[s]);
   const visiblePortfolio = displayPortfolio.filter((p) => visibleStages.includes(p.stage));
@@ -601,7 +614,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
     }))
     .filter((c) => c.ideas.length > 0),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [portfolio, configRows, fPhase, JSON.stringify(cfg.stageTabs), cfg.showSunsetted]);
+    [portfolio, configRows, fPhase, JSON.stringify(cfg.stageTabs), cfg.showSunsetted, JSON.stringify(cfg.hiddenIds)]);
 
   // Keep the focus index valid when filters shrink the stage list
   useEffect(() => {
@@ -883,6 +896,19 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                     <input type="checkbox" checked={!!cfg.fields[k]} onChange={() => saveConfig({ ...cfg, fields: { ...cfg.fields, [k]: !cfg.fields[k] } })} style={{ cursor: "pointer", accentColor: O }} />
                     <span style={{ color: "var(--textMuted)" }}>{lbl}</span>
                   </label>
+                ))}
+              </div>
+
+              <div style={{ borderTop: "1px solid var(--cardBorder)", paddingTop: 12, marginTop: 14 }}>
+                <div style={{ fontSize: 10, fontWeight: 800, color: "var(--textDim)", marginBottom: 2, textTransform: "uppercase", letterSpacing: "1px" }}>Hidden from view</div>
+                <div style={{ fontSize: 10, color: "var(--textDim)", marginBottom: 8, lineHeight: 1.5 }}>Presentation only — the portfolio data is untouched.</div>
+                {hiddenList.length === 0 ? (
+                  <div style={{ fontSize: 11, color: "var(--textDim)" }}>Nothing hidden. Use “Hide” on an initiative to drop it from this view.</div>
+                ) : hiddenList.map((p) => (
+                  <div key={idOf(p)} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 7 }}>
+                    <span style={{ flex: 1, minWidth: 0, fontSize: 11.5, color: "var(--textMuted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{(p.fullName || p.name || "Untitled").trim()}</span>
+                    <button onClick={() => restoreIdea(idOf(p))} title="Restore to view" style={{ background: "var(--accentBg)", color: "var(--accent)", border: "none", borderRadius: 6, padding: "3px 9px", fontSize: 10.5, fontWeight: 800, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}>Restore</button>
+                  </div>
                 ))}
               </div>
             </div>
@@ -1182,7 +1208,17 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                               {ideaName}
                             </h1>
                           </div>
-                          {cfg.fields.rag && <StatusPill rag={idea.rag} />}
+                          <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
+                            {cfg.fields.rag && <StatusPill rag={idea.rag} />}
+                            <button
+                              onClick={() => hideIdea(idea)}
+                              title="Hide from this presentation — the portfolio data is untouched"
+                              style={{ background: "transparent", color: "var(--textMuted)", border: "1px solid var(--inputBorder)", borderRadius: 9, padding: "6px 11px", fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", display: "inline-flex", alignItems: "center", gap: 5 }}
+                            >
+                              <Icon name="visibility_off" size={15} />
+                              Hide
+                            </button>
+                          </div>
                         </div>
 
                         {/* Key blocks — the reason this view exists */}

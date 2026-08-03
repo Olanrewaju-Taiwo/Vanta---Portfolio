@@ -142,8 +142,15 @@ const LOADING_MSGS = [
  * visible wherever the page is scrolled.
  */
 function WorkspaceLoading() {
+  const [msg, setMsg] = useState(() => Math.floor(Math.random() * LOADING_MSGS.length));
+  useEffect(() => {
+    const t = setInterval(() => setMsg((n) => (n + 1) % LOADING_MSGS.length), 1600);
+    return () => clearInterval(t);
+  }, []);
+
   return (
     <>
+      {/* Slim indeterminate route bar pinned to the top of the viewport */}
       <div style={{ position: "fixed", top: 0, left: 0, right: 0, height: 3, zIndex: 600, overflow: "hidden", background: "transparent" }}>
         <div style={{
           height: "100%", width: "40%", borderRadius: 2,
@@ -151,22 +158,57 @@ function WorkspaceLoading() {
           animation: "vantaRouteBar 1.1s ease-in-out infinite",
         }} />
       </div>
+
       <style>{`
-        @keyframes vantaRouteBar {
-          0%   { transform: translateX(-100%); }
-          100% { transform: translateX(350%); }
+        @keyframes vantaRouteBar { 0% { transform: translateX(-100%); } 100% { transform: translateX(350%); } }
+        @keyframes vantaSpin     { to { transform: rotate(360deg); } }
+        @keyframes vantaBreathe  {
+          0%,100% { transform: scale(1);    box-shadow: 0 10px 26px rgba(249,115,22,0.34); }
+          50%     { transform: scale(1.07); box-shadow: 0 16px 40px rgba(249,115,22,0.52); }
         }
-        @keyframes vantaPulse {
-          0%, 100% { opacity: 0.55; }
-          50%      { opacity: 1; }
-        }
+        @keyframes vantaBounce   { 0%,80%,100% { transform: translateY(0); opacity: 0.45; } 40% { transform: translateY(-7px); opacity: 1; } }
+        @keyframes vantaRise     { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
       `}</style>
+
       <div style={{
-        minHeight: 280, display: "grid", placeItems: "center",
-        color: "var(--textMuted)", fontSize: 13, fontFamily: "'Lato',sans-serif",
-        animation: "vantaPulse 1.4s ease-in-out infinite",
+        minHeight: "62vh", display: "flex", flexDirection: "column",
+        alignItems: "center", justifyContent: "center", gap: 22,
+        fontFamily: "'Lato',sans-serif",
       }}>
-        Opening workspace…
+        {/* Animated Vanta mark: an orbiting ring around a breathing tile */}
+        <div style={{ position: "relative", width: 76, height: 76, display: "grid", placeItems: "center" }}>
+          <div style={{
+            position: "absolute", inset: -12, borderRadius: "50%",
+            border: "2px solid rgba(249,115,22,0.16)", borderTopColor: "#F97316",
+            animation: "vantaSpin 0.85s linear infinite",
+          }} />
+          <div style={{
+            width: 72, height: 72, borderRadius: 20,
+            background: "linear-gradient(135deg, #F97316 0%, #EA6A0A 100%)",
+            display: "grid", placeItems: "center",
+            color: "#fff", fontSize: 34, fontWeight: 900, letterSpacing: "-1px",
+            animation: "vantaBreathe 1.6s ease-in-out infinite",
+          }}>V</div>
+        </div>
+
+        {/* Rotating, on-brand loading line */}
+        <div key={msg} style={{
+          fontSize: 13.5, fontWeight: 600, color: "var(--textMuted)",
+          textAlign: "center", maxWidth: 340, minHeight: 20, padding: "0 20px",
+          animation: "vantaRise 0.5s ease both",
+        }}>
+          {LOADING_MSGS[msg]}
+        </div>
+
+        {/* Three bouncing dots */}
+        <div style={{ display: "flex", gap: 7 }}>
+          {[0, 1, 2].map((d) => (
+            <span key={d} style={{
+              width: 7, height: 7, borderRadius: "50%", background: "#F97316",
+              animation: `vantaBounce 0.9s ease-in-out ${d * 0.16}s infinite`,
+            }} />
+          ))}
+        </div>
       </div>
     </>
   );

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { fmt } from "../utils.js";
 import { IS, btn } from "../styles.js";
 import ImportButton from "./ui/ImportButton.jsx";
@@ -93,6 +93,15 @@ export default function BankView({
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  // Esc closes the detail drawer.
+  const closeDetail = () => { setSelected(null); setEditing(false); setConfirmDelete(false); };
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e) => { if (e.key === "Escape") closeDetail(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected]);
+
   const sectors = useMemo(() => ["All", ...new Set(bank.map((idea) => (idea.sector || "").split("/")[0].trim()).filter(Boolean))], [bank]);
   const filtered = bank.filter((idea) => {
     const query = search.toLowerCase().trim();
@@ -163,15 +172,18 @@ export default function BankView({
       )}
 
       {selectedIdea && (
-        <section style={{ marginTop: 20, background: "var(--card)", border: "1px solid var(--cardBorder)", borderRadius: 16, boxShadow: "var(--cardShadowSm)", padding: "22px 24px" }}>
-          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, marginBottom: 18 }}>
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 800, color: "var(--accent)", letterSpacing: ".8px", textTransform: "uppercase", marginBottom: 5 }}>Idea brief</div>
-              <h2 className="font-display" style={{ margin: 0, fontSize: 23, color: "var(--text)" }}>{selectedIdea.name || "Untitled idea"}</h2>
-              <p style={{ margin: "5px 0 0", color: "var(--textMuted)", fontSize: 12.5 }}>{selectedIdea.sector || "Uncategorised"}{selectedIdea.lead ? ` · ${selectedIdea.lead}` : ""}</p>
+        <>
+          <div onClick={closeDetail} style={{ position: "fixed", inset: 0, background: "rgba(15,12,8,0.42)", backdropFilter: "blur(2px)", WebkitBackdropFilter: "blur(2px)", zIndex: 400, animation: "bankFade .2s ease" }} />
+          <aside role="dialog" aria-modal="true" style={{ position: "fixed", top: 0, right: 0, bottom: 0, width: "min(560px,100vw)", background: "var(--card)", borderLeft: "1px solid var(--cardBorder)", boxShadow: "-24px 0 60px rgba(0,0,0,0.28)", zIndex: 401, display: "flex", flexDirection: "column", animation: "bankSlide .3s cubic-bezier(0.22,1,0.36,1)" }}>
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, padding: "20px 24px", borderBottom: "1px solid var(--cardBorder)", flexShrink: 0 }}>
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 800, color: "var(--accent)", letterSpacing: ".8px", textTransform: "uppercase", marginBottom: 5 }}>Idea brief</div>
+                <h2 className="font-display" style={{ margin: 0, fontSize: 23, color: "var(--text)" }}>{selectedIdea.name || "Untitled idea"}</h2>
+                <p style={{ margin: "5px 0 0", color: "var(--textMuted)", fontSize: 12.5 }}>{selectedIdea.sector || "Uncategorised"}{selectedIdea.lead ? ` · ${selectedIdea.lead}` : ""}</p>
+              </div>
+              <button type="button" onClick={closeDetail} style={{ ...btn(false, false, true), padding: "7px 9px" }} aria-label="Close idea brief"><Icon name="close" size={18} /></button>
             </div>
-            <button type="button" onClick={() => setSelected(null)} style={{ ...btn(false, false, true), padding: "7px 9px" }} aria-label="Close idea brief"><Icon name="close" size={18} /></button>
-          </div>
+            <div style={{ flex: 1, overflowY: "auto", padding: "20px 24px" }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 18 }}>
             <Detail label="Value proposition" value={selectedIdea.valueProposition || selectedIdea.description} />
             <Detail label="Target customer" value={selectedIdea.targetCustomer} />
@@ -225,7 +237,10 @@ export default function BankView({
               onSave={async (payload) => { await onUpdate?.(selectedIdea._id ?? selectedIdea.id, payload); setEditing(false); }}
             />
           )}
-        </section>
+            </div>
+          </aside>
+          <style>{`@keyframes bankFade{from{opacity:0}to{opacity:1}}@keyframes bankSlide{from{transform:translateX(100%)}to{transform:translateX(0)}}`}</style>
+        </>
       )}
     </div>
   );
