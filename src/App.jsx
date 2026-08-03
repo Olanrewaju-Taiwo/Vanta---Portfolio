@@ -363,10 +363,14 @@ export default function App() {
   const isBankPhase = (p) => BANK_PHASES.has((p.phase || "").toLowerCase().trim());
 
   // A freshly-sourced idea that still has a pipeline position (evoStage — e.g.
-  // Monday submissions at Sourcing) belongs in the pipeline even though its
-  // "Awaiting Review"/"Reserved" phase also files it in the Idea Bank. Such an
-  // item appears in BOTH: the bank view below still lists it via its phase.
-  // Assessed/decided items stay bank-only, so declined ideas never resurface.
+  // Monday submissions at Sourcing) belongs in the pipeline, even though its
+  // "Awaiting Review" phase would otherwise file it in the Idea Bank.
+  //
+  // It belongs there *instead of* the bank, not as well as it. The Idea Bank is
+  // where set-aside ideas go, so listing a brand-new submission in both places
+  // means the one queue nobody triages shows the same item as the queue people
+  // work from, and it is no longer obvious which is the real one. Assessed and
+  // decided items stay bank-only, so a declined idea never resurfaces.
   const isFreshPipelineItem = (p) =>
     typeof p.evoStage === "number" && (!p.assessmentStatus || p.assessmentStatus === "not_assessed");
 
@@ -386,7 +390,7 @@ export default function App() {
     .filter((p) => {
       if (p.portfolioTab === "hidden") return false;
       if (p.portfolioTab === "bank")   return true;
-      if (isBankPhase(p))              return true;
+      if (isBankPhase(p))              return !isFreshPipelineItem(p);
       return false;
     })
     .map((p) => ({ ...p, id: p._id }));
