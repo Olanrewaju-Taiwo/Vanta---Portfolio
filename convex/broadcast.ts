@@ -1,0 +1,181 @@
+/**
+ * broadcast.ts — send one composed email to the whole team.
+ *
+ * Built on emailTemplate.ts, so an announcement looks like every other message
+ * Vanta sends. Three things this does that a loop over sendEmail would not:
+ *
+ *   - Dry run by default. Sending to the entire company is not undoable, so the
+ *     default has to be the safe one; `dryRun: false` is a deliberate act.
+ *   - Every send is written to emailQueue, successes and failures alike, so
+ *     "did Chuba get it" is a question the platform can answer.
+ *   - One request per recipient with only their address on it. A single message
+ *     with twenty addresses in `to` shows everyone the full list.
+ */
+
+import { internalAction, internalMutation, internalQuery } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { v } from "convex/values";
+import { sendEmail, resolveProvider, noProviderMessage } from "./emailProvider";
+import { renderEmail, renderText, escapeHtml, type EmailContent } from "./emailTemplate";
+
+/** Everyone with a role, which is the definition of "the team". */
+export const recipients = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const rows = await ctx.db.query("userRoles").collect();
+    return rows.map((r) => ({ email: r.email, name: r.name ?? "" }));
+  },
+});
+
+export const record = internalMutation({
+  args: {
+    to: v.string(), subject: v.string(), status: v.string(),
+    error: v.optional(v.string()), eventType: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.insert("emailQueue", {
+      to: args.to, subject: args.subject, status: args.status,
+      lastError: args.error, eventType: args.eventType ?? "broadcast",
+      attempts: 1, ts: Date.now(),
+      sentAt: args.status === "Sent" ? Date.now() : undefined,
+    });
+  },
+});
+
+const APP_URL = () => (process.env.VANTA_APP_URL || "https://vanta.trium.ng").replace(/\/$/, "");
+
+/**
+ * The onboarding announcement.
+ *
+ * Deliberately honest about the state of the tool. People forgive a rough edge
+ * they were warned about and lose trust over one they were not, and the whole
+ * point of sending this is to get feedback — which nobody offers if they think
+ * they are looking at a finished product and the fault is theirs.
+ */
+function announcement(firstName: string): EmailContent {
+  const greeting = firstName ? `Welcome to Vanta, ${escapeHtml(firstName)}.` : "Welcome to Vanta.";
+  return {
+    preheader:
+      "Your access to Vanta is live. Here is what it does today, what is still being built, and why your feedback matters.",
+    title: "Welcome to Vanta",
+    heading: greeting,
+    lead: [
+      "Vanta is Trium&rsquo;s venture operating system. It is the single place where an idea is captured, assessed, taken through diligence and gate reviews, funded, tracked as a portfolio company, and reported on. Everything that used to live in scattered spreadsheets, inboxes and decks now sits in one connected system, so the work stays joined up from the very first conversation through to the final investor report.",
+      "Your account is active and there is real data waiting for you. The platform is being built in the open, which means you will be using it while it is still growing. That is deliberate, and it is where you come in.",
+    ],
+    sections: [
+      {
+        label: "What you can use today",
+        paragraphs: [
+          "These parts are working now and are genuinely useful. Please start here, and please put real work through them rather than test entries, because the system only becomes valuable when it reflects what is actually happening.",
+        ],
+        bullets: [
+          "<strong>Idea Pipeline.</strong> Every idea submitted through the Monday form now arrives automatically in the pipeline at Sourcing, complete with the full submission: the problem, the proposed solution, the target customer, the go-to-market thinking and the monetisation model. Nothing has to be retyped.",
+          "<strong>Stage gates.</strong> Ventures move through the eight EVO stages, from Sourcing to Scale and Spin-Out, with the Go/No-Go criteria for each gate written into the tool rather than kept in a policy document nobody opens.",
+          "<strong>Due Diligence.</strong> A seven-domain workspace covering Legal, Financial, Commercial, Technical, ESG, Operational, and Product and Technology. Scores calculate themselves from the checklists, and the tool tells you plainly whether a venture is clear to advance and, if not, exactly what is outstanding.",
+          "<strong>Portfolio and Dashboard.</strong> Live view of every venture with its stage, RAG status, capital deployed, burn and revenue.",
+          "<strong>Contacts and Organisations.</strong> A proper relationship record for every person and company we deal with, with a full timeline of meetings, calls, emails and notes against each one.",
+          "<strong>Investors and Fundraising.</strong> Investor database, warmth tracking, engagement history, live raises, commitments, capital calls and LP reporting.",
+          "<strong>Investment Committee.</strong> Memos, scheduling, voting and recorded decisions, so a decision and the reasoning behind it stay attached to the venture.",
+          "<strong>Decisions and Actions.</strong> Who owes what, by when, with a Needs Attention view that surfaces everything overdue across the whole platform in one place.",
+          "<strong>Ask Vanta.</strong> An AI assistant that reads the real data and answers questions in plain language. Ask it what is overdue, or which ventures are blocked at a gate, rather than going hunting.",
+        ],
+      },
+      {
+        label: "Still being built",
+        paragraphs: [
+          "Being straight with you about this, so you know what is a gap and what is a bug worth reporting. Coming shortly: sending email and calendar invitations to contacts directly from Vanta; automatic capture of email into the relationship timeline; deeper reporting and board packs; and a public API so other systems can read from Vanta. You may also still meet the occasional rough edge. If something looks wrong, it probably is, and we would rather hear it from you than not.",
+        ],
+      },
+      {
+        label: "Why your feedback matters",
+        paragraphs: [
+          "This tool is being built to solve problems that we live with every day, and the people who feel those problems are the ones using it, not the ones building it. A feature that looks sensible on a screen can be quietly useless in practice, and only you can tell us which is which. So please say when something is confusing, when a field is missing, when a screen does not match how the work actually gets done, or when a step takes four clicks and should take one.",
+          "Nothing is too small to mention, and nothing is too critical. Blunt feedback early is far cheaper than a polite silence that leaves us building the wrong thing for another three months.",
+        ],
+      },
+    ],
+    panel: {
+      label: "How to get started",
+      items: [
+        "Sign in with your work email address. If you have not set a password yet, use the invitation email that was sent to you, or ask for a new one.",
+        "Spend ten minutes looking around. Open the Pipeline, open a venture, and follow it through to its diligence and decisions.",
+        "Put one real piece of work into it this week: a contact, a meeting note, an action, or an idea.",
+        "Send your feedback. Reply to this email, or use Ask Vanta, and tell us what worked and what did not.",
+      ],
+    },
+    cta: { label: "Open Vanta", url: APP_URL() },
+    footnotes: [
+      "Vanta holds commercially sensitive information about Trium, our ventures, our investors and our counterparties. Please treat everything in it as confidential, and do not forward screens or exports outside the firm.",
+      "If you cannot sign in, or you think you are seeing the wrong things, reply to this email and it will be sorted out.",
+    ],
+  };
+}
+
+export const sendTeamAnnouncement = internalAction({
+  args: {
+    /** Defaults to true. Nothing leaves the building unless this is false. */
+    dryRun: v.optional(v.boolean()),
+    /** Restrict to specific addresses; omit to mail everyone with a role. */
+    only: v.optional(v.array(v.string())),
+    subject: v.optional(v.string()),
+    /** Return the rendered HTML on a dry run, so it can be eyeballed first. */
+    includeHtml: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const dryRun = args.dryRun !== false;
+    const subject = args.subject ?? "Welcome to Vanta — your access is live, and your feedback is needed";
+
+    if (!dryRun && !resolveProvider()) {
+      return { sent: 0, failed: 0, error: noProviderMessage() };
+    }
+
+    const all = await ctx.runQuery(internal.broadcast.recipients, {});
+    const filter = args.only?.map((e) => e.toLowerCase());
+    const list = filter ? all.filter((r) => filter.includes(r.email.toLowerCase())) : all;
+
+    // Deduplicate: a person can hold more than one row.
+    const seen = new Set<string>();
+    const targets = list.filter((r) => {
+      const k = r.email.toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+
+    if (dryRun) {
+      const sample = announcement(targets[0]?.name?.split(/\s+/)[0] ?? "");
+      return {
+        dryRun: true,
+        wouldSend: targets.length,
+        subject,
+        recipients: targets.map((t) => t.email),
+        htmlLength: renderEmail(sample).length,
+        html: args.includeHtml ? renderEmail(sample) : undefined,
+        textPreview: renderText(sample).slice(0, 900),
+      };
+    }
+
+    let sent = 0, failed = 0;
+    const errors: string[] = [];
+    for (const person of targets) {
+      const content = announcement(person.name?.split(/\s+/)[0] ?? "");
+      const result = await sendEmail({
+        to: person.email,
+        subject,
+        html: renderEmail(content),
+        text: renderText(content),
+      });
+      await ctx.runMutation(internal.broadcast.record, {
+        to: person.email,
+        subject,
+        status: result.ok ? "Sent" : "Failed",
+        error: result.ok ? undefined : result.error,
+        eventType: "team.onboarding",
+      });
+      if (result.ok) sent++;
+      else { failed++; errors.push(`${person.email}: ${result.error}`); }
+    }
+    return { sent, failed, errors: errors.slice(0, 10) };
+  },
+});

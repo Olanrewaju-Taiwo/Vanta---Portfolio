@@ -178,14 +178,14 @@ export const deliver = internalAction({
                 </tr>
                 <tr>
                   <td class="pad" style="padding:22px 48px 0;font-family:Arial,Helvetica,sans-serif;">
-                    <p class="lead" style="margin:0;color:#4a4842;font-size:15.5px;line-height:1.85;">
+                    <p class="lead" style="margin:0;color:#4a4842;font-size:15.5px;line-height:1.85;text-align:justify;text-justify:inter-word;-webkit-hyphens:auto;hyphens:auto;">
                       Your access to Trium&rsquo;s venture operating system has been approved, and your seat is ready.
                     </p>
                   </td>
                 </tr>
                 <tr>
                   <td class="pad" style="padding:20px 48px 0;font-family:Arial,Helvetica,sans-serif;">
-                    <p class="lead" style="margin:0;color:#4a4842;font-size:15.5px;line-height:1.85;">
+                    <p class="lead" style="margin:0;color:#4a4842;font-size:15.5px;line-height:1.85;text-align:justify;text-justify:inter-word;-webkit-hyphens:auto;hyphens:auto;">
                       Vanta is where the team runs the investment pipeline, portfolio, due diligence and investor
                       relations. Everything lives in one place, so the work stays connected from the first meeting
                       through to the final report.
@@ -207,21 +207,21 @@ export const deliver = internalAction({
                           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
                             <tr>
                               <td width="26" valign="top" style="font-family:Arial,Helvetica,sans-serif;color:#F97316;font-size:15px;font-weight:bold;line-height:1.75;">1</td>
-                              <td valign="top" style="font-family:Arial,Helvetica,sans-serif;color:#33312c;font-size:14.5px;line-height:1.75;">
+                              <td valign="top" style="font-family:Arial,Helvetica,sans-serif;color:#33312c;font-size:14.5px;line-height:1.75;text-align:justify;text-justify:inter-word;">
                                 Create your password using the button below. It only takes a moment.
                               </td>
                             </tr>
                             <tr><td colspan="2" height="16" style="height:16px;line-height:16px;font-size:0;">&nbsp;</td></tr>
                             <tr>
                               <td width="26" valign="top" style="font-family:Arial,Helvetica,sans-serif;color:#F97316;font-size:15px;font-weight:bold;line-height:1.75;">2</td>
-                              <td valign="top" style="font-family:Arial,Helvetica,sans-serif;color:#33312c;font-size:14.5px;line-height:1.75;">
+                              <td valign="top" style="font-family:Arial,Helvetica,sans-serif;color:#33312c;font-size:14.5px;line-height:1.75;text-align:justify;text-justify:inter-word;">
                                 Sign in with this address, <strong style="color:#141414;">${safeEmail}</strong>. It is also your username.
                               </td>
                             </tr>
                             <tr><td colspan="2" height="16" style="height:16px;line-height:16px;font-size:0;">&nbsp;</td></tr>
                             <tr>
                               <td width="26" valign="top" style="font-family:Arial,Helvetica,sans-serif;color:#F97316;font-size:15px;font-weight:bold;line-height:1.75;">3</td>
-                              <td valign="top" style="font-family:Arial,Helvetica,sans-serif;color:#33312c;font-size:14.5px;line-height:1.75;">
+                              <td valign="top" style="font-family:Arial,Helvetica,sans-serif;color:#33312c;font-size:14.5px;line-height:1.75;text-align:justify;text-justify:inter-word;">
                                 Have a look around. Your workspaces are already set up and waiting for you.
                               </td>
                             </tr>
@@ -267,7 +267,7 @@ export const deliver = internalAction({
                 </tr>
                 <tr>
                   <td class="pad" style="padding:26px 48px 0;font-family:Arial,Helvetica,sans-serif;">
-                    <p style="margin:0;color:#6b6862;font-size:12.5px;line-height:1.9;">
+                    <p style="margin:0;color:#6b6862;font-size:12.5px;line-height:1.9;text-align:justify;text-justify:inter-word;">
                       This invitation is personal to ${safeEmail}. It can be used once, and it expires on
                       <strong style="color:#33312c;">${expiryDate}</strong>. If you were not expecting it, you can
                       safely ignore this email and no account will be created.
@@ -276,7 +276,7 @@ export const deliver = internalAction({
                 </tr>
                 <tr>
                   <td class="pad padBottom" style="padding:18px 48px 46px;font-family:Arial,Helvetica,sans-serif;">
-                    <p style="margin:0;color:#6b6862;font-size:12.5px;line-height:1.9;">
+                    <p style="margin:0;color:#6b6862;font-size:12.5px;line-height:1.9;text-align:justify;text-justify:inter-word;">
                       ${helpLine}
                     </p>
                   </td>
