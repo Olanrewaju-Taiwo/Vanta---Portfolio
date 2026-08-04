@@ -128,10 +128,10 @@ function GateReviewModal({ item, fromIdx, context, onConfirm, onClose }) {
               key={i}
               style={{
                 display: "flex", gap: 10, alignItems: "flex-start",
-                background: r.ok ? "rgba(29,158,117,0.10)" : "rgba(226,75,74,0.10)",
-                border: `1px solid ${r.ok ? "rgba(29,158,117,0.35)" : "rgba(226,75,74,0.35)"}`,
+                background: r.ok ? "var(--successBg)" : "var(--dangerBg)",
+                border: `1px solid ${r.ok ? "var(--successBorder)" : "var(--dangerBorder)"}`,
                 borderRadius: 10, padding: "9px 12px", fontSize: 13, lineHeight: 1.45,
-                color: r.ok ? "#1D9E75" : "#E24B4A", fontWeight: 600,
+                color: r.ok ? "var(--success)" : "var(--danger)", fontWeight: 600,
               }}
             >
               <span style={{ fontWeight: 900 }}>{r.ok ? "✓" : "✗"}</span>
@@ -242,7 +242,7 @@ function PipelineCard({ item, idx, isEditor, onOpen, onForward, onBack, onEdit }
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid var(--cardBorder)", paddingTop: 9 }}>
         <div style={{ fontSize: 11, color: "var(--textMuted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
           {item.lead && item.lead !== "—" ? item.lead : "Unassigned"}
-          {stalled && <span style={{ color: "#E24B4A", fontWeight: 700 }}> · {item.daysInStage}d in stage</span>}
+          {stalled && <span style={{ color: "var(--danger)", fontWeight: 700 }}> · {item.daysInStage}d in stage</span>}
         </div>
         {isEditor && (
           <div style={{ display: "flex", gap: 4, flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
@@ -367,7 +367,7 @@ export default function PipelineView({
       </div>
 
       {showRules && (
-        <div style={{ ...card, padding: "14px 18px", marginBottom: 16, borderLeft: "3px solid #E24B4A" }}>
+        <div style={{ ...card, padding: "14px 18px", marginBottom: 16, borderLeft: "3px solid var(--danger)" }}>
           <div style={{ ...lbl, marginBottom: 6 }}>Formal kill rules — mandatory wind-down triggers</div>
           {EVO_KILL_RULES.map((r, i) => (
             <div key={i} style={{ fontSize: 13, color: "var(--textMuted)", lineHeight: 1.6 }}>• {r}</div>
@@ -465,20 +465,20 @@ export default function PipelineView({
             <div style={{ borderTop: "1px solid var(--cardBorder)", paddingTop: 14, marginTop: 6, display: "flex", gap: 8, flexWrap: "wrap" }}>
               {confirmDelete ? (
                 <>
-                  <span style={{ fontSize: 12.5, color: "#E24B4A", alignSelf: "center" }}>
+                  <span style={{ fontSize: 12.5, color: "var(--danger)", alignSelf: "center" }}>
                     Delete {editingItem.name} permanently?
                   </span>
                   <button onClick={async () => {
                             await onDelete(editingItem._id ?? editingItem.id);
                             setConfirmDelete(false); setEditingItem(null);
                           }}
-                          style={{ ...btn(false), color: "#E24B4A", borderColor: "#E24B4A" }}>
+                          style={{ ...btn(false), color: "var(--danger)", borderColor: "var(--danger)" }}>
                     Confirm
                   </button>
                   <button onClick={() => setConfirmDelete(false)} style={btn(false)}>Cancel</button>
                 </>
               ) : (
-                <button onClick={() => setConfirmDelete(true)} style={{ ...btn(false), color: "#E24B4A" }}>
+                <button onClick={() => setConfirmDelete(true)} style={{ ...btn(false), color: "var(--danger)" }}>
                   Delete venture
                 </button>
               )}

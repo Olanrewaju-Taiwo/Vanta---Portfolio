@@ -40,8 +40,8 @@ export function notifyDialog(opts) {
 }
 
 const TONES = {
-  danger:  { icon: "⚠", color: "#E24B4A", bg: "rgba(226,75,74,0.12)" },
-  success: { icon: "✓", color: "#1D9E75", bg: "rgba(29,158,117,0.12)" },
+  danger:  { icon: "⚠", color: "var(--danger)", bg: "var(--dangerBg)" },
+  success: { icon: "✓", color: "var(--success)", bg: "var(--successBg)" },
   default: { icon: "ℹ", color: "#F97316", bg: "rgba(249,115,22,0.12)" },
 };
 
@@ -125,7 +125,7 @@ export default function DialogHost() {
             autoFocus
             onClick={() => close(dlg.kind === "confirm" ? true : undefined)}
             style={{
-              background: dlg.tone === "danger" ? "#E24B4A" : "var(--accent)",
+              background: dlg.tone === "danger" ? "var(--danger)" : "var(--accent)",
               color: "#fff", border: "none", borderRadius: 10,
               padding: "9px 20px", fontSize: 13, fontWeight: 700,
               cursor: "pointer", fontFamily: "inherit",

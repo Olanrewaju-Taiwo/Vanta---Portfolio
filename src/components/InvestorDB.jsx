@@ -363,10 +363,10 @@ export default function InvestorDB({
                 <td style={{ padding: "12px 16px", whiteSpace: "nowrap" }}>
                   {confirmingDelete === inv.id ? (
                     <>
-                      <span style={{ fontSize: 11.5, color: "#E24B4A", marginRight: 6 }}>Delete?</span>
+                      <span style={{ fontSize: 11.5, color: "var(--danger)", marginRight: 6 }}>Delete?</span>
                       <button
                         onClick={() => { onDelete?.(inv._id ?? inv.id); setConfirmingDelete(null); }}
-                        style={{ ...btn(false), padding: "5px 10px", fontSize: 12, color: "#E24B4A", borderColor: "#E24B4A" }}>
+                        style={{ ...btn(false), padding: "5px 10px", fontSize: 12, color: "var(--danger)", borderColor: "var(--danger)" }}>
                         Confirm
                       </button>
                       <button onClick={() => setConfirmingDelete(null)}
@@ -388,7 +388,7 @@ export default function InvestorDB({
                       )}
                       {isSuperAdmin && (
                         <button onClick={() => setConfirmingDelete(inv.id)}
-                                style={{ ...btn(false), padding: "5px 12px", fontSize: 12, marginLeft: 4, color: "#E24B4A" }}>
+                                style={{ ...btn(false), padding: "5px 12px", fontSize: 12, marginLeft: 4, color: "var(--danger)" }}>
                           Delete
                         </button>
                       )}

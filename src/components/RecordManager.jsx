@@ -50,7 +50,7 @@ function display(field, row) {
       if (Number.isNaN(d.getTime())) return String(raw);
       const late = d.getTime() < Date.now();
       return (
-        <span style={{ color: late ? "#E24B4A" : "inherit", fontWeight: late ? 700 : 400 }}>
+        <span style={{ color: late ? "var(--danger)" : "inherit", fontWeight: late ? 700 : 400 }}>
           {d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
         </span>
       );
@@ -155,7 +155,7 @@ export function RecordForm({ title, fields, initial, isMobile, onCancel, onSave,
           </div>
         ))}
       </div>
-      {err && <div style={{ color: "#E24B4A", fontSize: 12.5, marginTop: 10 }}>{err}</div>}
+      {err && <div style={{ color: "var(--danger)", fontSize: 12.5, marginTop: 10 }}>{err}</div>}
       <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
         <button style={btn(true)} disabled={busy}
           onClick={async () => {
@@ -218,7 +218,7 @@ export default function RecordManager({
       </div>
 
       {error && (
-        <div style={{ padding: "10px 24px", background: "rgba(226,75,74,0.09)", color: "#E24B4A", fontSize: 12.5 }}>
+        <div style={{ padding: "10px 24px", background: "var(--dangerBg)", color: "var(--danger)", fontSize: 12.5 }}>
           {error}
         </div>
       )}
@@ -271,14 +271,14 @@ export default function RecordManager({
                       <td style={{ padding: "12px 24px", textAlign: "right", whiteSpace: "nowrap" }}>
                         {confirming ? (
                           <>
-                            <span style={{ fontSize: 12, color: "#E24B4A", marginRight: 8 }}>Delete?</span>
+                            <span style={{ fontSize: 12, color: "var(--danger)", marginRight: 8 }}>Delete?</span>
                             <button
                               onClick={async () => {
                                 setError("");
                                 try { await onDelete(id); } catch (e) { setError(e?.message ?? "Could not delete."); }
                                 setPendingDelete(null);
                               }}
-                              style={{ ...btn(false, false, true), padding: "4px 11px", fontSize: 12, color: "#E24B4A", borderColor: "#E24B4A" }}>
+                              style={{ ...btn(false, false, true), padding: "4px 11px", fontSize: 12, color: "var(--danger)", borderColor: "var(--danger)" }}>
                               Confirm
                             </button>
                             <button onClick={() => setPendingDelete(null)}
@@ -299,7 +299,7 @@ export default function RecordManager({
                                 than the control. */}
                             {isSuperAdmin && onDelete && (
                               <button onClick={() => setPendingDelete(id)}
-                                      style={{ ...btn(false, false, true), padding: "4px 11px", fontSize: 12, marginLeft: 4, color: "#E24B4A" }}>
+                                      style={{ ...btn(false, false, true), padding: "4px 11px", fontSize: 12, marginLeft: 4, color: "var(--danger)" }}>
                                 Delete
                               </button>
                             )}

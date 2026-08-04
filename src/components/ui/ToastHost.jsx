@@ -11,8 +11,8 @@ import React, { useEffect, useState } from "react";
 import { subscribe, dismissToast } from "../../toast.js";
 
 const TONE = {
-  error:   { bg: "rgba(226,75,74,0.12)",  border: "#E24B4A", fg: "#E24B4A", icon: "error"        },
-  success: { bg: "rgba(29,158,117,0.12)", border: "#1D9E75", fg: "#1D9E75", icon: "check_circle" },
+  error:   { bg: "var(--dangerBg)",  border: "var(--danger)", fg: "var(--danger)", icon: "error"        },
+  success: { bg: "var(--successBg)", border: "var(--success)", fg: "var(--success)", icon: "check_circle" },
   info:    { bg: "var(--inputBg)",        border: "var(--cardBorder)", fg: "var(--text)", icon: "info" },
 };
 

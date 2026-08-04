@@ -230,10 +230,10 @@ export default function ServicesView({
                     <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", marginTop: 8 }}>
                       {confirmingDelete === s.id ? (
                         <>
-                          <span style={{ fontSize: 11.5, color: "#E24B4A", alignSelf: "center" }}>Delete?</span>
+                          <span style={{ fontSize: 11.5, color: "var(--danger)", alignSelf: "center" }}>Delete?</span>
                           <button
                             onClick={(e) => { e.stopPropagation(); onDelete?.(s._id ?? s.id); setConfirmingDelete(null); }}
-                            style={{ ...btn(false, false, true), padding: "3px 10px", fontSize: 11.5, color: "#E24B4A", borderColor: "#E24B4A" }}>
+                            style={{ ...btn(false, false, true), padding: "3px 10px", fontSize: 11.5, color: "var(--danger)", borderColor: "var(--danger)" }}>
                             Confirm
                           </button>
                           <button onClick={(e) => { e.stopPropagation(); setConfirmingDelete(null); }}
@@ -250,7 +250,7 @@ export default function ServicesView({
                           </button>
                           {isSuperAdmin && (
                             <button onClick={(e) => { e.stopPropagation(); setConfirmingDelete(s.id); }}
-                                    style={{ ...btn(false, false, true), padding: "3px 12px", fontSize: 11.5, color: "#E24B4A" }}>
+                                    style={{ ...btn(false, false, true), padding: "3px 12px", fontSize: 11.5, color: "var(--danger)" }}>
                               Delete
                             </button>
                           )}

@@ -57,12 +57,13 @@
       --accentGlow:0 6px 18px rgba(249,115,22,0.24);
       --accentGlowLg:0 10px 30px rgba(249,115,22,0.20);
 
-      /* Semantic states deliberately share one brand treatment outside Executive View. */
-      --teal:#F97316;    --tealBg:rgba(249,115,22,0.10);
-      --gold:#F97316;    --goldBg:rgba(249,115,22,0.10);
-      --red:#F97316;     --redBg:rgba(249,115,22,0.10);
-      --purple:#F97316;  --purpleBg:rgba(249,115,22,0.10);
-      --green:#F97316;   --greenBg:rgba(249,115,22,0.10);
+      /* Semantic states — red / amber / green, used everywhere a status,
+         risk rating or destructive action needs a colour that isn't the
+         brand accent. One definition here beats the same hex typed by hand
+         in twenty components, which is how it drifts. */
+      --danger:#E24B4A;   --dangerBg:rgba(226,75,74,0.10);   --dangerBorder:rgba(226,75,74,0.26);
+      --success:#1D9E75;  --successBg:rgba(29,158,117,0.10); --successBorder:rgba(29,158,117,0.26);
+      --warning:#BA7517;  --warningBg:rgba(186,117,23,0.11); --warningBorder:rgba(186,117,23,0.26);
 
       /* Inputs */
       --inputBg:#FFFFFF;
@@ -107,11 +108,9 @@
       --accentGlow:0 6px 20px rgba(249,115,22,0.22);
       --accentGlowLg:0 0 30px rgba(249,115,22,0.16);
 
-      --teal:#F97316;    --tealBg:rgba(249,115,22,0.12);
-      --gold:#F97316;    --goldBg:rgba(249,115,22,0.12);
-      --red:#F97316;     --redBg:rgba(249,115,22,0.12);
-      --purple:#F97316;  --purpleBg:rgba(249,115,22,0.12);
-      --green:#F97316;   --greenBg:rgba(249,115,22,0.12);
+      --danger:#E24B4A;   --dangerBg:rgba(226,75,74,0.15);   --dangerBorder:rgba(226,75,74,0.32);
+      --success:#1D9E75;  --successBg:rgba(29,158,117,0.15); --successBorder:rgba(29,158,117,0.32);
+      --warning:#BA7517;  --warningBg:rgba(186,117,23,0.17); --warningBorder:rgba(186,117,23,0.34);
 
       --inputBg:rgba(255,255,255,0.06);
       --inputBorder:rgba(255,255,255,0.10);

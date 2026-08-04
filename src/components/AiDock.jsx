@@ -192,8 +192,8 @@ export default function AiDock({ isMobile, onNav }) {
                 <div style={{
                   maxWidth: "88%", padding: "10px 13px", borderRadius: 12, fontSize: 13, lineHeight: 1.65,
                   whiteSpace: "pre-wrap", wordBreak: "break-word",
-                  background: m.role === "user" ? "var(--accentBg)" : m.role === "error" ? "rgba(226,75,74,0.10)" : "var(--inputBg)",
-                  color: m.role === "user" ? "var(--accent)" : m.role === "error" ? "#E24B4A" : "var(--text)",
+                  background: m.role === "user" ? "var(--accentBg)" : m.role === "error" ? "var(--dangerBg)" : "var(--inputBg)",
+                  color: m.role === "user" ? "var(--accent)" : m.role === "error" ? "var(--danger)" : "var(--text)",
                   border: `1px solid ${m.role === "user" ? "var(--accentBorder)" : "var(--inputBorder)"}`,
                   fontWeight: m.role === "user" ? 600 : 400,
                 }}>

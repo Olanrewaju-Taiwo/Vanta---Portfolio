@@ -20,10 +20,10 @@ import { confirmDialog, notifyDialog } from "./ui/DialogHost.jsx";
 
 /** Maps an invitation row to a display state for the delivery panel. */
 function inviteState(inv) {
-  if (inv.status === "accepted") return { label: "Accepted",  color: "#1D9E75", bg: "rgba(29,158,117,0.14)" };
+  if (inv.status === "accepted") return { label: "Accepted",  color: "var(--success)", bg: "var(--successBg)" };
   if (inv.status === "revoked")  return { label: "Revoked",   color: "var(--textDim)", bg: "var(--inputBg)" };
-  if (inv.status === "failed")   return { label: "Email failed — link valid", color: "#E24B4A", bg: "rgba(226,75,74,0.14)" };
-  if (inv.sentAt)                return { label: "Sent — awaiting signup", color: "#BA7517", bg: "rgba(186,117,23,0.14)" };
+  if (inv.status === "failed")   return { label: "Email failed — link valid", color: "var(--danger)", bg: "var(--dangerBg)" };
+  if (inv.sentAt)                return { label: "Sent — awaiting signup", color: "var(--warning)", bg: "var(--warningBg)" };
   return { label: "Sending…", color: "var(--textMuted)", bg: "var(--inputBg)" };
 }
 
@@ -379,7 +379,7 @@ export default function TeamAccess() {
                     </div>
                   </div>
                   {errMsg && (
-                    <div style={{ marginTop: 6, fontSize: 12, color: "#E24B4A", background: "rgba(226,75,74,0.08)", border: "1px solid rgba(226,75,74,0.2)", borderRadius: 8, padding: "8px 12px", lineHeight: 1.55 }}>
+                    <div style={{ marginTop: 6, fontSize: 12, color: "var(--danger)", background: "var(--dangerBg)", border: "1px solid var(--dangerBorder)", borderRadius: 8, padding: "8px 12px", lineHeight: 1.55 }}>
                       {errMsg}
                     </div>
                   )}

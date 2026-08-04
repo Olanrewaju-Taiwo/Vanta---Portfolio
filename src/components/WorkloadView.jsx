@@ -32,9 +32,9 @@ function lateBy(ts) {
 /** Severity ramps with age, so the worst offenders read first. */
 function tone(ts) {
   const days = Math.floor((Date.now() - ts) / DAY);
-  if (days >= 30) return { fg: "#E24B4A", bg: "rgba(226,75,74,0.12)" };
+  if (days >= 30) return { fg: "var(--danger)", bg: "var(--dangerBg)" };
   if (days >= 7)  return { fg: "#F97316", bg: "rgba(249,115,22,0.12)" };
-  return { fg: "#BA7517", bg: "rgba(186,117,23,0.12)" };
+  return { fg: "var(--warning)", bg: "var(--warningBg)" };
 }
 
 /** Which workspace owns each kind of record. */
@@ -91,7 +91,7 @@ export default function WorkloadView({ isMobile, onNav, onOpenVenture, onOpenCon
             <div style={{ ...lbl, marginBottom: 6 }}>Overdue items</div>
             <div style={{
               fontSize: 25, fontWeight: 900, letterSpacing: "-0.6px",
-              color: items.length ? "#E24B4A" : "var(--text)",
+              color: items.length ? "var(--danger)" : "var(--text)",
             }}>
               {loading ? "—" : items.length}
             </div>

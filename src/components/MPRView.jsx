@@ -201,7 +201,7 @@ function FocusCard({ idea, color, cfg, isExp, onClick, stageTag }) {
             </div>
           )}
           {idea.capitalNeeded > 0 && (
-            <div style={{ fontSize: 12, fontWeight: 700, color: "var(--gold)" }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: "var(--warning)" }}>
               Capital needed: {fmt(idea.capitalNeeded)}
             </div>
           )}
@@ -303,7 +303,7 @@ function CompactCard({ idea, color, cfg, isExp, onClick }) {
             </div>
           )}
           {idea.capitalNeeded > 0 && (
-            <div style={{ fontSize: 11, fontWeight: 700, color: "var(--gold)" }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "var(--warning)" }}>
               Capital needed: {fmt(idea.capitalNeeded)}
             </div>
           )}
@@ -937,8 +937,8 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                   {[
                     cfg.stats.total           && ["Total",            displayPortfolio.length, "var(--text)"],
                     cfg.stats.ideas           && ["Ideas",            ideaCount,      stageById("Idea").color              || "#7F77DD"],
-                    cfg.stats.pretotypes      && ["Pretotypes",       pretotypeCount, stageById("Pretotype").color         || "#BA7517"],
-                    cfg.stats.mvp             && ["MVPs",             mvpCount,       stageById("MVP").color               || "#1D9E75"],
+                    cfg.stats.pretotypes      && ["Pretotypes",       pretotypeCount, stageById("Pretotype").color         || "var(--warning)"],
+                    cfg.stats.mvp             && ["MVPs",             mvpCount,       stageById("MVP").color               || "var(--success)"],
                     cfg.stats.ventures        && ["Ventures",         ventureCount,   stageById("Venture/Platform (Built)").color || "#185FA5"],
                     cfg.stats.capitalDeployed && ["Capital Deployed", fmt(totalDep),  O],
                   ].filter(Boolean).map(([lbl, val, col]) => (
@@ -1188,7 +1188,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                               {isSunset(idea) && (
                                 <span style={{
                                   fontSize: 10, fontWeight: 800, textTransform: "uppercase", letterSpacing: "1px",
-                                  background: "var(--redBg)", color: "var(--red)",
+                                  background: "var(--dangerBg)", color: "var(--danger)",
                                   padding: "5px 12px", borderRadius: 8,
                                 }}>Sunsetted</span>
                               )}

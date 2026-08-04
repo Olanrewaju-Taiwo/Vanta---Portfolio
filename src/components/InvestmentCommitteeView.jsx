@@ -34,10 +34,10 @@ const STATUS_CHIP = {
   Draft:       { bg: "var(--inputBg)",            text: "var(--textMuted)" },
   Submitted:   { bg: "rgba(127,119,221,0.14)",    text: "#7F77DD" },
   Scheduled:   { bg: "rgba(24,95,165,0.14)",      text: "#38bdf8" },
-  Voting:      { bg: "rgba(186,117,23,0.14)",     text: "#BA7517" },
-  Approved:    { bg: "rgba(29,158,117,0.14)",     text: "#1D9E75" },
-  Rejected:    { bg: "rgba(226,75,74,0.14)",      text: "#E24B4A" },
-  Conditional: { bg: "rgba(186,117,23,0.14)",     text: "#BA7517" },
+  Voting:      { bg: "var(--warningBg)",     text: "var(--warning)" },
+  Approved:    { bg: "var(--successBg)",     text: "var(--success)" },
+  Rejected:    { bg: "var(--dangerBg)",      text: "var(--danger)" },
+  Conditional: { bg: "var(--warningBg)",     text: "var(--warning)" },
 };
 
 function Chip({ value }) {
@@ -111,15 +111,15 @@ function MemoDetail({ memo, diligence, isEditor, isSuperAdmin, isMobile, onBack,
             {isSuperAdmin && (
               confirmDelete ? (
                 <>
-                  <span style={{ fontSize: 12.5, color: "#E24B4A", alignSelf: "center" }}>Delete this memo?</span>
-                  <button style={{ ...btn(false), color: "#E24B4A", borderColor: "#E24B4A" }}
+                  <span style={{ fontSize: 12.5, color: "var(--danger)", alignSelf: "center" }}>Delete this memo?</span>
+                  <button style={{ ...btn(false), color: "var(--danger)", borderColor: "var(--danger)" }}
                           onClick={async () => { await onDeleteMemo?.(memo._id); setConfirmDelete(false); onBack(); }}>
                     Confirm
                   </button>
                   <button style={btn(false)} onClick={() => setConfirmDelete(false)}>Cancel</button>
                 </>
               ) : (
-                <button style={{ ...btn(false), color: "#E24B4A" }} onClick={() => setConfirmDelete(true)}>
+                <button style={{ ...btn(false), color: "var(--danger)" }} onClick={() => setConfirmDelete(true)}>
                   Delete memo
                 </button>
               )
@@ -207,9 +207,9 @@ function MemoDetail({ memo, diligence, isEditor, isSuperAdmin, isMobile, onBack,
                   <div key={d._id || d.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, fontSize: 12.5, padding: "6px 0", borderBottom: "1px solid var(--cardBorder)" }}>
                     <span style={{ fontWeight: 700 }}>{d.domain}</span>
                     <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                      <span style={{ color: d.riskRating === "Critical" || d.riskRating === "High" ? "#E24B4A" : "var(--textMuted)" }}>{d.riskRating || "Unrated"}</span>
+                      <span style={{ color: d.riskRating === "Critical" || d.riskRating === "High" ? "var(--danger)" : "var(--textMuted)" }}>{d.riskRating || "Unrated"}</span>
                       <span style={{ fontWeight: 800 }}>{typeof d.score === "number" ? `${d.score}/5` : "—"}</span>
-                      <span style={{ color: d.status === "Complete" ? "#1D9E75" : "var(--textMuted)", fontSize: 11.5 }}>{d.status || "Not Started"}</span>
+                      <span style={{ color: d.status === "Complete" ? "var(--success)" : "var(--textMuted)", fontSize: 11.5 }}>{d.status || "Not Started"}</span>
                     </span>
                   </div>
                 ))}
@@ -238,7 +238,7 @@ function MemoDetail({ memo, diligence, isEditor, isSuperAdmin, isMobile, onBack,
           <div style={card}>
             <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 12 }}>Votes ({votes.length})</div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 8, marginBottom: 14 }}>
-              {[["Approve", "#1D9E75"], ["Reject", "#E24B4A"], ["Abstain", "var(--textMuted)"]].map(([k, c]) => (
+              {[["Approve", "var(--success)"], ["Reject", "var(--danger)"], ["Abstain", "var(--textMuted)"]].map(([k, c]) => (
                 <div key={k} style={{ background: "var(--inputBg)", borderRadius: 10, padding: "10px 8px", textAlign: "center" }}>
                   <div style={{ fontSize: 20, fontWeight: 900, color: c }}>{tally[k] || 0}</div>
                   <div style={{ fontSize: 10, color: "var(--textMuted)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.6px" }}>{k}</div>
@@ -254,14 +254,14 @@ function MemoDetail({ memo, diligence, isEditor, isSuperAdmin, isMobile, onBack,
                   <button style={{ ...btn(false, true), padding: "8px 6px", fontSize: 12.5 }} onClick={() => vote("Reject")}>Reject</button>
                   <button style={{ ...btn(false, false, true), padding: "8px 6px", fontSize: 12.5 }} onClick={() => vote("Abstain")}>Abstain</button>
                 </div>
-                {voteMsg && <div style={{ fontSize: 12, color: voteMsg.startsWith("✓") ? "#1D9E75" : "#E24B4A", marginBottom: 6 }}>{voteMsg}</div>}
+                {voteMsg && <div style={{ fontSize: 12, color: voteMsg.startsWith("✓") ? "var(--success)" : "var(--danger)", marginBottom: 6 }}>{voteMsg}</div>}
               </>
             )}
 
             <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 200, overflowY: "auto" }}>
               {votes.sort((a, b) => b.ts - a.ts).map((v) => (
                 <div key={v._id} style={{ fontSize: 12, padding: "7px 10px", background: "var(--inputBg)", borderRadius: 8, lineHeight: 1.5 }}>
-                  <strong style={{ color: v.vote === "Approve" ? "#1D9E75" : v.vote === "Reject" ? "#E24B4A" : "var(--textMuted)" }}>{v.vote}</strong>
+                  <strong style={{ color: v.vote === "Approve" ? "var(--success)" : v.vote === "Reject" ? "var(--danger)" : "var(--textMuted)" }}>{v.vote}</strong>
                   <span style={{ color: "var(--textMuted)" }}> — {v.voter}</span>
                   {v.comment && <div style={{ color: "var(--textMuted)", marginTop: 2 }}>{v.comment}</div>}
                 </div>

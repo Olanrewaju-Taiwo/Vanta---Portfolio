@@ -290,7 +290,7 @@ export default function EngagementTracker({
                     confirmingDelete === e.id ? (
                       <>
                         <button onClick={() => { onDelete?.(e._id ?? e.id); setConfirmingDelete(null); }}
-                                style={{ ...btn(false), padding: "4px 10px", fontSize: 11, color: "#E24B4A", borderColor: "#E24B4A" }}>
+                                style={{ ...btn(false), padding: "4px 10px", fontSize: 11, color: "var(--danger)", borderColor: "var(--danger)" }}>
                           Confirm
                         </button>
                         <button onClick={() => setConfirmingDelete(null)}
@@ -306,7 +306,7 @@ export default function EngagementTracker({
                         </button>
                         {isSuperAdmin && (
                           <button onClick={() => setConfirmingDelete(e.id)}
-                                  style={{ ...btn(false), padding: "4px 10px", fontSize: 11, color: "#E24B4A" }}>
+                                  style={{ ...btn(false), padding: "4px 10px", fontSize: 11, color: "var(--danger)" }}>
                             Delete
                           </button>
                         )}

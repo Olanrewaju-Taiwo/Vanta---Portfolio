@@ -24,7 +24,7 @@ import {
   deriveScore, deriveStatus, gateReadiness, requiredDomains, stageNameFor,
 } from "../diligence.js";
 
-const RISK_COLORS = { Low: "#1D9E75", Medium: "#BA7517", High: "#E24B4A", Critical: "#E24B4A" };
+const RISK_COLORS = { Low: "var(--success)", Medium: "var(--warning)", High: "var(--danger)", Critical: "var(--danger)" };
 const norm = (s) => (s || "").toLowerCase().trim();
 
 // ── DOMAIN CARD ────────────────────────────────────────────────────────────────
@@ -69,8 +69,8 @@ function DomainCard({ rec, isEditor, onUpdate, required }) {
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <span style={{
             fontSize: 10.5, fontWeight: 700, padding: "2px 9px", borderRadius: 12,
-            background: rec.status === "Complete" ? "rgba(29,158,117,0.14)" : "var(--inputBg)",
-            color: rec.status === "Complete" ? "#1D9E75" : "var(--textMuted)",
+            background: rec.status === "Complete" ? "var(--successBg)" : "var(--inputBg)",
+            color: rec.status === "Complete" ? "var(--success)" : "var(--textMuted)",
           }}>
             {rec.status || "Not Started"}
           </span>
@@ -86,7 +86,7 @@ function DomainCard({ rec, isEditor, onUpdate, required }) {
           <span>{doneCount}/{checklist.length} checks</span><span>{pct}%</span>
         </div>
         <div style={{ height: 5, background: "var(--inputBg)", borderRadius: 4, overflow: "hidden" }}>
-          <div style={{ height: "100%", width: `${pct}%`, background: pct === 100 ? "#1D9E75" : "var(--accent)", borderRadius: 4 }} />
+          <div style={{ height: "100%", width: `${pct}%`, background: pct === 100 ? "var(--success)" : "var(--accent)", borderRadius: 4 }} />
         </div>
       </div>
 
@@ -237,7 +237,7 @@ export default function DueDiligenceView({ portfolio, diligence, isEditor, onAdd
         ].map(([l, v, s]) => (
           <div key={l} style={{ ...card, padding: "14px 16px" }}>
             <div style={{ ...lbl, marginBottom: 4 }}>{l}</div>
-            <div style={{ fontSize: 22, fontWeight: 900, color: l === "Critical Risks" && criticals > 0 ? "#E24B4A" : "var(--text)" }}>{v}</div>
+            <div style={{ fontSize: 22, fontWeight: 900, color: l === "Critical Risks" && criticals > 0 ? "var(--danger)" : "var(--text)" }}>{v}</div>
             {s && <div style={{ fontSize: 11, color: "var(--textMuted)", marginTop: 2 }}>{s}</div>}
           </div>
         ))}
@@ -247,7 +247,7 @@ export default function DueDiligenceView({ portfolio, diligence, isEditor, onAdd
           The point of diligence is deciding whether a venture can advance, so
           that verdict belongs here rather than being re-derived in Pipeline. */}
       {gate && rows.length > 0 && (
-        <div style={{ ...card, marginBottom: 18, borderLeft: `3px solid ${gate.ready ? "#1D9E75" : "var(--accent)"}` }}>
+        <div style={{ ...card, marginBottom: 18, borderLeft: `3px solid ${gate.ready ? "var(--success)" : "var(--accent)"}` }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
             <div>
               <div style={{ fontSize: 15, fontWeight: 800 }}>
@@ -263,8 +263,8 @@ export default function DueDiligenceView({ portfolio, diligence, isEditor, onAdd
             </div>
             <span style={{
               fontSize: 10.5, fontWeight: 800, padding: "4px 11px", borderRadius: 20,
-              background: gate.ready ? "rgba(29,158,117,0.14)" : "var(--inputBg)",
-              color: gate.ready ? "#1D9E75" : "var(--textMuted)",
+              background: gate.ready ? "var(--successBg)" : "var(--inputBg)",
+              color: gate.ready ? "var(--success)" : "var(--textMuted)",
             }}>
               {gate.ready ? "GATE CLEAR" : "GATE BLOCKED"}
             </span>
@@ -273,7 +273,7 @@ export default function DueDiligenceView({ portfolio, diligence, isEditor, onAdd
           <div style={{ display: "grid", gap: 8, marginTop: 14 }}>
             {gate.checks.map((c) => (
               <div key={c.label} style={{ display: "flex", gap: 9, alignItems: "flex-start", fontSize: 13 }}>
-                <span style={{ color: c.pass ? "#1D9E75" : "#E24B4A", fontWeight: 800, lineHeight: 1.5 }}>
+                <span style={{ color: c.pass ? "var(--success)" : "var(--danger)", fontWeight: 800, lineHeight: 1.5 }}>
                   {c.pass ? "✓" : "✕"}
                 </span>
                 <div>

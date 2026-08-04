@@ -53,12 +53,12 @@ function StatusChip({ value, map }) {
 
 const CALL_CHIP = {
   "Planned":     { bg: "var(--inputBg)",            text: "var(--textMuted)" },
-  "Notice Sent": { bg: "rgba(186,117,23,0.14)",     text: "#BA7517" },
-  "Collected":   { bg: "rgba(29,158,117,0.14)",     text: "#1D9E75" },
+  "Notice Sent": { bg: "var(--warningBg)",     text: "var(--warning)" },
+  "Collected":   { bg: "var(--successBg)",     text: "var(--success)" },
 };
 const REPORT_CHIP = {
   "Draft":     { bg: "var(--inputBg)",           text: "var(--textMuted)" },
-  "Published": { bg: "rgba(29,158,117,0.14)",    text: "#1D9E75" },
+  "Published": { bg: "var(--successBg)",    text: "var(--success)" },
   "Archived":  { bg: "var(--inputBg)",           text: "var(--textDim)" },
 };
 
@@ -110,9 +110,9 @@ export default function InvestorRelationsView({
   const COMMIT_STATUSES = ["Soft", "Committed", "Signed", "Funded"];
   const COMMIT_CHIP = {
     "Soft":      { bg: "var(--inputBg)",         text: "var(--textMuted)" },
-    "Committed": { bg: "rgba(186,117,23,0.14)",  text: "#BA7517" },
+    "Committed": { bg: "var(--warningBg)",  text: "var(--warning)" },
     "Signed":    { bg: "rgba(24,95,165,0.14)",   text: "#38bdf8" },
-    "Funded":    { bg: "rgba(29,158,117,0.14)",  text: "#1D9E75" },
+    "Funded":    { bg: "var(--successBg)",  text: "var(--success)" },
   };
   const commitTotal = sum(commitments, (c) => c.amount);
   const fundedTotal = sum(commitments.filter((c) => c.status === "Funded"), (c) => c.amount);
@@ -132,7 +132,7 @@ export default function InvestorRelationsView({
           </div>
         </div>
         <span style={orangePill}>
-          <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#1D9E75", display: "inline-block" }} />
+          <span style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--success)", display: "inline-block" }} />
           Fund Active
         </span>
       </div>
@@ -272,7 +272,7 @@ export default function InvestorRelationsView({
                   <tr key={r._id || r.id} style={{ borderTop: "1px solid var(--cardBorder)" }}>
                     <td style={{ padding: "12px 24px", fontWeight: 700 }}>{r.period || "—"}</td>
                     <td style={{ padding: "12px 12px" }}><StatusChip value={r.status} map={REPORT_CHIP} /></td>
-                    <td style={{ padding: "12px 12px", color: (r.navImpact || "").startsWith("-") ? "#E24B4A" : "#1D9E75", fontWeight: 700 }}>{r.navImpact || "—"}</td>
+                    <td style={{ padding: "12px 12px", color: (r.navImpact || "").startsWith("-") ? "var(--danger)" : "var(--success)", fontWeight: 700 }}>{r.navImpact || "—"}</td>
                     <td style={{ padding: "12px 24px", textAlign: "right" }}>
                       <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
                         {r.link && (

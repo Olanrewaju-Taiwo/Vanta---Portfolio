@@ -804,7 +804,7 @@ Reply ONLY with valid JSON (no markdown):
                       });
                       if (ok) removeFromQueueMut({ id: idea._id });
                     }}
-                    style={{ ...btn(false), fontSize: 12, padding: "6px 12px", color: "var(--accent)", border: "1px solid rgba(226,75,74,0.3)" }}
+                    style={{ ...btn(false), fontSize: 12, padding: "6px 12px", color: "var(--danger)", border: "1px solid var(--dangerBorder)" }}
                   >
                     Remove
                   </button>
@@ -865,7 +865,7 @@ Reply ONLY with valid JSON (no markdown):
                   ) : (
                     <button
                       onClick={() => { setMarkingAssessed(idea.id); setOverrideScore(""); setOverrideResult("passed"); }}
-                      style={{ ...btn(false), fontSize: 12, padding: "6px 12px", color: "var(--accent)", border: "1px solid rgba(29,158,117,0.35)" }}
+                      style={{ ...btn(false), fontSize: 12, padding: "6px 12px", color: "var(--success)", border: "1px solid var(--successBorder)" }}
                     >
                       ✓ Mark Assessed
                     </button>
@@ -1455,7 +1455,7 @@ Reply ONLY with valid JSON (no markdown):
                   await clearAllAssessments();
                   setSubmitOk("");
                 }}
-                style={{ ...btn(false), fontSize: 13, padding: "7px 16px", color: "var(--accent)", border: "1px solid rgba(226,75,74,0.35)" }}
+                style={{ ...btn(false), fontSize: 13, padding: "7px 16px", color: "var(--danger)", border: "1px solid var(--dangerBorder)" }}
               >
                 ✕ Clear All Assessments
               </button>
@@ -1514,7 +1514,7 @@ Reply ONLY with valid JSON (no markdown):
                                     });
                                     if (ok) await clearByIdeaMut({ ideaName });
                                   }}
-                                  style={{ background: "none", border: "1px solid rgba(226,75,74,0.3)", borderRadius: 5, padding: "2px 8px", fontSize: 10, color: "var(--accent)", cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
+                                  style={{ background: "none", border: "1px solid var(--dangerBorder)", borderRadius: 5, padding: "2px 8px", fontSize: 10, color: "var(--danger)", cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
                                 >
                                   ✕ Clear
                                 </button>

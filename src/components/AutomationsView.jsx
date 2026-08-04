@@ -36,7 +36,7 @@ const CHANNELS = [
   { id: "webhook", label: "Webhook (POST)" },
 ];
 
-const STATUS_COLORS = { Sent: "#1D9E75", Failed: "#E24B4A", Queued: "#BA7517", "No Provider": "var(--textMuted)" };
+const STATUS_COLORS = { Sent: "var(--success)", Failed: "var(--danger)", Queued: "var(--warning)", "No Provider": "var(--textMuted)" };
 
 export default function AutomationsView() {
   const rules  = (useQuery(api.automations.list) ?? []).map((r) => ({ ...r, id: r._id }));

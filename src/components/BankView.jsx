@@ -209,16 +209,16 @@ export default function BankView({
               {isSuperAdmin && (
                 confirmDelete ? (
                   <>
-                    <span style={{ fontSize: 12.5, color: "#E24B4A", alignSelf: "center" }}>Delete this idea?</span>
+                    <span style={{ fontSize: 12.5, color: "var(--danger)", alignSelf: "center" }}>Delete this idea?</span>
                     <button type="button"
                       onClick={async () => { await onDelete?.(selectedIdea._id ?? selectedIdea.id); setConfirmDelete(false); setSelected(null); }}
-                      style={{ ...btn(false), color: "#E24B4A", borderColor: "#E24B4A" }}>
+                      style={{ ...btn(false), color: "var(--danger)", borderColor: "var(--danger)" }}>
                       Confirm
                     </button>
                     <button type="button" onClick={() => setConfirmDelete(false)} style={btn(false)}>Cancel</button>
                   </>
                 ) : (
-                  <button type="button" onClick={() => setConfirmDelete(true)} style={{ ...btn(false), color: "#E24B4A" }}>
+                  <button type="button" onClick={() => setConfirmDelete(true)} style={{ ...btn(false), color: "var(--danger)" }}>
                     Delete
                   </button>
                 )

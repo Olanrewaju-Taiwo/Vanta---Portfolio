@@ -161,7 +161,7 @@ export default function CustomFieldsAdmin({ isMobile }) {
               <input style={IS} value={form.helpText} onChange={set("helpText")} />
             </div>
 
-            {err && <div style={{ color: "#E24B4A", fontSize: 12.5, marginTop: 10 }}>{err}</div>}
+            {err && <div style={{ color: "var(--danger)", fontSize: 12.5, marginTop: 10 }}>{err}</div>}
 
             <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
               <button style={btn(true)} onClick={save}>Create field</button>
@@ -241,7 +241,7 @@ export default function CustomFieldsAdmin({ isMobile }) {
                             if (!confirm(`Delete "${d.label}"? Values already captured become unreachable. Disabling keeps them.`)) return;
                             await removeField({ id: d._id });
                           }}
-                          style={{ ...btn(false, false, true), padding: "4px 11px", fontSize: 12, marginLeft: 4, color: "#E24B4A" }}>
+                          style={{ ...btn(false, false, true), padding: "4px 11px", fontSize: 12, marginLeft: 4, color: "var(--danger)" }}>
                           Delete
                         </button>
                       </td>

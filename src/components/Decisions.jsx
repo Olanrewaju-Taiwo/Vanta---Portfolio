@@ -172,7 +172,7 @@ export default function Decisions({
                         confirmDecision === d.id ? (
                           <>
                             <button onClick={() => { onDeleteDecision?.(d._id ?? d.id); setConfirmDecision(null); }}
-                                    style={{ ...btn(false), padding: "5px 10px", fontSize: 12, color: "#E24B4A", borderColor: "#E24B4A" }}>
+                                    style={{ ...btn(false), padding: "5px 10px", fontSize: 12, color: "var(--danger)", borderColor: "var(--danger)" }}>
                               Confirm
                             </button>
                             <button onClick={() => setConfirmDecision(null)}
@@ -186,7 +186,7 @@ export default function Decisions({
                             </button>
                             {isSuperAdmin && (
                               <button onClick={() => setConfirmDecision(d.id)}
-                                      style={{ ...btn(false), padding: "5px 11px", fontSize: 12, color: "#E24B4A" }}>
+                                      style={{ ...btn(false), padding: "5px 11px", fontSize: 12, color: "var(--danger)" }}>
                                 Delete
                               </button>
                             )}
@@ -316,7 +316,7 @@ export default function Decisions({
                         confirmAction === a.id ? (
                           <>
                             <button onClick={() => { onDeleteAction?.(a._id ?? a.id); setConfirmAction(null); }}
-                                    style={{ ...btn(false), padding: "5px 10px", fontSize: 12, color: "#E24B4A", borderColor: "#E24B4A" }}>
+                                    style={{ ...btn(false), padding: "5px 10px", fontSize: 12, color: "var(--danger)", borderColor: "var(--danger)" }}>
                               Confirm
                             </button>
                             <button onClick={() => setConfirmAction(null)}
@@ -330,7 +330,7 @@ export default function Decisions({
                             </button>
                             {isSuperAdmin && (
                               <button onClick={() => setConfirmAction(a.id)}
-                                      style={{ ...btn(false), padding: "5px 11px", fontSize: 12, color: "#E24B4A" }}>
+                                      style={{ ...btn(false), padding: "5px 11px", fontSize: 12, color: "var(--danger)" }}>
                                 Delete
                               </button>
                             )}

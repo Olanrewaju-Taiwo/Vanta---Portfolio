@@ -43,7 +43,7 @@ const initials = (name = "") =>
 
 const WARMTH = {
   Hot:  { bg: "rgba(249,115,22,0.13)",  text: "#F97316" },
-  Warm: { bg: "rgba(186,117,23,0.13)",  text: "#BA7517" },
+  Warm: { bg: "var(--warningBg)",  text: "var(--warning)" },
   Cold: { bg: "rgba(100,116,139,0.13)", text: "#64748B" },
 };
 
@@ -223,8 +223,8 @@ export default function ContactsView({ isMobile, isEditor = false, focusId, onFo
           {detail.nextAction && (
             <div style={{
               marginTop: 18, padding: "12px 16px", borderRadius: 10,
-              background: isOverdue ? "rgba(226,75,74,0.09)" : "var(--inputBg)",
-              borderLeft: `3px solid ${isOverdue ? "#E24B4A" : "var(--accent)"}`,
+              background: isOverdue ? "var(--dangerBg)" : "var(--inputBg)",
+              borderLeft: `3px solid ${isOverdue ? "var(--danger)" : "var(--accent)"}`,
               display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap",
             }}>
               <div style={{ fontSize: 13.5 }}>
@@ -232,7 +232,7 @@ export default function ContactsView({ isMobile, isEditor = false, focusId, onFo
               </div>
               <div style={{
                 fontSize: 12.5, fontWeight: 700, whiteSpace: "nowrap",
-                color: isOverdue ? "#E24B4A" : "var(--textMuted)",
+                color: isOverdue ? "var(--danger)" : "var(--textMuted)",
               }}>
                 {isOverdue ? "Overdue " : "Due "}{relTime(detail.nextActionAt)}
               </div>
@@ -418,7 +418,7 @@ export default function ContactsView({ isMobile, isEditor = false, focusId, onFo
           <Stat label="Hot relationships" value={hot} sub="Warmth marked hot" />
           <Stat label="Active this month" value={engagedThisMonth} sub="Touched in last 30 days" />
           <Stat label="Overdue follow-ups" value={overdue.length}
-                accent={overdue.length ? "#E24B4A" : undefined}
+                accent={overdue.length ? "var(--danger)" : undefined}
                 sub={overdue.length ? "Needs attention" : "All clear"} />
         </div>
       </div>
@@ -501,7 +501,7 @@ export default function ContactsView({ isMobile, isEditor = false, focusId, onFo
                      style={{ padding: "13px 0", borderBottom: "1px solid var(--cardBorder)", cursor: "pointer" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                     <span style={{ fontWeight: 700, fontSize: 13.5 }}>{c.name}</span>
-                    <span style={{ fontSize: 11.5, color: "#E24B4A", fontWeight: 700, whiteSpace: "nowrap" }}>
+                    <span style={{ fontSize: 11.5, color: "var(--danger)", fontWeight: 700, whiteSpace: "nowrap" }}>
                       {relTime(c.nextActionAt)}
                     </span>
                   </div>
@@ -565,7 +565,7 @@ function AddForm({ orgs, fieldDefs = [], onDone, onSubmit, isMobile }) {
           </div>
         )}
 
-        {err && <div style={{ color: "#E24B4A", fontSize: 12.5, marginTop: 10 }}>{err}</div>}
+        {err && <div style={{ color: "var(--danger)", fontSize: 12.5, marginTop: 10 }}>{err}</div>}
         <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
           <button style={btn(true)}
             onClick={async () => {
@@ -670,7 +670,7 @@ function EditForm({ contact, orgs, fieldDefs = [], onDone, onSubmit, isMobile })
           </div>
         )}
 
-        {err && <div style={{ color: "#E24B4A", fontSize: 12.5, marginTop: 10 }}>{err}</div>}
+        {err && <div style={{ color: "var(--danger)", fontSize: 12.5, marginTop: 10 }}>{err}</div>}
         <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
           <button style={btn(true)}
             onClick={async () => {
