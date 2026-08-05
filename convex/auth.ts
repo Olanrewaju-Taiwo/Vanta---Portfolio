@@ -1,5 +1,40 @@
 import { convexAuth } from "@convex-dev/auth/server";
 import { Password } from "@convex-dev/auth/providers/Password";
+import { Email } from "@convex-dev/auth/providers/Email";
+import { sendEmail } from "./emailProvider";
+import { renderEmail, renderText, type EmailContent } from "./emailTemplate";
+
+/** Minutes an OTP stays valid. Short on purpose — it is retyped from an inbox, not stored. */
+const RESET_CODE_MINUTES = 15;
+
+/**
+ * Six digits, drawn from a real random source rather than `Math.random()`.
+ *
+ * Convex Auth hashes the code before storing it, deletes it on first lookup
+ * regardless of outcome, and rate-limits verification attempts per email —
+ * all of that already covers brute-forcing. What was ours to get right is
+ * the code itself not being predictable.
+ */
+async function generateResetCode() {
+  const bytes = new Uint32Array(1);
+  crypto.getRandomValues(bytes);
+  return String(bytes[0] % 1_000_000).padStart(6, "0");
+}
+
+function resetCodeEmail(token: string): EmailContent {
+  return {
+    preheader: `Your Vanta password reset code is ${token}. It expires in about ${RESET_CODE_MINUTES} minutes.`,
+    title: "Reset your Vanta password",
+    heading: "Reset your password",
+    lead: [
+      "We received a request to reset the password on your Vanta account. Enter the code below on the reset screen to continue.",
+    ],
+    code: { value: token, caption: `Expires in about ${RESET_CODE_MINUTES} minutes` },
+    footnotes: [
+      "If you did not request this, no action is needed — your password stays as it is unless this exact code is used.",
+    ],
+  };
+}
 
 /**
  * Password auth with invitation-gated sign-up.
@@ -26,6 +61,34 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
           inviteToken: params.inviteToken ? String(params.inviteToken) : undefined,
         } as { email: string };
       },
+      /**
+       * Forgot-password, by OTP email rather than a reset link — the app has
+       * no route to land a link on that isn't already behind this same
+       * sign-in screen, so a typed code is the simpler mechanic.
+       *
+       * Client side this is two calls: `signIn("password", { email, flow:
+       * "reset" })` sends the code, then `signIn("password", { email, code,
+       * newPassword, flow: "reset-verification" })` verifies it and signs
+       * the user in with their new password in one step.
+       */
+      reset: Email({
+        maxAge: RESET_CODE_MINUTES * 60,
+        generateVerificationToken: generateResetCode,
+        async sendVerificationRequest({ identifier, token }) {
+          const content = resetCodeEmail(token);
+          const result = await sendEmail({
+            to: identifier,
+            subject: `${token} is your Vanta password reset code`,
+            html: renderEmail(content),
+            text: renderText(content),
+          });
+          // Thrown here, this surfaces as the client's signIn() promise
+          // rejecting — which is what should happen: a reset request that
+          // silently failed to send would leave someone staring at a "check
+          // your email" screen with no email ever coming.
+          if (!result.ok) throw new Error(result.error);
+        },
+      }),
     }),
   ],
   callbacks: {

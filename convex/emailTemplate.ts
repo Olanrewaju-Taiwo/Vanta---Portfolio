@@ -44,6 +44,9 @@ export type Panel = { label: string; items: string[] };
 /** A labelled block of prose on a cream panel, e.g. "What works today". */
 export type Section = { label?: string; heading?: string; paragraphs?: string[]; bullets?: string[] };
 
+/** A large, letter-spaced code on its own panel — OTPs and verification codes. */
+export type CodeBlock = { value: string; caption?: string };
+
 export type EmailContent = {
   /** Inbox preview line. Never shown in the body. */
   preheader: string;
@@ -52,6 +55,7 @@ export type EmailContent = {
   heading: string;
   /** Opening paragraphs, before any panel. */
   lead: string[];
+  code?: CodeBlock;
   panel?: Panel;
   sections?: Section[];
   cta?: { label: string; url: string };
@@ -86,6 +90,27 @@ function renderPanel(panel: Panel) {
       <td class="panel" bgcolor="${PANEL_BG}" style="background-color:${PANEL_BG};border:1px solid ${HAIRLINE};border-radius:12px;padding:30px 32px;font-family:${FONT};">
         <div style="color:${DIM};font-size:10px;font-weight:bold;letter-spacing:1.9px;text-transform:uppercase;">${panel.label}</div>
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">${rows}</table>
+      </td>
+    </tr></table>
+  </td>
+</tr>`;
+}
+
+/**
+ * A verification code, large and letter-spaced on its own panel.
+ *
+ * Deliberately not routed through `renderPanel` — that layout numbers its
+ * items for a step-by-step list, which is the wrong shape for the one thing
+ * an OTP email exists to hand over. This gets its own, simpler block so the
+ * code is the first thing the eye lands on.
+ */
+function renderCode(c: CodeBlock) {
+  return `<tr>
+  <td class="pad" style="padding:30px 48px 0;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+      <td align="center" bgcolor="${PANEL_BG}" style="background-color:${PANEL_BG};border:1px solid ${HAIRLINE};border-radius:12px;padding:28px 20px;">
+        <div style="font-family:'Courier New',Courier,monospace;font-size:36px;font-weight:bold;letter-spacing:11px;color:${INK};">${escapeHtml(c.value)}</div>
+        ${c.caption ? `<div style="margin-top:12px;font-family:${FONT};font-size:12px;color:${DIM};">${escapeHtml(c.caption)}</div>` : ""}
       </td>
     </tr></table>
   </td>
@@ -203,6 +228,7 @@ export function renderEmail(c: EmailContent) {
             </td></tr>
 
             ${paragraphs(c.lead, "22px 48px 0")}
+            ${c.code ? renderCode(c.code) : ""}
             ${c.panel ? renderPanel(c.panel) : ""}
             ${(c.sections ?? []).map(renderSection).join("\n")}
             ${cta}
@@ -235,6 +261,10 @@ export function renderText(c: EmailContent) {
 
   const out: string[] = [strip(c.heading), ""];
   for (const p of c.lead) out.push(strip(p), "");
+  if (c.code) {
+    out.push(c.code.value, "");
+    if (c.code.caption) out.push(strip(c.code.caption), "");
+  }
   if (c.panel) {
     out.push(c.panel.label.toUpperCase(), "");
     c.panel.items.forEach((it, i) => out.push(`${i + 1}. ${strip(it)}`));

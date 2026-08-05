@@ -39,6 +39,7 @@ import useTheme from "./hooks/useTheme.js";
 import SideNav           from "./components/SideNav.jsx";
 import ToastHost         from "./components/ui/ToastHost.jsx";
 import ViewBoundary      from "./components/ui/ViewBoundary.jsx";
+import PasswordInput     from "./components/ui/PasswordInput.jsx";
 import { guard, toastError, friendlyError } from "./toast.js";
 import DialogHost        from "./components/ui/DialogHost.jsx";
 import Dashboard         from "./components/Dashboard.jsx";
@@ -1141,20 +1142,21 @@ export default function App() {
             <div style={{ fontSize: 13, color: "rgba(255,255,255,0.38)", marginBottom: 22, lineHeight: 1.5 }}>
               Enter your admin PIN to unlock admin features.
             </div>
-            <input
-              type="password"
-              style={{
-                width: "100%", background: "rgba(255,255,255,0.06)",
-                border: "1px solid rgba(255,255,255,0.12)", borderRadius: 8,
-                padding: "11px 14px", fontSize: 14, color: "#fff",
-                fontFamily: "inherit", outline: "none", marginBottom: 10, boxSizing: "border-box",
-              }}
-              value={pin}
-              onChange={(e) => setPin(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && verifyPin()}
-              placeholder="Admin PIN"
-              autoFocus
-            />
+            <div style={{ marginBottom: 10 }}>
+              <PasswordInput
+                style={{
+                  width: "100%", background: "rgba(255,255,255,0.06)",
+                  border: "1px solid rgba(255,255,255,0.12)", borderRadius: 8,
+                  padding: "11px 14px", fontSize: 14, color: "#fff",
+                  fontFamily: "inherit", outline: "none", boxSizing: "border-box",
+                }}
+                value={pin}
+                onChange={(e) => setPin(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && verifyPin()}
+                placeholder="Admin PIN"
+                autoFocus
+              />
+            </div>
             {pinErr && (
               <div style={{ fontSize: 12, color: "#F97316", marginBottom: 10 }}>{pinErr}</div>
             )}

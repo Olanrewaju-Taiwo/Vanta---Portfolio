@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useAuthActions } from "@convex-dev/auth/react";
+import PasswordInput from "./components/ui/PasswordInput.jsx";
 
 function useIsMobile() {
   const [m, setM] = useState(() => window.innerWidth < 768);
@@ -28,6 +29,7 @@ const INVITE_PARAMS = (() => {
 export default function Landing() {
   const { signIn } = useAuthActions();
   const invited = !!INVITE_PARAMS.token;
+  // signIn | signUp | forgotEmail | forgotCode
   const [mode,     setMode]     = useState(invited ? "signUp" : "signIn");
   const [email,    setEmail]    = useState(INVITE_PARAMS.email);
   const [password, setPassword] = useState("");
@@ -35,6 +37,12 @@ export default function Landing() {
   const [loading,  setLoading]  = useState(false);
   const [errMsg,   setErrMsg]   = useState("");
   const isMobile = useIsMobile();
+
+  // Forgot-password flow: request a code, then verify it against a new password.
+  const [code,        setCode]        = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [newConfirm,  setNewConfirm]  = useState("");
+  const [infoMsg,     setInfoMsg]     = useState("");
 
   // Rotating background — advance every 7 s
   const [bgIdx, setBgIdx] = useState(0);
@@ -46,8 +54,13 @@ export default function Landing() {
   // The create-password form only exists for invited users — sign-up without
   // an invitation token is rejected by the backend.
   const creating = mode === "signUp" && invited;
+  const forgot = mode === "forgotEmail" || mode === "forgotCode";
 
-  function switchMode(next) { setMode(next); setErrMsg(""); setPassword(""); setConfirm(""); }
+  function switchMode(next) {
+    setMode(next); setErrMsg(""); setInfoMsg("");
+    setPassword(""); setConfirm("");
+    setCode(""); setNewPassword(""); setNewConfirm("");
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -82,6 +95,54 @@ export default function Landing() {
     setLoading(false);
   }
 
+  // Step 1 of forgot-password: email a 6-digit code to the account's address.
+  async function handleRequestCode(e) {
+    e.preventDefault();
+    if (!email.trim()) return;
+    setLoading(true); setErrMsg(""); setInfoMsg("");
+    const target = email.trim().toLowerCase();
+    try {
+      await signIn("password", { email: target, flow: "reset" });
+      setMode("forgotCode");
+      setInfoMsg(`We sent a 6-digit code to ${target}. It expires in about 15 minutes.`);
+    } catch (err) {
+      const msg = err.message || "";
+      // An unrecognised email fails the same way as a real one succeeding —
+      // this screen should not be usable to check who has a Vanta account.
+      if (msg.includes("InvalidAccountId")) {
+        setMode("forgotCode");
+        setInfoMsg(`If ${target} has a Vanta account, a 6-digit code has been sent. It expires in about 15 minutes.`);
+      } else {
+        setErrMsg(msg || "Could not send the reset code. Please try again.");
+      }
+    }
+    setLoading(false);
+  }
+
+  // Step 2 of forgot-password: the code plus a new password, in one call —
+  // convex-auth verifies and signs in at the same time on success.
+  async function handleVerifyCode(e) {
+    e.preventDefault();
+    if (!code.trim() || !newPassword) return;
+    if (newPassword !== newConfirm) { setErrMsg("Passwords do not match."); return; }
+    if (newPassword.length < 8)     { setErrMsg("Password must be at least 8 characters."); return; }
+    setLoading(true); setErrMsg("");
+    try {
+      await signIn("password", {
+        email: email.trim().toLowerCase(),
+        code: code.trim(),
+        newPassword,
+        flow: "reset-verification",
+      });
+      // On success the app re-renders signed in — nothing further to do here.
+    } catch {
+      // Deliberately one message for a wrong code, an expired code, and an
+      // unrecognised email — same reasoning as the request step above.
+      setErrMsg("That code is incorrect or has expired. Request a new one below.");
+    }
+    setLoading(false);
+  }
+
   const inputStyle = {
     width:"100%", padding:"13px 16px",
     background:"#1A1A1A", border:"1.5px solid rgba(255,255,255,0.08)",
@@ -94,7 +155,22 @@ export default function Landing() {
     color:"rgba(255,255,255,0.38)", letterSpacing:1.5,
     textTransform:"uppercase", marginBottom:8,
   };
+  const focusHandlers = {
+    onFocus: e=>e.target.style.borderColor=O_BORDER,
+    onBlur:  e=>e.target.style.borderColor="rgba(255,255,255,0.08)",
+  };
+  const submitBtnStyle = (disabled) => ({
+    marginTop:22, width:"100%", padding:"14px 24px",
+    background: disabled ? "rgba(255,255,255,0.06)" : O,
+    color: disabled ? "rgba(255,255,255,0.25)" : "#fff",
+    border:"none", borderRadius:10, fontSize:14, fontWeight:700,
+    cursor: disabled ? "default" : "pointer", letterSpacing:0.5,
+    transition:"background 0.15s, opacity 0.15s", fontFamily:"inherit",
+  });
+
   const disabled = loading || !email.trim() || !password || (creating && !confirm);
+  const disabledRequest = loading || !email.trim();
+  const disabledVerify  = loading || !code.trim() || !newPassword || !newConfirm;
 
   return (
     <div style={{ minHeight:"100vh", background:"#080808", color:"#fff", fontFamily:"'Lato', sans-serif", overflowX:"hidden", position:"relative" }}>
@@ -179,66 +255,161 @@ export default function Landing() {
 
             <div style={{ marginBottom:28 }}>
               <h2 style={{ fontSize:20, fontWeight:800, color:"#fff", margin:"0 0 8px", letterSpacing:"-0.3px" }}>
-                {creating ? "Create your password" : "Welcome back"}
+                {creating ? "Create your password"
+                  : mode === "forgotEmail" ? "Reset your password"
+                  : mode === "forgotCode"  ? "Enter your code"
+                  : "Welcome back"}
               </h2>
               <p style={{ fontSize:13, color:"rgba(255,255,255,0.38)", lineHeight:1.65, margin:0 }}>
                 {creating
                   ? <>You've been approved for Vanta. Set a password for <span style={{ color:O, fontWeight:700 }}>{email || "your email"}</span> to activate your account.</>
+                  : mode === "forgotEmail"
+                  ? "Enter the email on your Vanta account and we'll send a 6-digit code to reset your password."
+                  : mode === "forgotCode"
+                  ? (infoMsg || "Enter the code we sent, along with a new password.")
                   : "Sign in to review your pipeline, portfolio signals and investment priorities."}
               </p>
             </div>
 
-            <form onSubmit={handleSubmit}>
-              <div style={{ marginBottom:16 }}>
-                <label style={labelStyle}>Email address</label>
-                <input type="email" value={email} onChange={e=>setEmail(e.target.value)}
-                  placeholder="you@trium.ng" required disabled={loading || (creating && !!INVITE_PARAMS.email)}
-                  style={{ ...inputStyle, opacity: creating && INVITE_PARAMS.email ? 0.65 : 1 }}
-                  onFocus={e=>e.target.style.borderColor=O_BORDER}
-                  onBlur={e=>e.target.style.borderColor="rgba(255,255,255,0.08)"}
-                />
-              </div>
-
-              <div style={{ marginBottom: creating ? 16 : 0 }}>
-                <label style={labelStyle}>Password</label>
-                <input type="password" value={password} onChange={e=>setPassword(e.target.value)}
-                  placeholder={creating ? "Min. 8 characters" : "••••••••"} required disabled={loading}
-                  style={inputStyle}
-                  onFocus={e=>e.target.style.borderColor=O_BORDER}
-                  onBlur={e=>e.target.style.borderColor="rgba(255,255,255,0.08)"}
-                />
-              </div>
-
-              {creating && (
-                <div>
-                  <label style={labelStyle}>Confirm password</label>
-                  <input type="password" value={confirm} onChange={e=>setConfirm(e.target.value)}
-                    placeholder="Re-enter password" required disabled={loading}
-                    style={inputStyle}
-                    onFocus={e=>e.target.style.borderColor=O_BORDER}
-                    onBlur={e=>e.target.style.borderColor="rgba(255,255,255,0.08)"}
+            {/* ── Sign in / create password ── */}
+            {!forgot && (
+              <form onSubmit={handleSubmit}>
+                <div style={{ marginBottom:16 }}>
+                  <label style={labelStyle}>Email address</label>
+                  <input type="email" value={email} onChange={e=>setEmail(e.target.value)}
+                    placeholder="you@trium.ng" required disabled={loading || (creating && !!INVITE_PARAMS.email)}
+                    style={{ ...inputStyle, opacity: creating && INVITE_PARAMS.email ? 0.65 : 1 }}
+                    {...focusHandlers}
                   />
                 </div>
-              )}
 
-              {errMsg && (
-                <div style={{ display:"flex", alignItems:"flex-start", gap:8, background:"rgba(239,68,68,0.08)", border:"1px solid rgba(239,68,68,0.2)", borderRadius:8, padding:"10px 14px", marginTop:14 }}>
-                  <span style={{ color:"#F97316", fontSize:13, lineHeight:1.5 }}>{errMsg}</span>
+                <div style={{ marginBottom: creating ? 16 : 8 }}>
+                  <div style={{ display:"flex", alignItems:"baseline", justifyContent:"space-between" }}>
+                    <label style={labelStyle}>Password</label>
+                    {!creating && (
+                      <button type="button" onClick={()=>{ switchMode("forgotEmail"); }}
+                        style={{ background:"none", border:"none", color:"rgba(255,255,255,0.4)", cursor:"pointer", fontSize:11.5, fontFamily:"inherit", marginBottom:8, padding:0 }}>
+                        Forgot password?
+                      </button>
+                    )}
+                  </div>
+                  <PasswordInput value={password} onChange={e=>setPassword(e.target.value)}
+                    placeholder={creating ? "Min. 8 characters" : "••••••••"} required disabled={loading}
+                    style={inputStyle}
+                    {...focusHandlers}
+                  />
                 </div>
-              )}
 
-              <button type="submit" disabled={disabled}
-                style={{ marginTop:22, width:"100%", padding:"14px 24px", background: disabled ? "rgba(255,255,255,0.06)" : O, color: disabled ? "rgba(255,255,255,0.25)" : "#fff", border:"none", borderRadius:10, fontSize:14, fontWeight:700, cursor: disabled ? "default" : "pointer", letterSpacing:0.5, transition:"background 0.15s, opacity 0.15s", fontFamily:"inherit" }}>
-                {loading
-                  ? (creating ? "Creating your account…" : "Signing in…")
-                  : (creating ? "Create password & sign in →" : "Sign in →")}
-              </button>
-            </form>
+                {creating && (
+                  <div>
+                    <label style={labelStyle}>Confirm password</label>
+                    <PasswordInput value={confirm} onChange={e=>setConfirm(e.target.value)}
+                      placeholder="Re-enter password" required disabled={loading}
+                      style={inputStyle}
+                      {...focusHandlers}
+                    />
+                  </div>
+                )}
+
+                {errMsg && (
+                  <div style={{ display:"flex", alignItems:"flex-start", gap:8, background:"rgba(239,68,68,0.08)", border:"1px solid rgba(239,68,68,0.2)", borderRadius:8, padding:"10px 14px", marginTop:14 }}>
+                    <span style={{ color:"#F97316", fontSize:13, lineHeight:1.5 }}>{errMsg}</span>
+                  </div>
+                )}
+
+                <button type="submit" disabled={disabled} style={submitBtnStyle(disabled)}>
+                  {loading
+                    ? (creating ? "Creating your account…" : "Signing in…")
+                    : (creating ? "Create password & sign in →" : "Sign in →")}
+                </button>
+              </form>
+            )}
+
+            {/* ── Forgot password, step 1: request a code ── */}
+            {mode === "forgotEmail" && (
+              <form onSubmit={handleRequestCode}>
+                <div>
+                  <label style={labelStyle}>Email address</label>
+                  <input type="email" value={email} onChange={e=>setEmail(e.target.value)}
+                    placeholder="you@trium.ng" required disabled={loading}
+                    style={inputStyle} autoFocus
+                    {...focusHandlers}
+                  />
+                </div>
+
+                {errMsg && (
+                  <div style={{ display:"flex", alignItems:"flex-start", gap:8, background:"rgba(239,68,68,0.08)", border:"1px solid rgba(239,68,68,0.2)", borderRadius:8, padding:"10px 14px", marginTop:14 }}>
+                    <span style={{ color:"#F97316", fontSize:13, lineHeight:1.5 }}>{errMsg}</span>
+                  </div>
+                )}
+
+                <button type="submit" disabled={disabledRequest} style={submitBtnStyle(disabledRequest)}>
+                  {loading ? "Sending code…" : "Send reset code →"}
+                </button>
+              </form>
+            )}
+
+            {/* ── Forgot password, step 2: code + new password ── */}
+            {mode === "forgotCode" && (
+              <form onSubmit={handleVerifyCode}>
+                <div style={{ marginBottom:16 }}>
+                  <label style={labelStyle}>6-digit code</label>
+                  <input
+                    value={code}
+                    onChange={e=>setCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
+                    placeholder="000000" required disabled={loading} autoFocus
+                    inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+                    style={{ ...inputStyle, letterSpacing:6, fontVariantNumeric:"tabular-nums" }}
+                    {...focusHandlers}
+                  />
+                </div>
+
+                <div style={{ marginBottom:16 }}>
+                  <label style={labelStyle}>New password</label>
+                  <PasswordInput value={newPassword} onChange={e=>setNewPassword(e.target.value)}
+                    placeholder="Min. 8 characters" required disabled={loading}
+                    style={inputStyle}
+                    {...focusHandlers}
+                  />
+                </div>
+
+                <div>
+                  <label style={labelStyle}>Confirm new password</label>
+                  <PasswordInput value={newConfirm} onChange={e=>setNewConfirm(e.target.value)}
+                    placeholder="Re-enter new password" required disabled={loading}
+                    style={inputStyle}
+                    {...focusHandlers}
+                  />
+                </div>
+
+                {errMsg && (
+                  <div style={{ display:"flex", alignItems:"flex-start", gap:8, background:"rgba(239,68,68,0.08)", border:"1px solid rgba(239,68,68,0.2)", borderRadius:8, padding:"10px 14px", marginTop:14 }}>
+                    <span style={{ color:"#F97316", fontSize:13, lineHeight:1.5 }}>{errMsg}</span>
+                  </div>
+                )}
+
+                <button type="submit" disabled={disabledVerify} style={submitBtnStyle(disabledVerify)}>
+                  {loading ? "Resetting…" : "Reset password & sign in →"}
+                </button>
+
+                <button type="button" onClick={handleRequestCode} disabled={loading}
+                  style={{ marginTop:14, width:"100%", background:"none", border:"none", color:"rgba(255,255,255,0.4)", cursor: loading ? "default" : "pointer", fontSize:12.5, fontFamily:"inherit", padding:0, textAlign:"center" }}>
+                  Didn't get it? Send a new code
+                </button>
+              </form>
+            )}
 
             <div style={{ marginTop:20, paddingTop:18, borderTop:"1px solid rgba(255,255,255,0.06)", textAlign:"center" }}>
               {creating ? (
                 <p style={{ fontSize:13, color:"rgba(255,255,255,0.3)", margin:0 }}>
                   Already have an account?{" "}
+                  <button onClick={()=>switchMode("signIn")} style={{ background:"none", border:"none", color:O, cursor:"pointer", fontSize:13, fontWeight:700, padding:0, fontFamily:"inherit" }}>
+                    Sign in
+                  </button>
+                </p>
+              ) : forgot ? (
+                <p style={{ fontSize:13, color:"rgba(255,255,255,0.3)", margin:0 }}>
+                  Remembered it after all?{" "}
                   <button onClick={()=>switchMode("signIn")} style={{ background:"none", border:"none", color:O, cursor:"pointer", fontSize:13, fontWeight:700, padding:0, fontFamily:"inherit" }}>
                     Sign in
                   </button>
