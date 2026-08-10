@@ -16,15 +16,16 @@ import { query } from "./_generated/server";
 import { v } from "convex/values";
 import { requireAdmin } from "./authz";
 
-export type HistorySource = "broadcast" | "onboarding" | "invitation" | "automation";
+export type HistorySource = "broadcast" | "onboarding" | "invitation" | "calendar" | "automation";
 export type HistoryOutcome = "Sent" | "Failed" | "Pending";
 
 /** eventType on emailQueue rows is free text (automation rules name their own),
- *  so anything that isn't one of the two fixed broadcast types is bucketed as
- *  an automation send rather than enumerated one by one. */
+ *  so anything that isn't one of the fixed known types is bucketed as an
+ *  automation send rather than enumerated one by one. */
 function sourceFor(eventType: string | undefined): HistorySource {
   if (eventType === "team.onboarding") return "onboarding";
   if (eventType === "team.broadcast") return "broadcast";
+  if (eventType === "calendar.invite") return "calendar";
   return "automation";
 }
 
@@ -45,7 +46,7 @@ export const list = query({
   args: {
     /** Matches recipient address or subject, case-insensitive. */
     search: v.optional(v.string()),
-    source: v.optional(v.union(v.literal("broadcast"), v.literal("onboarding"), v.literal("invitation"), v.literal("automation"))),
+    source: v.optional(v.union(v.literal("broadcast"), v.literal("onboarding"), v.literal("invitation"), v.literal("calendar"), v.literal("automation"))),
     outcome: v.optional(v.union(v.literal("Sent"), v.literal("Failed"), v.literal("Pending"))),
     limit: v.optional(v.number()),
   },

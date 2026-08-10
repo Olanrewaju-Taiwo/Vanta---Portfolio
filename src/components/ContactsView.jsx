@@ -15,6 +15,7 @@ import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { card, IS, lbl, btn } from "../styles.js";
 import CustomFieldInputs, { formatCustomValue } from "./CustomFieldInputs.jsx";
+import CalendarInviteModal from "./CalendarInviteModal.jsx";
 import { guard } from "../toast.js";
 
 // ── HELPERS ────────────────────────────────────────────────────────────────────
@@ -122,6 +123,7 @@ export default function ContactsView({ isMobile, isEditor = false, focusId, onFo
   const [adding,   setAdding]   = useState(false);
   const [logging,  setLogging]  = useState(false);
   const [editing,  setEditing]  = useState(false);
+  const [invitingCalendar, setInvitingCalendar] = useState(false);
 
   const searched = useQuery(api.contacts.search, term.trim() ? { term } : "skip");
   const listed   = useQuery(api.contacts.list, term.trim() ? "skip" : {});
@@ -170,12 +172,22 @@ export default function ContactsView({ isMobile, isEditor = false, focusId, onFo
             ← Back to Contacts
           </button>
           {isEditor && (
-            <button style={{ ...btn(false, false, true), fontSize: 13 }}
-                    onClick={() => setEditing((v) => !v)}>
-              {editing ? "Cancel edit" : "Edit contact"}
-            </button>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button style={{ ...btn(false, false, true), fontSize: 13 }}
+                      onClick={() => setInvitingCalendar(true)}>
+                📅 Send calendar invite
+              </button>
+              <button style={{ ...btn(false, false, true), fontSize: 13 }}
+                      onClick={() => setEditing((v) => !v)}>
+                {editing ? "Cancel edit" : "Edit contact"}
+              </button>
+            </div>
           )}
         </div>
+
+        {invitingCalendar && (
+          <CalendarInviteModal contact={detail} onClose={() => setInvitingCalendar(false)} />
+        )}
 
         {editing && (
           <EditForm

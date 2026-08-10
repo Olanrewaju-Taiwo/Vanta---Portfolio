@@ -17,6 +17,13 @@
  * directly — they hand a message to `sendEmail` and branch on the result.
  */
 
+export type EmailAttachment = {
+  filename: string;
+  /** Base64-encoded content. */
+  content: string;
+  contentType: string;
+};
+
 export type EmailMessage = {
   to: string;
   cc?: string;
@@ -25,6 +32,8 @@ export type EmailMessage = {
   html?: string;
   /** Where replies should land. Defaults to REPLY_TO when omitted. */
   replyTo?: string;
+  /** e.g. a .ics calendar file — used by calendarInvite.ts. */
+  attachments?: EmailAttachment[];
 };
 
 export type SendResult =
@@ -123,6 +132,9 @@ async function sendViaResend(message: EmailMessage): Promise<SendResult> {
       subject: message.subject,
       ...(message.text ? { text: message.text } : {}),
       ...(message.html ? { html: message.html } : {}),
+      ...(message.attachments?.length
+        ? { attachments: message.attachments.map((a) => ({ filename: a.filename, content: a.content })) }
+        : {}),
     }),
   });
 
@@ -158,6 +170,13 @@ async function sendViaSendGrid(message: EmailMessage): Promise<SendResult> {
       ...(message.replyTo ? { reply_to: parseSender(message.replyTo) } : {}),
       subject: message.subject,
       content,
+      ...(message.attachments?.length
+        ? {
+            attachments: message.attachments.map((a) => ({
+              content: a.content, filename: a.filename, type: a.contentType, disposition: "attachment",
+            })),
+          }
+        : {}),
     }),
   });
 
