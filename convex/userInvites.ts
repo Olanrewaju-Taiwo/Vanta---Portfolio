@@ -123,7 +123,9 @@ export const deliver = internalAction({
 <meta name="color-scheme" content="light only">
 <meta name="supported-color-schemes" content="light only">
 <title>Your Vanta access is ready</title>
+<link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;0,900;1,400&display=swap" rel="stylesheet" type="text/css">
 <style>
+  @import url('https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;0,900;1,400&display=swap');
   @media only screen and (max-width: 620px) {
     .card      { width: 100% !important; }
     .pad       { padding-left: 26px !important; padding-right: 26px !important; }
@@ -152,8 +154,8 @@ export const deliver = internalAction({
             <td class="pad" style="padding:0 8px 22px;">
               <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                 <tr>
-                  <td bgcolor="#F97316" width="38" height="38" align="center" valign="middle" style="background-color:#F97316;border-radius:9px;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:17px;font-weight:bold;line-height:38px;">V</td>
-                  <td style="padding-left:13px;font-family:Arial,Helvetica,sans-serif;color:#141414;font-size:15px;font-weight:bold;letter-spacing:3.4px;line-height:1.35;">
+                  <td bgcolor="#F97316" width="38" height="38" align="center" valign="middle" style="background-color:#F97316;border-radius:9px;color:#ffffff;font-family:'Lato',Arial,Helvetica,sans-serif;font-size:17px;font-weight:bold;line-height:38px;">V</td>
+                  <td style="padding-left:13px;font-family:'Lato',Arial,Helvetica,sans-serif;color:#141414;font-size:15px;font-weight:bold;letter-spacing:3.4px;line-height:1.35;">
                     VANTA<br>
                     <span style="font-size:8.5px;letter-spacing:2.2px;color:#8a877f;font-weight:normal;">BY TRIUM . VENTURE OS</span>
                   </td>
@@ -170,21 +172,21 @@ export const deliver = internalAction({
 
                 <!-- Headline and lead copy -->
                 <tr>
-                  <td class="pad padTop" style="padding:46px 48px 0;font-family:Arial,Helvetica,sans-serif;">
+                  <td class="pad padTop" style="padding:46px 48px 0;font-family:'Lato',Arial,Helvetica,sans-serif;">
                     <h1 class="h1" style="margin:0;color:#141414;font-size:29px;font-weight:bold;letter-spacing:-0.5px;line-height:1.24;">
                       Welcome to Vanta, ${name}.
                     </h1>
                   </td>
                 </tr>
                 <tr>
-                  <td class="pad" style="padding:22px 48px 0;font-family:Arial,Helvetica,sans-serif;">
+                  <td class="pad" style="padding:22px 48px 0;font-family:'Lato',Arial,Helvetica,sans-serif;">
                     <p class="lead" style="margin:0;color:#4a4842;font-size:15.5px;line-height:1.85;text-align:justify;text-justify:inter-word;-webkit-hyphens:auto;hyphens:auto;">
                       Your access to Trium&rsquo;s venture operating system has been approved, and your seat is ready.
                     </p>
                   </td>
                 </tr>
                 <tr>
-                  <td class="pad" style="padding:20px 48px 0;font-family:Arial,Helvetica,sans-serif;">
+                  <td class="pad" style="padding:20px 48px 0;font-family:'Lato',Arial,Helvetica,sans-serif;">
                     <p class="lead" style="margin:0;color:#4a4842;font-size:15.5px;line-height:1.85;text-align:justify;text-justify:inter-word;-webkit-hyphens:auto;hyphens:auto;">
                       Vanta is where the team runs the investment pipeline, portfolio, due diligence and investor
                       relations. Everything lives in one place, so the work stays connected from the first meeting
@@ -198,7 +200,7 @@ export const deliver = internalAction({
                   <td class="pad" style="padding:34px 48px 0;">
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                       <tr>
-                        <td class="panel" bgcolor="#faf9f5" style="background-color:#faf9f5;border:1px solid #eeece4;border-radius:12px;padding:30px 32px;font-family:Arial,Helvetica,sans-serif;">
+                        <td class="panel" bgcolor="#faf9f5" style="background-color:#faf9f5;border:1px solid #eeece4;border-radius:12px;padding:30px 32px;font-family:'Lato',Arial,Helvetica,sans-serif;">
 
                           <div style="color:#8a877f;font-size:10px;font-weight:bold;letter-spacing:1.9px;text-transform:uppercase;">
                             Getting started
@@ -206,22 +208,22 @@ export const deliver = internalAction({
 
                           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
                             <tr>
-                              <td width="26" valign="top" style="font-family:Arial,Helvetica,sans-serif;color:#F97316;font-size:15px;font-weight:bold;line-height:1.75;">1</td>
-                              <td valign="top" style="font-family:Arial,Helvetica,sans-serif;color:#33312c;font-size:14.5px;line-height:1.75;text-align:justify;text-justify:inter-word;">
+                              <td width="26" valign="top" style="font-family:'Lato',Arial,Helvetica,sans-serif;color:#F97316;font-size:15px;font-weight:bold;line-height:1.75;">1</td>
+                              <td valign="top" style="font-family:'Lato',Arial,Helvetica,sans-serif;color:#33312c;font-size:14.5px;line-height:1.75;text-align:justify;text-justify:inter-word;">
                                 Create your password using the button below. It only takes a moment.
                               </td>
                             </tr>
                             <tr><td colspan="2" height="16" style="height:16px;line-height:16px;font-size:0;">&nbsp;</td></tr>
                             <tr>
-                              <td width="26" valign="top" style="font-family:Arial,Helvetica,sans-serif;color:#F97316;font-size:15px;font-weight:bold;line-height:1.75;">2</td>
-                              <td valign="top" style="font-family:Arial,Helvetica,sans-serif;color:#33312c;font-size:14.5px;line-height:1.75;text-align:justify;text-justify:inter-word;">
+                              <td width="26" valign="top" style="font-family:'Lato',Arial,Helvetica,sans-serif;color:#F97316;font-size:15px;font-weight:bold;line-height:1.75;">2</td>
+                              <td valign="top" style="font-family:'Lato',Arial,Helvetica,sans-serif;color:#33312c;font-size:14.5px;line-height:1.75;text-align:justify;text-justify:inter-word;">
                                 Sign in with this address, <strong style="color:#141414;">${safeEmail}</strong>. It is also your username.
                               </td>
                             </tr>
                             <tr><td colspan="2" height="16" style="height:16px;line-height:16px;font-size:0;">&nbsp;</td></tr>
                             <tr>
-                              <td width="26" valign="top" style="font-family:Arial,Helvetica,sans-serif;color:#F97316;font-size:15px;font-weight:bold;line-height:1.75;">3</td>
-                              <td valign="top" style="font-family:Arial,Helvetica,sans-serif;color:#33312c;font-size:14.5px;line-height:1.75;text-align:justify;text-justify:inter-word;">
+                              <td width="26" valign="top" style="font-family:'Lato',Arial,Helvetica,sans-serif;color:#F97316;font-size:15px;font-weight:bold;line-height:1.75;">3</td>
+                              <td valign="top" style="font-family:'Lato',Arial,Helvetica,sans-serif;color:#33312c;font-size:14.5px;line-height:1.75;text-align:justify;text-justify:inter-word;">
                                 Have a look around. Your workspaces are already set up and waiting for you.
                               </td>
                             </tr>
@@ -239,7 +241,7 @@ export const deliver = internalAction({
                     <table role="presentation" class="cta" cellpadding="0" cellspacing="0" border="0" width="100%">
                       <tr>
                         <td bgcolor="#F97316" align="center" style="background-color:#F97316;border-radius:11px;">
-                          <a href="${signupUrl}" style="display:inline-block;padding:17px 34px;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:15.5px;font-weight:bold;letter-spacing:0.2px;text-decoration:none;">
+                          <a href="${signupUrl}" style="display:inline-block;padding:17px 34px;color:#ffffff;font-family:'Lato',Arial,Helvetica,sans-serif;font-size:15.5px;font-weight:bold;letter-spacing:0.2px;text-decoration:none;">
                             Create your password&nbsp;&nbsp;&rarr;
                           </a>
                         </td>
@@ -250,7 +252,7 @@ export const deliver = internalAction({
 
                 <!-- Fallback link -->
                 <tr>
-                  <td class="pad" style="padding:22px 48px 0;font-family:Arial,Helvetica,sans-serif;">
+                  <td class="pad" style="padding:22px 48px 0;font-family:'Lato',Arial,Helvetica,sans-serif;">
                     <p style="margin:0;color:#8a877f;font-size:12.5px;line-height:1.8;">
                       If the button does not work, copy this link into your browser:
                       <br>
@@ -266,7 +268,7 @@ export const deliver = internalAction({
                   </td>
                 </tr>
                 <tr>
-                  <td class="pad" style="padding:26px 48px 0;font-family:Arial,Helvetica,sans-serif;">
+                  <td class="pad" style="padding:26px 48px 0;font-family:'Lato',Arial,Helvetica,sans-serif;">
                     <p style="margin:0;color:#6b6862;font-size:12.5px;line-height:1.9;text-align:justify;text-justify:inter-word;">
                       This invitation is personal to ${safeEmail}. It can be used once, and it expires on
                       <strong style="color:#33312c;">${expiryDate}</strong>. If you were not expecting it, you can
@@ -275,7 +277,7 @@ export const deliver = internalAction({
                   </td>
                 </tr>
                 <tr>
-                  <td class="pad padBottom" style="padding:18px 48px 46px;font-family:Arial,Helvetica,sans-serif;">
+                  <td class="pad padBottom" style="padding:18px 48px 46px;font-family:'Lato',Arial,Helvetica,sans-serif;">
                     <p style="margin:0;color:#6b6862;font-size:12.5px;line-height:1.9;text-align:justify;text-justify:inter-word;">
                       ${helpLine}
                     </p>
@@ -289,7 +291,7 @@ export const deliver = internalAction({
 
           <!-- Footer, on the cream page background -->
           <tr>
-            <td align="center" style="padding:26px 16px 0;font-family:Arial,Helvetica,sans-serif;font-size:10.5px;color:#9a978f;letter-spacing:0.4px;line-height:1.7;">
+            <td align="center" style="padding:26px 16px 0;font-family:'Lato',Arial,Helvetica,sans-serif;font-size:10.5px;color:#9a978f;letter-spacing:0.4px;line-height:1.7;">
               &copy; ${year} Trium Limited. Confidential and proprietary.
             </td>
           </tr>

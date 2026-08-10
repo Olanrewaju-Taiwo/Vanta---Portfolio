@@ -28,7 +28,12 @@ const PAGE_BG  = "#f4f4f0";
 const PANEL_BG = "#faf9f5";
 const HAIRLINE = "#eeece4";
 const BORDER   = "#e8e6df";
-const FONT     = "Arial,Helvetica,sans-serif";
+// Lato is the app's brand font, with the same web-safe fallback chain email
+// always needs: Outlook's desktop renderer (Word) ignores @font-face and
+// <link> in <head> entirely and falls back straight to Arial, so the chain
+// is what actually keeps the email legible there rather than a nice-to-have.
+const FONT     = "'Lato', Arial, Helvetica, sans-serif";
+const FONT_LINK = `<link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;0,900;1,400&display=swap" rel="stylesheet" type="text/css">`;
 
 /** Justified body copy. Used for every prose paragraph in every email. */
 const PROSE = `margin:0;color:${BODY};font-size:15.5px;line-height:1.85;text-align:justify;text-justify:inter-word;-webkit-hyphens:auto;hyphens:auto;`;
@@ -225,7 +230,9 @@ export function renderEmail(c: EmailContent) {
 <meta name="color-scheme" content="light only">
 <meta name="supported-color-schemes" content="light only">
 <title>${escapeHtml(c.title)}</title>
+${FONT_LINK}
 <style>
+  @import url('https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;0,900;1,400&display=swap');
   @media only screen and (max-width: 620px) {
     .card      { width: 100% !important; }
     .pad       { padding-left: 26px !important; padding-right: 26px !important; }

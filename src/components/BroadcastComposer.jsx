@@ -28,7 +28,8 @@ import { confirmDialog } from "./ui/DialogHost.jsx";
 import { toastError, toastSuccess } from "../toast.js";
 
 const FONTS = [
-  { label: "Arial (default)", value: "Arial, Helvetica, sans-serif" },
+  { label: "Lato (Vanta brand)", value: "'Lato', Arial, Helvetica, sans-serif" },
+  { label: "Arial", value: "Arial, Helvetica, sans-serif" },
   { label: "Georgia", value: "Georgia, 'Times New Roman', serif" },
   { label: "Verdana", value: "Verdana, Geneva, sans-serif" },
   { label: "Tahoma", value: "Tahoma, Geneva, sans-serif" },
@@ -256,7 +257,7 @@ export default function BroadcastComposer({ isMobile }) {
               data-placeholder="Write the message…"
               style={{
                 ...IS, minHeight: 220, padding: "14px 16px", lineHeight: 1.7,
-                fontFamily: "Arial, Helvetica, sans-serif", fontSize: 15, cursor: "text",
+                fontFamily: "'Lato', Arial, Helvetica, sans-serif", fontSize: 15, cursor: "text",
                 overflowY: "auto",
               }}
             />
