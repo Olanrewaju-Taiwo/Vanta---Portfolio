@@ -12,11 +12,12 @@
  *     with twenty addresses in `to` shows everyone the full list.
  */
 
-import { internalAction, internalMutation, internalQuery } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { sendEmail, resolveProvider, noProviderMessage } from "./emailProvider";
-import { renderEmail, renderText, escapeHtml, type EmailContent } from "./emailTemplate";
+import { renderEmail, renderText, escapeHtml, sanitizeEditorHtml, type EmailContent } from "./emailTemplate";
+import { requireSuperAdmin } from "./authz";
 
 /** Everyone with a role, which is the definition of "the team". */
 export const recipients = internalQuery({
@@ -177,5 +178,139 @@ export const sendTeamAnnouncement = internalAction({
       else { failed++; errors.push(`${person.email}: ${result.error}`); }
     }
     return { sent, failed, errors: errors.slice(0, 10) };
+  },
+});
+
+// ══════════════════════════════════════════════════════════════════════════
+// CUSTOM BROADCAST — composed in the app by a super admin
+//
+// The onboarding announcement above is fixed copy, deployed with the app.
+// This is the other half: whatever a super admin writes in the Broadcast
+// Email composer, with its own font/size/alignment choices, still wrapped in
+// the same Vanta letterhead and footer so it never looks like a different
+// product sent it.
+// ══════════════════════════════════════════════════════════════════════════
+
+const CUSTOM_FOOTNOTES = [
+  "Vanta holds commercially sensitive information about Trium, our ventures, our investors and our counterparties. Please treat everything in it as confidential, and do not forward screens or exports outside the firm.",
+];
+
+/** Builds the shared EmailContent from what the composer sent, so preview and delivery can never drift apart. */
+function customContent(args: {
+  heading?: string; subject: string; bodyHtml: string;
+  preheader?: string; ctaLabel?: string; ctaUrl?: string;
+}): EmailContent {
+  const clean = sanitizeEditorHtml(args.bodyHtml);
+  // Preheader is the inbox preview line; fall back to the body's own text so
+  // there is always something sensible there even if nobody thought to set one.
+  const fallbackPreheader = clean.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
+  return {
+    preheader: args.preheader?.trim() || fallbackPreheader || args.subject,
+    title: args.subject,
+    heading: escapeHtml(args.heading?.trim() || args.subject),
+    lead: [],
+    bodyHtml: clean,
+    // Escaped even though it's a URL, not prose: it lands inside an href="..."
+    // attribute, and an admin-pasted link containing a stray quote could
+    // otherwise break out of it.
+    cta: args.ctaLabel?.trim() && args.ctaUrl?.trim()
+      ? { label: escapeHtml(args.ctaLabel.trim()), url: escapeHtml(args.ctaUrl.trim()) }
+      : undefined,
+    footnotes: CUSTOM_FOOTNOTES,
+  };
+}
+
+/**
+ * Exact render of what a custom broadcast would look like, for the composer's
+ * live preview. Read-only — no email is sent and nothing is written — so the
+ * UI can call this on every pause in typing without any send-side effect.
+ *
+ * Uses the same customContent + renderEmail path sendCustom does, which is
+ * what makes this a true preview rather than an approximation of one.
+ */
+export const previewCustom = query({
+  args: {
+    heading: v.optional(v.string()), subject: v.string(), bodyHtml: v.string(),
+    preheader: v.optional(v.string()), ctaLabel: v.optional(v.string()), ctaUrl: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await requireSuperAdmin(ctx);
+    const content = customContent(args);
+    const roleCount = (await ctx.db.query("userRoles").collect()).length;
+    return { html: renderEmail(content), text: renderText(content), recipientCount: roleCount };
+  },
+});
+
+export const deliverCustom = internalAction({
+  args: {
+    heading: v.optional(v.string()), subject: v.string(), bodyHtml: v.string(),
+    preheader: v.optional(v.string()), ctaLabel: v.optional(v.string()), ctaUrl: v.optional(v.string()),
+    only: v.optional(v.array(v.string())),
+  },
+  handler: async (ctx, args) => {
+    if (!resolveProvider()) return { sent: 0, failed: 0, error: noProviderMessage() };
+
+    const all = await ctx.runQuery(internal.broadcast.recipients, {});
+    const filter = args.only?.map((e) => e.toLowerCase());
+    const list = filter ? all.filter((r) => filter.includes(r.email.toLowerCase())) : all;
+
+    const seen = new Set<string>();
+    const targets = list.filter((r) => {
+      const k = r.email.toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+
+    const content = customContent(args);
+    const html = renderEmail(content);
+    const text = renderText(content);
+
+    let sent = 0, failed = 0;
+    const errors: string[] = [];
+    for (const person of targets) {
+      const result = await sendEmail({ to: person.email, subject: args.subject, html, text });
+      await ctx.runMutation(internal.broadcast.record, {
+        to: person.email,
+        subject: args.subject,
+        status: result.ok ? "Sent" : "Failed",
+        error: result.ok ? undefined : result.error,
+        eventType: "team.broadcast",
+      });
+      if (result.ok) sent++;
+      else { failed++; errors.push(`${person.email}: ${result.error}`); }
+    }
+    return { sent, failed, errors: errors.slice(0, 10) };
+  },
+});
+
+/**
+ * Public entry point for the composer's Send button. Super admin only —
+ * enforced here, not just by hiding the nav item, since the nav is a
+ * convenience and the check in the code is the actual gate.
+ *
+ * A mutation can't call fetch, so this validates and hands off to
+ * deliverCustom via the scheduler; the composer watches engine.outbox for
+ * the sends landing rather than waiting on this call to finish.
+ */
+export const sendCustom = mutation({
+  args: {
+    heading: v.optional(v.string()), subject: v.string(), bodyHtml: v.string(),
+    preheader: v.optional(v.string()), ctaLabel: v.optional(v.string()), ctaUrl: v.optional(v.string()),
+    /** Restrict to specific addresses — used for "send a test to me first". */
+    only: v.optional(v.array(v.string())),
+  },
+  handler: async (ctx, args) => {
+    await requireSuperAdmin(ctx);
+    if (!args.subject.trim()) throw new Error("A subject line is required.");
+    const textOnly = sanitizeEditorHtml(args.bodyHtml).replace(/<[^>]+>/g, "").trim();
+    if (!textOnly) throw new Error("The message body is empty.");
+
+    const roleCount = (await ctx.db.query("userRoles").collect()).length;
+    const recipientCount = args.only?.length || roleCount;
+    if (recipientCount === 0) throw new Error("There is nobody to send this to yet.");
+
+    await ctx.scheduler.runAfter(0, internal.broadcast.deliverCustom, args);
+    return { scheduled: true, recipientCount };
   },
 });

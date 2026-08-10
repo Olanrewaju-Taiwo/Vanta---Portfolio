@@ -24,7 +24,7 @@ const NARROW = 64;
 const LS_KEY = "vanta.nav.collapsed";
 
 /** Grouped navigation map — mirrors the Home command centre. */
-const NAV_SECTIONS = (isAdmin) => [
+const NAV_SECTIONS = (isAdmin, isSuperAdmin) => [
   {
     label: "Portfolio",
     items: [
@@ -74,6 +74,7 @@ const NAV_SECTIONS = (isAdmin) => [
     label: "Admin",
     items: [
       { id: "team",        icon: "admin_panel_settings", label: "Team Access" },
+      ...(isSuperAdmin ? [{ id: "broadcast", icon: "campaign", label: "Broadcast Email" }] : []),
       { id: "automations", icon: "bolt",                 label: "Automations" },
       { id: "fields",      icon: "tune",                 label: "Custom Fields" },
       { id: "config",      icon: "settings",             label: "Display Settings" },
@@ -316,7 +317,7 @@ function NotificationBell({ iconBtn }) {
 
 export default function SideNav({
   currentLabel, currentView, onHome, onNav, onBack, onForward,
-  onToggleTheme, onSignOut, dark, isAdmin, isMobile, onAdminAccess, onExitAdmin,
+  onToggleTheme, onSignOut, dark, isAdmin, isSuperAdmin, isMobile, onAdminAccess, onExitAdmin,
   onSearchPick,
 }) {
   const [collapsed, setCollapsed] = useState(() => {
@@ -405,7 +406,7 @@ export default function SideNav({
             onExpand={() => setCollapsed(false)}
             onPick={(hit) => { setDrawer(false); onSearchPick?.(hit); }}
           />
-          {NAV_SECTIONS(isAdmin).map((section, si) => (
+          {NAV_SECTIONS(isAdmin, isSuperAdmin).map((section, si) => (
             <div key={section.label} style={{ marginBottom: 10 }}>
               {collapsed && !isMobile ? (
                 si > 0 && <div style={{ height: 1, background: "var(--cardBorder)", margin: "10px 8px" }} />

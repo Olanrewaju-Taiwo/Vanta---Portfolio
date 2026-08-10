@@ -206,6 +206,13 @@
       border:1px solid var(--cardBorder);
     }
 
+    /* ── CONTENTEDITABLE PLACEHOLDER — Broadcast Email composer ── */
+    [contenteditable][data-placeholder]:empty:before{
+      content:attr(data-placeholder);
+      color:var(--textDim);
+      pointer-events:none;
+    }
+
     /* ── GLASS UTILITY ── */
     .glass{
       background:var(--glassBg);

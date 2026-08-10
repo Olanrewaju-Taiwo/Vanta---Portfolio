@@ -56,12 +56,46 @@ export type EmailContent = {
   /** Opening paragraphs, before any panel. */
   lead: string[];
   code?: CodeBlock;
+  /**
+   * Free-form HTML from the in-app rich text composer (broadcast.ts). The
+   * editor writes inline styles directly onto spans and paragraphs — font
+   * size, alignment, bold, colour — so this is dropped in with only the
+   * shell's default font/colour/line-height as a base for the cascade to
+   * override. Sanitised with sanitizeEditorHtml before it ever reaches here.
+   */
+  bodyHtml?: string;
   panel?: Panel;
   sections?: Section[];
   cta?: { label: string; url: string };
   /** Small print under the divider. */
   footnotes?: string[];
 };
+
+/**
+ * Strip anything from admin-composed HTML that could execute or navigate
+ * somewhere unexpected once it lands in an email client, while leaving the
+ * inline styles the rich text toolbar writes (font-size, text-align, bold,
+ * colour) untouched — those are the entire point of the composer.
+ *
+ * This isn't a defence against a hostile caller — only a super admin can
+ * reach it, and Convex validates that server-side before this ever runs.
+ * It's a safety net for the ordinary way this gets dangerous: someone pastes
+ * in content copied from a webpage that happens to carry a <script> or a
+ * tracking <iframe> along with the text they wanted.
+ */
+export function sanitizeEditorHtml(html: string): string {
+  return String(html || "")
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<(iframe|object|embed|link|meta|form|base)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .replace(/<(iframe|object|embed|link|meta|form|base)\b[^>]*\/?>/gi, "")
+    // Event handler attributes: onclick="...", onerror='...', etc.
+    .replace(/\son\w+\s*=\s*"[^"]*"/gi, "")
+    .replace(/\son\w+\s*=\s*'[^']*'/gi, "")
+    // javascript: / data: URLs in href/src.
+    .replace(/\s(href|src)\s*=\s*"(javascript|data):[^"]*"/gi, "")
+    .replace(/\s(href|src)\s*=\s*'(javascript|data):[^']*'/gi, "");
+}
 
 function paragraphs(list: string[], pad = "20px 48px 0") {
   return list
@@ -229,6 +263,7 @@ export function renderEmail(c: EmailContent) {
 
             ${paragraphs(c.lead, "22px 48px 0")}
             ${c.code ? renderCode(c.code) : ""}
+            ${c.bodyHtml ? `<tr><td class="pad" style="padding:22px 48px 0;font-family:${FONT};color:${BODY};font-size:15.5px;line-height:1.8;">${c.bodyHtml}</td></tr>` : ""}
             ${c.panel ? renderPanel(c.panel) : ""}
             ${(c.sections ?? []).map(renderSection).join("\n")}
             ${cta}
@@ -259,8 +294,19 @@ export function renderText(c: EmailContent) {
     .replace(/&amp;/g, "&").replace(/&rsquo;/g, "'").replace(/&mdash;/g, "-")
     .replace(/&bull;/g, "-").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
 
+  // The editor's own tags carry line structure that plain tag-stripping would
+  // collapse into one run-on paragraph, so block boundaries become newlines
+  // before the rest of the markup is stripped away.
+  const stripBlock = (s: string) => strip(
+    String(s || "")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(p|div|li|h[1-6])>/gi, "\n")
+      .replace(/<li[^>]*>/gi, "- "),
+  ).replace(/\n{3,}/g, "\n\n").trim();
+
   const out: string[] = [strip(c.heading), ""];
   for (const p of c.lead) out.push(strip(p), "");
+  if (c.bodyHtml) out.push(stripBlock(c.bodyHtml), "");
   if (c.code) {
     out.push(c.code.value, "");
     if (c.code.caption) out.push(strip(c.code.caption), "");
