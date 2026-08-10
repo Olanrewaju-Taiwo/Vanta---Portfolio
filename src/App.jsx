@@ -60,6 +60,7 @@ const RiskRadar           = React.lazy(() => import("./components/RiskRadar.jsx"
 const MonthlyReport       = React.lazy(() => import("./components/MonthlyReport.jsx"));
 const TeamAccess          = React.lazy(() => import("./components/TeamAccess.jsx"));
 const BroadcastComposer   = React.lazy(() => import("./components/BroadcastComposer.jsx"));
+const EmailHistoryView    = React.lazy(() => import("./components/EmailHistoryView.jsx"));
 const AiAsk               = React.lazy(() => import("./components/AiAsk.jsx"));
 const Decisions           = React.lazy(() => import("./components/Decisions.jsx"));
 const ServicesView        = React.lazy(() => import("./components/ServicesView.jsx"));
@@ -104,6 +105,7 @@ const VIEW_LABELS = {
   fundraising: "Fundraising Pipeline",
   team:        "Team Access",
   broadcast:   "Broadcast Email",
+  emailHistory: "Email History",
   config:      "Display Settings",
   activity:    "Activity",
   mpr:         "Single View",
@@ -275,6 +277,7 @@ export default function App() {
     "/fundraising": "fundraising",
     "/team":        "team",
     "/broadcast":   "broadcast",
+    "/email-history": "emailHistory",
     "/config":      "config",
     "/activity":    "activity",
     "/mpr":         "mpr",
@@ -920,6 +923,8 @@ export default function App() {
         return isAdmin ? <TeamAccess /> : null;
       case "broadcast":
         return isSuperAdmin ? <BroadcastComposer /> : null;
+      case "emailHistory":
+        return isAdmin ? <EmailHistoryView /> : null;
       case "config":
         return isAdmin ? <AppConfig /> : null;
       case "activity":

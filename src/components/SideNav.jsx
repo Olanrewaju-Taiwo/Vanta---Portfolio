@@ -75,6 +75,7 @@ const NAV_SECTIONS = (isAdmin, isSuperAdmin) => [
     items: [
       { id: "team",        icon: "admin_panel_settings", label: "Team Access" },
       ...(isSuperAdmin ? [{ id: "broadcast", icon: "campaign", label: "Broadcast Email" }] : []),
+      { id: "emailHistory", icon: "mail",                label: "Email History" },
       { id: "automations", icon: "bolt",                 label: "Automations" },
       { id: "fields",      icon: "tune",                 label: "Custom Fields" },
       { id: "config",      icon: "settings",             label: "Display Settings" },

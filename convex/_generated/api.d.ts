@@ -23,6 +23,7 @@ import type * as contacts from "../contacts.js";
 import type * as decisions from "../decisions.js";
 import type * as diligence from "../diligence.js";
 import type * as documents from "../documents.js";
+import type * as emailHistory from "../emailHistory.js";
 import type * as emailIngest from "../emailIngest.js";
 import type * as emailProvider from "../emailProvider.js";
 import type * as emailTemplate from "../emailTemplate.js";
@@ -71,6 +72,7 @@ declare const fullApi: ApiFromModules<{
   decisions: typeof decisions;
   diligence: typeof diligence;
   documents: typeof documents;
+  emailHistory: typeof emailHistory;
   emailIngest: typeof emailIngest;
   emailProvider: typeof emailProvider;
   emailTemplate: typeof emailTemplate;
