@@ -3,7 +3,10 @@
  *
  * Super-admin-only. Writes one email — subject, heading, an optional button,
  * and a rich text body with its own font, size, colour and alignment choices
- * — and sends it to everyone who holds a role in Vanta.
+ * — and sends it to whoever is picked from three recipient groups: onboarded
+ * users, contacts from the CRM, and hand-typed external addresses for people
+ * outside Vanta entirely. Nothing is included by an implicit "everyone"
+ * default; every recipient was opted in.
  *
  * The write-up never touches the Vanta letterhead directly: everything typed
  * here becomes `bodyHtml` on the shared EmailContent shape (convex/emailTemplate.ts)
@@ -26,6 +29,59 @@ import { api } from "../../convex/_generated/api";
 import { card, IS, lbl, btn } from "../styles.js";
 import { confirmDialog } from "./ui/DialogHost.jsx";
 import { toastError, toastSuccess } from "../toast.js";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * One recipient-group picker: a search box, select-all/none, and a scrolling
+ * checklist. Used for both onboarded users and contacts — the same shape,
+ * just a different source list, which is why this isn't three copies of the
+ * same markup with different field names.
+ */
+function PickerList({ items, selected, onToggle, onSelectAll, onDeselectAll, emptyText, placeholder }) {
+  const [term, setTerm] = useState("");
+  const filtered = useMemo(() => {
+    const t = term.trim().toLowerCase();
+    if (!t) return items;
+    return items.filter((it) => it.label.toLowerCase().includes(t) || it.sub?.toLowerCase().includes(t));
+  }, [items, term]);
+
+  if (items.length === 0) {
+    return <div style={{ fontSize: 12.5, color: "var(--textDim)", padding: "8px 2px" }}>{emptyText}</div>;
+  }
+
+  return (
+    <div>
+      <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+        <input
+          style={{ ...IS, padding: "6px 10px", fontSize: 12.5 }}
+          value={term}
+          onChange={(e) => setTerm(e.target.value)}
+          placeholder={placeholder}
+        />
+        <button type="button" style={{ ...btn(false, false, true), padding: "5px 11px", fontSize: 11.5, flexShrink: 0 }} onClick={() => onSelectAll(filtered.map((i) => i.key))}>
+          All
+        </button>
+        <button type="button" style={{ ...btn(false, false, true), padding: "5px 11px", fontSize: 11.5, flexShrink: 0 }} onClick={() => onDeselectAll(filtered.map((i) => i.key))}>
+          None
+        </button>
+      </div>
+      <div style={{ maxHeight: 170, overflowY: "auto", border: "1px solid var(--cardBorder)", borderRadius: 8 }}>
+        {filtered.length === 0 ? (
+          <div style={{ fontSize: 12, color: "var(--textDim)", padding: "10px 12px" }}>No matches.</div>
+        ) : filtered.map((it) => (
+          <label key={it.key} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 12px", fontSize: 12.5, cursor: "pointer", borderBottom: "1px solid var(--cardBorder)" }}>
+            <input type="checkbox" checked={selected.has(it.key)} onChange={() => onToggle(it.key)} style={{ accentColor: "var(--accent)" }} />
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {it.label}
+              {it.sub && <span style={{ color: "var(--textMuted)" }}> · {it.sub}</span>}
+            </span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 const FONTS = [
   { label: "Lato (Vanta brand)", value: "'Lato', Arial, Helvetica, sans-serif" },
@@ -94,6 +150,48 @@ export default function BroadcastComposer({ isMobile }) {
   const [sending,   setSending]   = useState(false);
   const [banner,    setBanner]    = useState(null); // { tone: "success"|"danger", text }
 
+  // ── Recipients: three independent groups ────────────────────────────────
+  // No implicit "everyone" default — each group is opted into explicitly, so
+  // a broadcast can never quietly miss someone because of what "the default"
+  // happened to mean at the time.
+  const users    = useQuery(api.userRoles.list) ?? [];
+  const contacts = useQuery(api.contacts.list, { limit: 500 }) ?? [];
+  const contactsWithEmail = useMemo(() => contacts.filter((c) => c.primaryEmail), [contacts]);
+
+  const [selUsers,    setSelUsers]    = useState(() => new Set());
+  const [selContacts, setSelContacts] = useState(() => new Set());
+  const [externalRaw, setExternalRaw] = useState("");
+
+  // Onboarded users are the common case, so they start pre-selected — once,
+  // the first time the roster arrives, not on every refetch (which would
+  // silently re-select anyone the admin had deliberately unchecked).
+  const usersInit = useRef(false);
+  useEffect(() => {
+    if (usersInit.current || users.length === 0) return;
+    usersInit.current = true;
+    setSelUsers(new Set(users.map((u) => u.email.toLowerCase())));
+  }, [users]);
+
+  const toggleUser    = (k) => setSelUsers((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; });
+  const toggleContact = (k) => setSelContacts((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; });
+
+  const externalList = useMemo(
+    () => [...new Set(externalRaw.split(/[\n,]+/).map((s) => s.trim().toLowerCase()).filter(Boolean))],
+    [externalRaw],
+  );
+  const externalInvalid = useMemo(() => externalList.filter((e) => !EMAIL_RE.test(e)), [externalList]);
+  const externalValid = useMemo(() => externalList.filter((e) => EMAIL_RE.test(e)), [externalList]);
+
+  // Rough client-side estimate for instant feedback; the authoritative count
+  // (deduped across all three sources) comes back from previewCustom below.
+  const roughCount = selUsers.size + selContacts.size + externalValid.length;
+
+  const recipientArgs = useMemo(() => ({
+    userEmails: [...selUsers],
+    contactIds: [...selContacts],
+    external: externalValid,
+  }), [selUsers, selContacts, externalValid]);
+
   // ── Debounced preview args ──────────────────────────────────────────────
   // The preview calls the server (it has to — it's rendering through the
   // exact same template function delivery uses), so it's throttled to one
@@ -103,12 +201,12 @@ export default function BroadcastComposer({ isMobile }) {
     const t = setTimeout(() => {
       setDebounced(
         subject.trim() || bodyHtml.trim()
-          ? { subject: subject.trim() || "(no subject yet)", heading: heading.trim(), bodyHtml, preheader: preheader.trim(), ctaLabel: ctaLabel.trim(), ctaUrl: ctaUrl.trim() }
+          ? { subject: subject.trim() || "(no subject yet)", heading: heading.trim(), bodyHtml, preheader: preheader.trim(), ctaLabel: ctaLabel.trim(), ctaUrl: ctaUrl.trim(), ...recipientArgs }
           : null,
       );
     }, 350);
     return () => clearTimeout(t);
-  }, [subject, heading, bodyHtml, preheader, ctaLabel, ctaUrl]);
+  }, [subject, heading, bodyHtml, preheader, ctaLabel, ctaUrl, recipientArgs]);
 
   const preview = useQuery(api.broadcast.previewCustom, debounced ?? "skip");
   const sendCustomMut = useMutation(api.broadcast.sendCustom);
@@ -125,15 +223,19 @@ export default function BroadcastComposer({ isMobile }) {
 
   const bodyIsEmpty = !bodyHtml.replace(/<[^>]+>/g, "").trim();
 
-  async function handleSend(only) {
+  async function handleSend(testAddress) {
     if (!subject.trim()) { toastError("Send failed", "A subject line is required."); return; }
     if (bodyIsEmpty) { toastError("Send failed", "Write the message before sending."); return; }
+    if (!testAddress && roughCount === 0) {
+      toastError("Send failed", "Select at least one recipient — an onboarded user, a contact, or a typed external address.");
+      return;
+    }
 
-    if (!only) {
+    if (!testAddress) {
       const ok = await confirmDialog({
-        title: "Send to everyone?",
-        message: `This sends "${subject.trim()}" to every onboarded user (${preview?.recipientCount ?? "all"} recipients). This cannot be recalled once it goes out.`,
-        confirmLabel: "Send to everyone",
+        title: "Send this broadcast?",
+        message: `This sends "${subject.trim()}" to ${preview?.recipientCount ?? roughCount} recipient${(preview?.recipientCount ?? roughCount) === 1 ? "" : "s"} across the groups you selected. This cannot be recalled once it goes out.`,
+        confirmLabel: "Send now",
         tone: "danger",
       });
       if (!ok) return;
@@ -142,11 +244,14 @@ export default function BroadcastComposer({ isMobile }) {
     setSending(true);
     setBanner(null);
     try {
-      const args = { subject: subject.trim(), heading: heading.trim() || undefined, bodyHtml, preheader: preheader.trim() || undefined, ctaLabel: ctaLabel.trim() || undefined, ctaUrl: ctaUrl.trim() || undefined };
-      if (only) args.only = [only];
+      const args = {
+        subject: subject.trim(), heading: heading.trim() || undefined, bodyHtml,
+        preheader: preheader.trim() || undefined, ctaLabel: ctaLabel.trim() || undefined, ctaUrl: ctaUrl.trim() || undefined,
+        ...(testAddress ? { external: [testAddress] } : recipientArgs),
+      };
       const result = await sendCustomMut(args);
-      setBanner({ tone: "success", text: only ? `Test send queued to ${only}.` : `Queued for ${result.recipientCount} recipient${result.recipientCount === 1 ? "" : "s"}. Delivery status appears below as it lands.` });
-      toastSuccess(only ? "Test email queued" : "Broadcast queued");
+      setBanner({ tone: "success", text: testAddress ? `Test send queued to ${testAddress}.` : `Queued for ${result.recipientCount} recipient${result.recipientCount === 1 ? "" : "s"}. Delivery status appears below as it lands.` });
+      toastSuccess(testAddress ? "Test email queued" : "Broadcast queued");
     } catch (e) {
       const msg = e?.message?.replace(/^\[.*?\]\s*/, "") || "Could not send the broadcast.";
       setBanner({ tone: "danger", text: msg });
@@ -159,7 +264,7 @@ export default function BroadcastComposer({ isMobile }) {
     <div>
       <div style={{ fontSize: 26, fontWeight: 700, marginBottom: 4 }}>Broadcast Email</div>
       <div style={{ fontSize: 14, color: "var(--textMuted)", marginBottom: 24 }}>
-        Compose a message and send it to everyone with access to Vanta. Super admin only.
+        Compose a message and choose exactly who receives it — onboarded users, contacts, or anyone external. Super admin only.
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 20, alignItems: "start" }}>
@@ -187,6 +292,63 @@ export default function BroadcastComposer({ isMobile }) {
             <div>
               <div style={lbl}>Button link (optional)</div>
               <input style={IS} value={ctaUrl} onChange={(e) => setCtaUrl(e.target.value)} placeholder="https://vanta.trium.ng" />
+            </div>
+          </div>
+
+          {/* ── Recipients ──
+              Three independent groups. Nobody is included by accident and
+              nobody is excluded by accident — each name here was picked. */}
+          <div>
+            <div style={lbl}>Recipients ({roughCount} selected)</div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 14, border: "1px solid var(--cardBorder)", borderRadius: 10, padding: 12 }}>
+
+              <div>
+                <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}>
+                  Onboarded users <span style={{ color: "var(--textMuted)", fontWeight: 500 }}>({selUsers.size}/{users.length})</span>
+                </div>
+                <PickerList
+                  items={users.map((u) => ({ key: u.email.toLowerCase(), label: u.name || u.email, sub: u.name ? u.email : undefined }))}
+                  selected={selUsers}
+                  onToggle={toggleUser}
+                  onSelectAll={(keys) => setSelUsers((s) => new Set([...s, ...keys]))}
+                  onDeselectAll={(keys) => setSelUsers((s) => new Set([...s].filter((k) => !keys.includes(k))))}
+                  emptyText="No onboarded users yet."
+                  placeholder="Search team members…"
+                />
+              </div>
+
+              <div>
+                <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}>
+                  Contacts <span style={{ color: "var(--textMuted)", fontWeight: 500 }}>({selContacts.size}/{contactsWithEmail.length})</span>
+                </div>
+                <PickerList
+                  items={contactsWithEmail.map((c) => ({ key: c._id, label: c.name || c.primaryEmail, sub: c.orgName || c.primaryEmail }))}
+                  selected={selContacts}
+                  onToggle={toggleContact}
+                  onSelectAll={(keys) => setSelContacts((s) => new Set([...s, ...keys]))}
+                  onDeselectAll={(keys) => setSelContacts((s) => new Set([...s].filter((k) => !keys.includes(k))))}
+                  emptyText="No contacts with an email on file yet."
+                  placeholder="Search contacts…"
+                />
+              </div>
+
+              <div>
+                <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}>
+                  External addresses <span style={{ color: "var(--textMuted)", fontWeight: 500 }}>({externalValid.length})</span>
+                </div>
+                <textarea
+                  style={{ ...IS, minHeight: 60, fontSize: 12.5, fontFamily: "inherit" }}
+                  value={externalRaw}
+                  onChange={(e) => setExternalRaw(e.target.value)}
+                  placeholder="For people outside Vanta — one address per line, or comma-separated: jane@lp-firm.com, counterparty@partner.com"
+                />
+                {externalInvalid.length > 0 && (
+                  <div style={{ fontSize: 11.5, color: "var(--danger)", marginTop: 4 }}>
+                    Not a valid address, so it will be skipped: {externalInvalid.join(", ")}
+                  </div>
+                )}
+              </div>
+
             </div>
           </div>
 
@@ -282,11 +444,11 @@ export default function BroadcastComposer({ isMobile }) {
             </div>
             <button
               type="button"
-              disabled={sending || bodyIsEmpty || !subject.trim()}
+              disabled={sending || bodyIsEmpty || !subject.trim() || roughCount === 0}
               style={{ ...btn(true), alignSelf: "flex-start", padding: "11px 26px" }}
               onClick={() => handleSend(null)}
             >
-              {sending ? "Sending…" : `Send to everyone${preview?.recipientCount ? ` (${preview.recipientCount})` : ""}`}
+              {sending ? "Sending…" : `Send to selected recipients (${preview?.recipientCount ?? roughCount})`}
             </button>
             {banner && (
               <div style={{

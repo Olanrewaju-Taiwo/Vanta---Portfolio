@@ -12,12 +12,65 @@
  *     with twenty addresses in `to` shows everyone the full list.
  */
 
-import { internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import {
+  internalAction, internalMutation, internalQuery, mutation, query,
+  type QueryCtx, type MutationCtx,
+} from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { sendEmail, resolveProvider, noProviderMessage } from "./emailProvider";
 import { renderEmail, renderText, escapeHtml, sanitizeEditorHtml, type EmailContent } from "./emailTemplate";
 import { requireSuperAdmin } from "./authz";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Selection sent by the composer: any mix of onboarded users, contacts from
+ * the CRM, and addresses typed by hand for people outside Vanta entirely.
+ * Resolved here, not on the client, so the count shown before sending and
+ * the list actually mailed can never drift apart.
+ */
+type RecipientSelection = {
+  userEmails?: string[];
+  contactIds?: Id<"contacts">[];
+  external?: string[];
+};
+
+async function resolveRecipients(
+  ctx: QueryCtx | MutationCtx,
+  sel: RecipientSelection,
+): Promise<{ email: string; name: string }[]> {
+  const out = new Map<string, string>(); // lowercased email -> display name
+
+  if (sel.userEmails?.length) {
+    const wanted = new Set(sel.userEmails.map((e) => e.toLowerCase()));
+    const roles = await ctx.db.query("userRoles").collect();
+    for (const r of roles) {
+      const k = r.email.toLowerCase();
+      if (wanted.has(k)) out.set(k, r.name ?? "");
+    }
+  }
+
+  if (sel.contactIds?.length) {
+    for (const id of sel.contactIds) {
+      const c = await ctx.db.get(id);
+      // A contact with no email on file can't receive one — silently skipped
+      // rather than erroring, since the picker already filters these out and
+      // this only matters if a contact loses its email between pick and send.
+      if (c?.primaryEmail) out.set(c.primaryEmail.toLowerCase(), c.name ?? "");
+    }
+  }
+
+  if (sel.external?.length) {
+    for (const raw of sel.external) {
+      const e = raw.trim().toLowerCase();
+      if (e && EMAIL_RE.test(e) && !out.has(e)) out.set(e, "");
+    }
+  }
+
+  return [...out.entries()].map(([email, name]) => ({ email, name }));
+}
 
 /** Everyone with a role, which is the definition of "the team". */
 export const recipients = internalQuery({
@@ -228,16 +281,23 @@ function customContent(args: {
  * Uses the same customContent + renderEmail path sendCustom does, which is
  * what makes this a true preview rather than an approximation of one.
  */
+const RECIPIENT_ARGS = {
+  userEmails: v.optional(v.array(v.string())),
+  contactIds: v.optional(v.array(v.id("contacts"))),
+  external:   v.optional(v.array(v.string())),
+};
+
 export const previewCustom = query({
   args: {
     heading: v.optional(v.string()), subject: v.string(), bodyHtml: v.string(),
     preheader: v.optional(v.string()), ctaLabel: v.optional(v.string()), ctaUrl: v.optional(v.string()),
+    ...RECIPIENT_ARGS,
   },
   handler: async (ctx, args) => {
     await requireSuperAdmin(ctx);
     const content = customContent(args);
-    const roleCount = (await ctx.db.query("userRoles").collect()).length;
-    return { html: renderEmail(content), text: renderText(content), recipientCount: roleCount };
+    const targets = await resolveRecipients(ctx, args);
+    return { html: renderEmail(content), text: renderText(content), recipientCount: targets.length };
   },
 });
 
@@ -245,22 +305,13 @@ export const deliverCustom = internalAction({
   args: {
     heading: v.optional(v.string()), subject: v.string(), bodyHtml: v.string(),
     preheader: v.optional(v.string()), ctaLabel: v.optional(v.string()), ctaUrl: v.optional(v.string()),
-    only: v.optional(v.array(v.string())),
+    // Resolved by sendCustom before scheduling, since resolution needs ctx.db
+    // (an action doesn't have one) and re-deriving it here would let the
+    // recipient list drift from the count the admin was shown before sending.
+    targets: v.array(v.object({ email: v.string(), name: v.string() })),
   },
   handler: async (ctx, args) => {
     if (!resolveProvider()) return { sent: 0, failed: 0, error: noProviderMessage() };
-
-    const all = await ctx.runQuery(internal.broadcast.recipients, {});
-    const filter = args.only?.map((e) => e.toLowerCase());
-    const list = filter ? all.filter((r) => filter.includes(r.email.toLowerCase())) : all;
-
-    const seen = new Set<string>();
-    const targets = list.filter((r) => {
-      const k = r.email.toLowerCase();
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    });
 
     const content = customContent(args);
     const html = renderEmail(content);
@@ -268,7 +319,7 @@ export const deliverCustom = internalAction({
 
     let sent = 0, failed = 0;
     const errors: string[] = [];
-    for (const person of targets) {
+    for (const person of args.targets) {
       const result = await sendEmail({ to: person.email, subject: args.subject, html, text });
       await ctx.runMutation(internal.broadcast.record, {
         to: person.email,
@@ -289,6 +340,12 @@ export const deliverCustom = internalAction({
  * enforced here, not just by hiding the nav item, since the nav is a
  * convenience and the check in the code is the actual gate.
  *
+ * Recipients are explicit: onboarded users, contacts, and hand-typed external
+ * addresses, each opted into separately by the admin. There is no implicit
+ * "everyone" default any more — a broadcast that silently reached only part
+ * of the team (because a since-added user's row never made it into whatever
+ * the default happened to mean) is exactly the failure mode this replaces.
+ *
  * A mutation can't call fetch, so this validates and hands off to
  * deliverCustom via the scheduler; the composer watches engine.outbox for
  * the sends landing rather than waiting on this call to finish.
@@ -297,8 +354,7 @@ export const sendCustom = mutation({
   args: {
     heading: v.optional(v.string()), subject: v.string(), bodyHtml: v.string(),
     preheader: v.optional(v.string()), ctaLabel: v.optional(v.string()), ctaUrl: v.optional(v.string()),
-    /** Restrict to specific addresses — used for "send a test to me first". */
-    only: v.optional(v.array(v.string())),
+    ...RECIPIENT_ARGS,
   },
   handler: async (ctx, args) => {
     await requireSuperAdmin(ctx);
@@ -306,11 +362,16 @@ export const sendCustom = mutation({
     const textOnly = sanitizeEditorHtml(args.bodyHtml).replace(/<[^>]+>/g, "").trim();
     if (!textOnly) throw new Error("The message body is empty.");
 
-    const roleCount = (await ctx.db.query("userRoles").collect()).length;
-    const recipientCount = args.only?.length || roleCount;
-    if (recipientCount === 0) throw new Error("There is nobody to send this to yet.");
+    const targets = await resolveRecipients(ctx, args);
+    if (targets.length === 0) {
+      throw new Error("Select at least one recipient — an onboarded user, a contact, or a typed external address.");
+    }
 
-    await ctx.scheduler.runAfter(0, internal.broadcast.deliverCustom, args);
-    return { scheduled: true, recipientCount };
+    await ctx.scheduler.runAfter(0, internal.broadcast.deliverCustom, {
+      heading: args.heading, subject: args.subject, bodyHtml: args.bodyHtml,
+      preheader: args.preheader, ctaLabel: args.ctaLabel, ctaUrl: args.ctaUrl,
+      targets,
+    });
+    return { scheduled: true, recipientCount: targets.length };
   },
 });
