@@ -16,7 +16,7 @@ import { action, internalQuery, internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { requireEditor } from "./authz";
-import { sendEmail, resolveProvider, noProviderMessage } from "./emailProvider";
+import { sendEmail, resolveProvider, noProviderMessage, replyAddress } from "./emailProvider";
 import { renderEmail, renderText, escapeHtml } from "./emailTemplate";
 import { buildIcs, base64Encode } from "./ics";
 
@@ -56,7 +56,13 @@ export const send = action({
     if (args.endAt <= args.startAt) throw new Error("End time must be after the start time.");
     if (!resolveProvider()) throw new Error(noProviderMessage());
 
-    const organizerEmail = args.organizerEmail || process.env.EMAIL_FROM_ADDRESS || "noreply@vanta.trium.ng";
+    // The ORGANIZER address is where a calendar client sends RSVPs — a
+    // completely separate mechanism from the email's own Reply-To header.
+    // It defaulted to the noreply sending address, so every "Accept" bounced
+    // as soon as the recipient's calendar app tried to mail its RSVP back.
+    // REPLY_TO is already a real, monitored inbox (used for ordinary email
+    // replies), so it's reused here rather than inventing a second setting.
+    const organizerEmail = args.organizerEmail || replyAddress() || "olanrewaju.taiwo@trium.ng";
     const uid = `${Date.now()}-${Math.random().toString(36).slice(2)}@vanta.trium.ng`;
 
     // One guest list, shared by everyone's copy of the invite — so each
