@@ -101,7 +101,12 @@ export const send = action({
       subject: `Invitation: ${args.subject}`,
       html,
       text,
-      attachments: [{ filename: "invite.ics", content: base64Encode(ics), contentType: "text/calendar; method=REQUEST; charset=UTF-8" }],
+      // SendGrid's attachment `type` field rejects ';' outright — it wants a
+      // bare MIME type, not a full Content-Type header. METHOD:REQUEST is
+      // already inside the .ics body itself, which is what clients actually
+      // read to decide whether to offer "Add to calendar", so nothing is
+      // lost by leaving the parameter off here.
+      attachments: [{ filename: "invite.ics", content: base64Encode(ics), contentType: "text/calendar" }],
     });
 
     await ctx.runMutation(internal.calendarInvite.record, {
