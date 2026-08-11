@@ -40,6 +40,8 @@ export const send = action({
   args: {
     to: v.string(),
     attendeeName: v.optional(v.string()),
+    /** Anyone else on the invite, beyond the primary contact above. */
+    attendees: v.optional(v.array(v.object({ email: v.string(), name: v.optional(v.string()) }))),
     subject: v.string(),
     description: v.optional(v.string()),
     location: v.optional(v.string()),
@@ -57,6 +59,16 @@ export const send = action({
     const organizerEmail = args.organizerEmail || process.env.EMAIL_FROM_ADDRESS || "noreply@vanta.trium.ng";
     const uid = `${Date.now()}-${Math.random().toString(36).slice(2)}@vanta.trium.ng`;
 
+    // One guest list, shared by everyone's copy of the invite — so each
+    // person's calendar shows who else was invited, not just themselves.
+    const seen = new Map<string, string | undefined>();
+    seen.set(args.to.toLowerCase(), args.attendeeName);
+    for (const a of args.attendees ?? []) {
+      const k = a.email.toLowerCase();
+      if (!seen.has(k)) seen.set(k, a.name);
+    }
+    const attendees = [...seen.entries()].map(([email, name]) => ({ email, name }));
+
     const ics = buildIcs({
       uid,
       summary: args.subject,
@@ -66,27 +78,28 @@ export const send = action({
       endAt: args.endAt,
       organizerEmail,
       organizerName: args.organizerName,
-      attendeeEmail: args.to,
-      attendeeName: args.attendeeName,
+      attendees,
     });
 
     const when = new Date(args.startAt).toLocaleString("en-GB", {
       weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit",
     });
     const durationMins = Math.round((args.endAt - args.startAt) / 60000);
+    const guestNames = attendees.map((a) => a.name || a.email);
 
     const content = {
       preheader: `You're invited: ${args.subject}, ${when}.`,
       title: args.subject,
       heading: escapeHtml(args.subject),
       lead: [
-        `${args.attendeeName ? escapeHtml(args.attendeeName) + ", you" : "You"} have been invited to a meeting${args.organizerName ? ` with ${escapeHtml(args.organizerName)}` : ""}. The details are below, and a calendar file is attached so it can be added with one click.`,
+        `You have been invited to a meeting${args.organizerName ? ` with ${escapeHtml(args.organizerName)}` : ""}. The details are below, and a calendar file is attached so it can be added with one click.`,
       ],
       panel: {
         label: "Meeting details",
         items: [
           `<strong>When:</strong> ${when} (${durationMins} minutes)`,
           ...(args.location ? [`<strong>Where:</strong> ${escapeHtml(args.location)}`] : []),
+          ...(guestNames.length > 1 ? [`<strong>Guests:</strong> ${escapeHtml(guestNames.join(", "))}`] : []),
           ...(args.description ? [escapeHtml(args.description)] : []),
         ],
       },
@@ -95,28 +108,35 @@ export const send = action({
 
     const html = renderEmail(content);
     const text = renderText(content);
+    // SendGrid's attachment `type` field rejects ';' outright — it wants a
+    // bare MIME type, not a full Content-Type header. METHOD:REQUEST is
+    // already inside the .ics body itself, which is what clients actually
+    // read to decide whether to offer "Add to calendar", so nothing is
+    // lost by leaving the parameter off here.
+    const icsAttachment = { filename: "invite.ics", content: base64Encode(ics), contentType: "text/calendar" };
 
-    const result = await sendEmail({
-      to: args.to,
-      subject: `Invitation: ${args.subject}`,
-      html,
-      text,
-      // SendGrid's attachment `type` field rejects ';' outright — it wants a
-      // bare MIME type, not a full Content-Type header. METHOD:REQUEST is
-      // already inside the .ics body itself, which is what clients actually
-      // read to decide whether to offer "Add to calendar", so nothing is
-      // lost by leaving the parameter off here.
-      attachments: [{ filename: "invite.ics", content: base64Encode(ics), contentType: "text/calendar" }],
-    });
+    // One email per attendee — the convention already used for broadcasts —
+    // each carrying the same .ics with the full guest list embedded.
+    let sent = 0, failed = 0;
+    const errors: string[] = [];
+    for (const attendee of attendees) {
+      const result = await sendEmail({
+        to: attendee.email,
+        subject: `Invitation: ${args.subject}`,
+        html, text,
+        attachments: [icsAttachment],
+      });
+      await ctx.runMutation(internal.calendarInvite.record, {
+        to: attendee.email,
+        subject: `Invitation: ${args.subject}`,
+        status: result.ok ? "Sent" : "Failed",
+        error: result.ok ? undefined : result.error,
+      });
+      if (result.ok) sent++;
+      else { failed++; errors.push(`${attendee.email}: ${result.error}`); }
+    }
 
-    await ctx.runMutation(internal.calendarInvite.record, {
-      to: args.to,
-      subject: `Invitation: ${args.subject}`,
-      status: result.ok ? "Sent" : "Failed",
-      error: result.ok ? undefined : result.error,
-    });
-
-    if (!result.ok) throw new Error(result.error);
-    return { ok: true };
+    if (sent === 0) throw new Error(errors[0] ?? "Could not send the invite.");
+    return { ok: true, sent, failed, errors };
   },
 });

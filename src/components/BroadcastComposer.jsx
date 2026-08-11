@@ -28,7 +28,7 @@ import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { card, IS, lbl, btn } from "../styles.js";
 import { confirmDialog } from "./ui/DialogHost.jsx";
-import { toastError, toastSuccess } from "../toast.js";
+import { toastError, toastSuccess, friendlyError } from "../toast.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -253,7 +253,9 @@ export default function BroadcastComposer({ isMobile }) {
       setBanner({ tone: "success", text: testAddress ? `Test send queued to ${testAddress}.` : `Queued for ${result.recipientCount} recipient${result.recipientCount === 1 ? "" : "s"}. Delivery status appears below as it lands.` });
       toastSuccess(testAddress ? "Test email queued" : "Broadcast queued");
     } catch (e) {
-      const msg = e?.message?.replace(/^\[.*?\]\s*/, "") || "Could not send the broadcast.";
+      // friendlyError() masks raw provider/API text behind a plain sentence —
+      // the real detail still lands in Email History for debugging.
+      const msg = friendlyError(e);
       setBanner({ tone: "danger", text: msg });
       toastError("Send failed", msg);
     }

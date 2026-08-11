@@ -6,11 +6,13 @@
  * directly. Every mainstream client turns that attachment into an "Add to
  * calendar" prompt on its own, so this needs no integration on their end.
  */
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useAction } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { card, IS, lbl, btn } from "../styles.js";
-import { toastError, toastSuccess } from "../toast.js";
+import { toastError, toastSuccess, friendlyError } from "../toast.js";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
@@ -25,8 +27,16 @@ export default function CalendarInviteModal({ contact, onClose }) {
   const [duration,     setDuration]   = useState(30);
   const [location,     setLocation]   = useState("");
   const [description,  setDescription] = useState("");
+  const [guestsRaw,    setGuestsRaw]  = useState("");
   const [sending,      setSending]    = useState(false);
   const [err,          setErr]        = useState("");
+
+  const guestList = useMemo(
+    () => [...new Set(guestsRaw.split(/[\n,]+/).map((s) => s.trim().toLowerCase()).filter(Boolean))],
+    [guestsRaw],
+  );
+  const guestsValid   = guestList.filter((e) => EMAIL_RE.test(e));
+  const guestsInvalid = guestList.filter((e) => !EMAIL_RE.test(e));
 
   async function handleSend() {
     setErr("");
@@ -40,18 +50,27 @@ export default function CalendarInviteModal({ contact, onClose }) {
 
     setSending(true);
     try {
-      await sendInvite({
+      const result = await sendInvite({
         to: contact.primaryEmail,
         attendeeName: contact.name,
+        attendees: guestsValid.map((email) => ({ email })),
         subject: subject.trim(),
         description: description.trim() || undefined,
         location: location.trim() || undefined,
         startAt, endAt,
       });
-      toastSuccess("Calendar invite sent", `${subject.trim()} → ${contact.primaryEmail}`);
+      const extra = guestsValid.length ? `, plus ${guestsValid.length} other guest${guestsValid.length === 1 ? "" : "s"}` : "";
+      toastSuccess(
+        "Calendar invite sent",
+        `${subject.trim()} → ${contact.primaryEmail}${extra}`
+          + (result?.failed ? ` (${result.failed} of ${result.sent + result.failed} did not go through — see Email History)` : ""),
+      );
       onClose();
     } catch (e) {
-      const msg = e?.message?.replace(/^\[.*?\]\s*/, "") || "Could not send the invite.";
+      // friendlyError() masks raw provider/API text (a SendGrid field-
+      // validation error, say) behind a plain sentence — the real detail
+      // still lands in Email History for whoever needs to debug delivery.
+      const msg = friendlyError(e);
       setErr(msg);
       toastError("Send failed", msg);
     }
@@ -95,6 +114,20 @@ export default function CalendarInviteModal({ contact, onClose }) {
           <div>
             <div style={lbl}>Notes (optional)</div>
             <textarea style={{ ...IS, minHeight: 70 }} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What this meeting is about…" />
+          </div>
+          <div>
+            <div style={lbl}>Other guests (optional) {guestsValid.length > 0 && <span style={{ color: "var(--textMuted)", fontWeight: 500 }}>({guestsValid.length})</span>}</div>
+            <textarea
+              style={{ ...IS, minHeight: 54 }}
+              value={guestsRaw}
+              onChange={(e) => setGuestsRaw(e.target.value)}
+              placeholder="Add anyone else to this invite — one email per line or comma-separated"
+            />
+            {guestsInvalid.length > 0 && (
+              <div style={{ fontSize: 11.5, color: "var(--danger)", marginTop: 4 }}>
+                Not a valid address, so it will be skipped: {guestsInvalid.join(", ")}
+              </div>
+            )}
           </div>
 
           {err && <div style={{ fontSize: 12.5, color: "var(--danger)", background: "var(--dangerBg)", border: "1px solid var(--dangerBorder)", borderRadius: 8, padding: "8px 12px" }}>{err}</div>}

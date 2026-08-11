@@ -74,6 +74,16 @@ export function friendlyError(err) {
   if (/Failed to fetch|NetworkError|connection/i.test(clean)) {
     return "Could not reach the server. Check your connection and try again.";
   }
+  // Raw third-party API text — a SendGrid/Resend field-validation error like
+  // "attachments.0.type: The attachment type cannot contain..." — is not
+  // written for an end user and should never reach one verbatim. Caught by
+  // shape (a dotted field path before the colon, e.g. "attachments.0.type:")
+  // rather than by provider name, so a new one doesn't need its own regex.
+  // Sentences we wrote ourselves for users ("A subject line is required.")
+  // never take that shape, so they fall through untouched.
+  if (/^[a-z0-9_]+(\.[a-z0-9_]+|\[\d+\])+\s*:/i.test(clean) || /rejected the message|SendGrid|Resend\b.*error/i.test(clean)) {
+    return "That couldn't be sent. Please try again — if it keeps happening, check Email History for the delivery status.";
+  }
   return clean.length > 160 ? `${clean.slice(0, 157)}…` : clean;
 }
 

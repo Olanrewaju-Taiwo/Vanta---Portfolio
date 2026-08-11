@@ -45,8 +45,7 @@ export type IcsEvent = {
   endAt: number;
   organizerEmail: string;
   organizerName?: string;
-  attendeeEmail: string;
-  attendeeName?: string;
+  attendees: { email: string; name?: string }[];
   /** REQUEST for a new/updated invite, CANCEL to cancel it. */
   method?: "REQUEST" | "CANCEL";
   /** Bump when re-sending an update to the same UID, so clients replace rather than duplicate. */
@@ -90,7 +89,12 @@ export function buildIcs(ev: IcsEvent): string {
     ...(ev.description ? [`DESCRIPTION:${escapeText(ev.description)}`] : []),
     ...(ev.location ? [`LOCATION:${escapeText(ev.location)}`] : []),
     `ORGANIZER;CN=${escapeText(ev.organizerName || ev.organizerEmail)}:mailto:${ev.organizerEmail}`,
-    `ATTENDEE;CN=${escapeText(ev.attendeeName || ev.attendeeEmail)};RSVP=TRUE:mailto:${ev.attendeeEmail}`,
+    // One ATTENDEE line per invitee — every recipient's calendar app renders
+    // the full guest list from these, which is how they see who else is on
+    // the invite without the app doing anything beyond listing them here.
+    ...ev.attendees.map(
+      (a) => `ATTENDEE;CN=${escapeText(a.name || a.email)};RSVP=TRUE:mailto:${a.email}`,
+    ),
     `STATUS:${method === "CANCEL" ? "CANCELLED" : "CONFIRMED"}`,
     "END:VEVENT",
     "END:VCALENDAR",
