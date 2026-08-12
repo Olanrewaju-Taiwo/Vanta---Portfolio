@@ -836,7 +836,9 @@ export default function App() {
           {LOADING_MSGS[loadingMsgIdx]}
         </div>
         <div style={{ width: 220, height: 3, background: "var(--cardBorder)", borderRadius: 2, overflow: "hidden" }}>
-          <div style={{ height: "100%", width: "60%", background: "var(--accent)", borderRadius: 2 }} />
+          {/* The loading indicator is one of the two places brand orange is
+              kept — the other is the wordmark. */}
+          <div style={{ height: "100%", width: "60%", background: "var(--brand)", borderRadius: 2 }} />
         </div>
         <div style={{ fontSize: 11, color: "var(--textDim)", letterSpacing: "0.5px" }}>
           TRIUM · VENTURE INTELLIGENCE PLATFORM

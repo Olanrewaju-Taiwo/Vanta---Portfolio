@@ -15,7 +15,10 @@ import { api } from "../../convex/_generated/api";
 import { DEFAULT_STAGE_CONFIG, DEFAULT_PHASE_CONFIG } from "../../convex/appConfig";
 import { confirmDialog } from "./ui/DialogHost.jsx";
 
-const O = "#F97316";
+// Neutral by default: orange is reserved for the wordmark, the loading
+// indicator and the active/pressed state. A hex rather than a token because
+// several call sites append an alpha suffix (O + "14"), which a var() breaks.
+const O = "#8C8985";
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 

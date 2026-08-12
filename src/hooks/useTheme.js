@@ -23,13 +23,18 @@ import { LS } from "../utils.js";
 /**
  * Manages the app-wide light/dark theme.
  * Reads the initial value from localStorage so the theme is remembered
- * across sessions; defaults to "light" if no preference has been saved.
+ * across sessions; defaults to dark.
+ *
+ * Dark is the default because this is a data tool people sit in for long
+ * stretches, and because the palette is built around white text on a near
+ * black surface — light mode is the variant here, not the baseline. An
+ * existing saved preference still wins, so nobody who chose light gets
+ * flipped back.
  *
  * @returns {{ dark: boolean, toggle: () => void }}
  */
 export default function useTheme() {
-  // Initialise from localStorage; fall back to "light"
-  const [theme, setTheme] = useState(() => LS.get("vanta_theme") || "light");
+  const [theme, setTheme] = useState(() => LS.get("vanta_theme") || "dark");
 
   useEffect(() => {
     // Apply the theme attribute to <html> so all CSS variables resolve correctly

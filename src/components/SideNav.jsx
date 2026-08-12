@@ -391,7 +391,7 @@ export default function SideNav({
               width: 30, height: 30, borderRadius: 9, flexShrink: 0,
               background: `linear-gradient(135deg, ${O} 0%, #EA6A0A 100%)`,
               display: "flex", alignItems: "center", justifyContent: "center",
-              fontSize: 13, fontWeight: 900, color: "#fff", boxShadow: "var(--accentGlow)",
+              fontSize: 13, fontWeight: 900, color: "#fff", boxShadow: "var(--cardShadowSm)",
             }}>V</div>
             {(!collapsed || isMobile) && (
               <span style={{ fontSize: 12, fontWeight: 900, letterSpacing: "2.4px", color: "var(--text)" }}>

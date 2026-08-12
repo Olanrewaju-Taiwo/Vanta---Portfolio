@@ -18,7 +18,10 @@ import { IS, btn } from "../styles.js";
 import { runAgent } from "../ai/agent.js";
 import Markdown from "./ui/Markdown.jsx";
 
-const O = "#F97316";
+// Neutral by default: orange is reserved for the wordmark, the loading
+// indicator and the active/pressed state. A hex rather than a token because
+// several call sites append an alpha suffix (O + "14"), which a var() breaks.
+const O = "#8C8985";
 
 const SUGGESTIONS = [
   "Which ventures are Red RAG?",

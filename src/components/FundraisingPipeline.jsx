@@ -242,7 +242,7 @@ export default function FundraisingPipeline({
                   <td style={{ padding: "12px 16px" }}>
                     <div style={{ fontSize: 13, fontWeight: 600, color: "var(--accent)", marginBottom: 3 }}>{fmt(f.raisedAmount)}</div>
                     <div style={{ height: 4, background: "var(--inputBg)", borderRadius: 2, width: 80 }}>
-                      <div style={{ height: "100%", width: `${pct}%`, background: "var(--accent)", borderRadius: 2 }} />
+                      <div style={{ height: "100%", width: `${pct}%`, background: "var(--text)", borderRadius: 2 }} />
                     </div>
                     <div style={{ fontSize: 10, color: "var(--textMuted)", marginTop: 2 }}>{pct}%</div>
                   </td>
@@ -266,7 +266,7 @@ export default function FundraisingPipeline({
                   <td style={{ padding: "12px 16px" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                       <div style={{ width: `${f.probability}%`, height: 5, background: "var(--accentBg)", borderRadius: 2, position: "relative", flex: 1 }}>
-                        <div style={{ height: "100%", width: `${f.probability}%`, background: "var(--accent)", borderRadius: 2 }} />
+                        <div style={{ height: "100%", width: `${f.probability}%`, background: "var(--text)", borderRadius: 2 }} />
                       </div>
                       <span style={{ fontSize: 12, color: "var(--textMuted)", whiteSpace: "nowrap" }}>{f.probability}%</span>
                     </div>

@@ -20,7 +20,10 @@ import { STAGES, STAGE_META, RAG_META } from "../constants.js";
 import { fmt } from "../utils.js";
 import { DEFAULT_STAGE_CONFIG, DEFAULT_PHASE_CONFIG } from "../../convex/appConfig";
 
-const O = "#F97316";
+// Neutral by default: orange is reserved for the wordmark, the loading
+// indicator and the active/pressed state. A hex rather than a token because
+// several call sites append an alpha suffix (O + "14"), which a var() breaks.
+const O = "#8C8985";
 
 /**
  * Table and Cards views are temporarily hidden per admin decision — Focus is
@@ -469,7 +472,7 @@ function RailItem({ idea, color, active, onClick }) {
         <span style={{
           position: "absolute", left: -8, top: "50%", transform: "translateY(-50%)",
           width: 4, height: "62%", borderRadius: "0 4px 4px 0",
-          background: "var(--accent)",
+          background: "var(--text)",
         }} />
       )}
       <div style={{

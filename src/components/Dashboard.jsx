@@ -14,7 +14,10 @@ import { fmt } from "../utils.js";
 import { card, btn } from "../styles.js";
 import { confirmDialog } from "./ui/DialogHost.jsx";
 
-const O = "#F97316";
+// Neutral by default: orange is reserved for the wordmark, the loading
+// indicator and the active/pressed state. A hex rather than a token because
+// several call sites append an alpha suffix (O + "14"), which a var() breaks.
+const O = "#8C8985";
 
 // The operational dashboard uses the core monochrome brand system. The
 // presentation-specific colours remain available to Single View only.
@@ -352,10 +355,10 @@ function Spotlight({ stories, onSelect }) {
               onClick={() => onSelect(idea)}
               style={{
                 marginLeft: "auto",
-                background: "var(--accent)", color: "#fff", border: "none",
+                background: "var(--text)", color: "var(--bg)", border: "none",
                 borderRadius: 9, padding: "7px 16px",
                 fontSize: 12, fontWeight: 800, cursor: "pointer", fontFamily: "inherit",
-                boxShadow: "var(--accentGlow)",
+                boxShadow: "var(--cardShadowSm)",
               }}
             >Open profile</button>
           </div>
@@ -783,7 +786,7 @@ export default function Dashboard({
               borderRadius: 8, padding: "4px 12px",
               cursor: "pointer", fontWeight: 700,
               fontFamily: "inherit",
-              boxShadow: "var(--accentGlow)",
+              boxShadow: "var(--cardShadowSm)",
             }}
           >
             View Idea Bank →

@@ -928,7 +928,7 @@ Reply ONLY with valid JSON (no markdown):
                         onClick={() => setGuideActive(isOpen ? null : c.key)}
                         style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", background: isOpen ? "var(--accentBg)" : "var(--inputBg)", border: "none", cursor: "pointer", textAlign: "left" }}
                       >
-                        <div style={{ width: 24, height: 24, borderRadius: "50%", background: "var(--accent)", color: "#fff", fontSize: 11, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{i + 1}</div>
+                        <div style={{ width: 24, height: 24, borderRadius: "50%", background: "var(--text)", color: "var(--bg)", fontSize: 11, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{i + 1}</div>
                         <div style={{ flex: 1 }}>
                           <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text)" }}>{c.label}</div>
                           <div style={{ fontSize: 11, color: "var(--textMuted)" }}>Weight: {c.weight}/100</div>
@@ -1134,7 +1134,7 @@ Reply ONLY with valid JSON (no markdown):
                 <div key={c.key} style={{ ...card, marginBottom: 8, padding: "16px 20px" }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <div style={{ width: 22, height: 22, borderRadius: "50%", background: "var(--accent)", color: "#fff", fontSize: 11, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{ci + 1}</div>
+                      <div style={{ width: 22, height: 22, borderRadius: "50%", background: "var(--text)", color: "var(--bg)", fontSize: 11, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{ci + 1}</div>
                       <span style={{ fontWeight: 700, fontSize: 14 }}>{c.label}</span>
                       <span style={{ fontSize: 12, color: "var(--textMuted)" }}>max {c.weight}</span>
                     </div>

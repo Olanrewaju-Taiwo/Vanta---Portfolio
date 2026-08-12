@@ -55,13 +55,13 @@ export default function IdeaBank({ bank, isAdmin, onRevive }) {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-          <div style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--accent)" }} />
+          <div style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--text)" }} />
           <div style={{ fontSize: 13, fontWeight: 700, color: "var(--accent)" }}>
             AI Revival Scanner — Phase 2
           </div>
           <span
             style={{
-              fontSize: 10, background: "var(--accent)", color: "#fff",
+              fontSize: 10, background: "var(--text)", color: "var(--bg)",
               padding: "1px 7px", borderRadius: 20, fontWeight: 600,
             }}
           >

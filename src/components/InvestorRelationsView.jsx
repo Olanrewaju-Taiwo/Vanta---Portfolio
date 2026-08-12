@@ -170,7 +170,7 @@ export default function InvestorRelationsView({
               <span style={{ color: "var(--textMuted)", fontWeight: 700 }}>{deployPct.toFixed(1)}%</span>
             </div>
             <div style={{ height: 8, background: "var(--inputBg)", borderRadius: 6, overflow: "hidden" }}>
-              <div style={{ height: "100%", width: `${deployPct}%`, background: "var(--accent)", borderRadius: 6, boxShadow: "var(--accentGlow)" }} />
+              <div style={{ height: "100%", width: `${deployPct}%`, background: "var(--text)", borderRadius: 6, boxShadow: "var(--cardShadowSm)" }} />
             </div>
           </div>
 

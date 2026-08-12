@@ -321,6 +321,107 @@ export const update = mutation({
   },
 });
 
+/**
+ * Import many contacts at once, from a spreadsheet or a pasted list.
+ *
+ * Matching is by email rather than by name: names are typed inconsistently
+ * across the exports funds actually keep ("Bola A.", "Bola Adeyemi", "ADEYEMI,
+ * Bola"), while an address is exact. Importing the same list twice therefore
+ * updates rather than duplicating, which matters because re-importing a
+ * corrected file is the normal way people fix an import.
+ *
+ * Existing detail is never overwritten with blanks — a spreadsheet missing a
+ * title column should not wipe titles that someone entered by hand.
+ */
+export const bulkImport = mutation({
+  args: {
+    rows: v.array(v.object({
+      name:         v.optional(v.string()),
+      firstName:    v.optional(v.string()),
+      lastName:     v.optional(v.string()),
+      email:        v.string(),
+      title:        v.optional(v.string()),
+      phone:        v.optional(v.string()),
+      orgName:      v.optional(v.string()),
+      tags:         v.optional(v.array(v.string())),
+      notes:        v.optional(v.string()),
+    })),
+    /** Applied to every imported row, so an LP list stays identifiable later. */
+    tag: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await requireEditor(ctx);
+    const identity = await ctx.auth.getUserIdentity();
+    const owner = (identity?.email as string) ?? undefined;
+
+    let created = 0, updated = 0, skipped = 0;
+    const ids: Id<"contacts">[] = [];
+
+    for (const row of args.rows) {
+      const email = norm(row.email ?? "");
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { skipped++; continue; }
+
+      const display = fullName(row.firstName, row.lastName, row.name) || email;
+      const tags = [...new Set([...(row.tags ?? []), ...(args.tag ? [args.tag] : [])])];
+
+      const hit = await ctx.db
+        .query("contactEmails")
+        .withIndex("by_email", (q) => q.eq("email", email))
+        .first();
+
+      if (hit) {
+        const existing = await ctx.db.get(hit.contactId);
+        if (existing) {
+          // Fill blanks only. A column absent from this file is not an
+          // instruction to clear what is already known.
+          const patch: Record<string, unknown> = {};
+          if (row.name || row.firstName || row.lastName) {
+            if (!existing.name || existing.name === existing.primaryEmail) patch.name = display;
+          }
+          if (row.firstName && !existing.firstName) patch.firstName = row.firstName;
+          if (row.lastName && !existing.lastName)   patch.lastName = row.lastName;
+          if (row.title && !existing.title)         patch.title = row.title;
+          if (row.orgName && !existing.orgName)     patch.orgName = row.orgName;
+          if (row.notes && !existing.notes)         patch.notes = row.notes;
+          if (row.phone && !(existing.phones ?? []).length) patch.phones = [row.phone];
+          if (tags.length) patch.tags = [...new Set([...(existing.tags ?? []), ...tags])];
+          if (Object.keys(patch).length) await ctx.db.patch(hit.contactId, patch);
+          ids.push(hit.contactId);
+          updated++;
+        }
+        continue;
+      }
+
+      const contactId = await ctx.db.insert("contacts", {
+        name: display,
+        firstName: row.firstName,
+        lastName:  row.lastName,
+        primaryEmail: email,
+        title:    row.title,
+        orgName:  row.orgName,
+        phones:   row.phone ? [row.phone] : undefined,
+        notes:    row.notes,
+        tags:     tags.length ? tags : undefined,
+        owner,
+        relationshipStage: "New",
+        source: "import",
+      });
+      await ctx.db.insert("contactEmails", { email, contactId, isPrimary: true });
+      ids.push(contactId);
+      created++;
+    }
+
+    await emitEvent(ctx, {
+      type: "contact.imported",
+      entity: "contacts",
+      entityName: `${created} created, ${updated} updated`,
+      payload: { created, updated, skipped, tag: args.tag },
+    });
+
+    return { created, updated, skipped, ids };
+  },
+});
+
 /** Delete a contact and everything that points at it. */
 export const remove = mutation({
   args: { id: v.id("contacts") },

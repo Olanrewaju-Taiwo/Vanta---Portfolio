@@ -17,6 +17,13 @@ export const card = {
   boxShadow: "var(--cardShadow)",
 };
 
+/**
+ * The wordmark and the loading indicator are the only places the brand orange
+ * appears at rest. Exported so those two cases reference the token directly
+ * and nothing else is tempted to.
+ */
+export const BRAND = "var(--brand)";
+
 // ── GLASS CARD — frosted panel for overlays and hero sections ─────────────────
 export const cardGlass = {
   background: "var(--glassCardBg)",
@@ -72,9 +79,18 @@ export const IS = {
  * @param {boolean} ghost    — transparent minimal button
  */
 export const btn = (primary, danger, ghost) => {
+  /**
+   * The primary button is ink-on-surface, not orange.
+   *
+   * Orange arrives on :active (see index.html), so the accent marks the
+   * button you are pressing rather than every button that happens to be
+   * primary. Emphasis here is carried by contrast — a filled button against
+   * an unfilled one — which survives both themes and does not compete with
+   * the wordmark for attention.
+   */
   if (primary) return {
-    background: "var(--accent)",
-    color: "#fff",
+    background: "var(--text)",
+    color: "var(--bg)",
     border: "none",
     borderRadius: 10,
     padding: "10px 22px",
@@ -83,7 +99,7 @@ export const btn = (primary, danger, ghost) => {
     cursor: "pointer",
     fontFamily: "inherit",
     letterSpacing: "0.3px",
-    boxShadow: "var(--accentGlow), var(--cardShadowSm)",
+    boxShadow: "var(--cardShadowSm)",
   };
   if (danger) return {
     background: "var(--dangerBg)",

@@ -13,7 +13,10 @@ import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { card } from "../styles.js";
 
-const O = "#F97316";
+// Neutral by default: orange is reserved for the wordmark, the loading
+// indicator and the active/pressed state. A hex rather than a token because
+// several call sites append an alpha suffix (O + "14"), which a var() breaks.
+const O = "#8C8985";
 const ONLINE_MS = 5 * 60 * 1000; // heartbeat is 4 min — 5 min grace = online
 
 function MIcon({ name, size = 18, style }) {

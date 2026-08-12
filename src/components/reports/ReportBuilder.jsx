@@ -17,6 +17,7 @@ import { AutoChart, StatTile } from "./Charts.jsx";
 import { authFetch } from "../../utils.js";
 import { toastError, toastSuccess, friendlyError } from "../../toast.js";
 import { confirmDialog } from "../ui/DialogHost.jsx";
+import RecipientPicker from "./RecipientPicker.jsx";
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -243,7 +244,7 @@ export default function ReportBuilder({ reportId, onBack, isMobile, dark }) {
   const [draft, setDraft]   = useState(null);
   const [sending, setSending] = useState(false);
   const [showSend, setShowSend] = useState(false);
-  const [recipients, setRecipients] = useState("");
+  const [recipients, setRecipients] = useState([]);
   const [intro, setIntro] = useState("");
   const [mode, setMode] = useState("edit"); // edit | preview
   const [condensing, setCondensing] = useState(false);
@@ -410,7 +411,7 @@ export default function ReportBuilder({ reportId, onBack, isMobile, dark }) {
   }
 
   async function send() {
-    const list = recipients.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+    const list = [...new Set(recipients.map((s) => s.trim().toLowerCase()).filter(Boolean))];
     if (!list.length) { toastError("Send failed", "Add at least one recipient."); return; }
     const ok = await confirmDialog({
       title: "Send this report?",
@@ -611,22 +612,19 @@ export default function ReportBuilder({ reportId, onBack, isMobile, dark }) {
       {showSend && (
         <div onClick={() => setShowSend(false)}
              style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-          <div onClick={(e) => e.stopPropagation()} style={{ ...card, width: "100%", maxWidth: 460 }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ ...card, width: "100%", maxWidth: 620, maxHeight: "90vh", overflowY: "auto" }}>
             <div style={{ fontSize: 17, fontWeight: 800, marginBottom: 4 }}>Send to LPs</div>
             <div style={{ fontSize: 12.5, color: "var(--textMuted)", marginBottom: 14, lineHeight: 1.6 }}>
               Sent through Vanta with your brand applied. Charts arrive as data tables — Gmail and Outlook strip SVG —
               with a link back to the full report.
             </div>
-            <div style={lbl}>Recipients</div>
-            <textarea style={{ ...IS, minHeight: 70, marginBottom: 10 }} value={recipients}
-                      onChange={(e) => setRecipients(e.target.value)}
-                      placeholder="One address per line, or comma-separated" />
-            <div style={lbl}>Intro note (optional)</div>
+            <RecipientPicker selected={recipients} onChange={setRecipients} isMobile={isMobile} />
+            <div style={{ ...lbl, marginTop: 12 }}>Intro note (optional)</div>
             <textarea style={{ ...IS, minHeight: 60 }} value={intro} onChange={(e) => setIntro(e.target.value)}
                       placeholder="A line before the report…" />
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 14 }}>
               <button style={btn(false)} onClick={() => setShowSend(false)} disabled={sending}>Cancel</button>
-              <button style={btn(true)} onClick={send} disabled={sending || !recipients.trim()}>
+              <button style={btn(true)} onClick={send} disabled={sending || recipients.length === 0}>
                 {sending ? "Sending…" : "Send report"}
               </button>
             </div>

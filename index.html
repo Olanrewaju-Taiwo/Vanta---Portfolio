@@ -36,7 +36,11 @@
       --cardShadowSm:0 4px 16px -6px rgba(28,27,25,0.08);
       --cardShadowHover:0 18px 40px -12px rgba(28,27,25,0.16);
       --cardShadowPress:inset 0 1px 3px rgba(28,27,25,0.08);
-      --cardBorder:rgba(28,27,25,0.06);
+      /* Separation is carried by surface and shadow, not by drawn lines. The
+         few places that genuinely need a rule (table rows, dividers) still
+         reference this token, so it stays defined but nearly invisible —
+         removing it outright would collapse those into unreadable blocks. */
+      --cardBorder:rgba(28,27,25,0.055);
 
       /* Glass — quiet frosted panels */
       --glassBg:rgba(255,255,255,0.85);
@@ -49,13 +53,31 @@
       --textMuted:#605E5B;
       --textDim:#8C8985;
 
-      /* Orange accent — primary brand */
-      --accent:#F97316;
-      --accentDark:#C2410C;
-      --accentBg:rgba(249,115,22,0.10);
-      --accentBorder:rgba(249,115,22,0.24);
-      --accentGlow:0 6px 18px rgba(249,115,22,0.24);
-      --accentGlowLg:0 10px 30px rgba(249,115,22,0.20);
+      /* ── ACCENT vs BRAND ──────────────────────────────────────────────
+         --brand is the orange, and it is reserved: the wordmark, the loading
+         indicator, and the active/pressed state of something interactive.
+         Nothing else.
+
+         --accent is what roughly three hundred call sites across the app
+         already reference for text, figures, icons and rules. Rather than
+         edit every one of them, it is redefined here as ink — so everything
+         that used to render orange now renders in the normal text colour and
+         the interface reads as white on black. Repointing one token was the
+         only change that could reach all of those sites without touching
+         them individually, and it keeps the meaning honest: --accent now
+         means "emphasis", and emphasis is weight, not hue.
+
+         Restoring orange anywhere is therefore a deliberate act of writing
+         var(--brand), which is exactly the property this needed. */
+      --brand:#F97316;
+      --brandDark:#C2410C;
+
+      --accent:#1D1B18;
+      --accentDark:#000000;
+      --accentBg:rgba(28,27,25,0.05);
+      --accentBorder:transparent;
+      --accentGlow:none;
+      --accentGlowLg:none;
 
       /* Semantic states — red / amber / green, used everywhere a status,
          risk rating or destructive action needs a colour that isn't the
@@ -67,7 +89,7 @@
 
       /* Inputs */
       --inputBg:#FFFFFF;
-      --inputBorder:rgba(28,27,25,0.12);
+      --inputBorder:transparent;
       --scrollbar:#DDD9D3;
 
       /* Sidebar */
@@ -90,7 +112,7 @@
       --cardShadowSm:0 4px 16px -6px rgba(0,0,0,0.45);
       --cardShadowHover:0 18px 40px -10px rgba(0,0,0,0.60),0 0 20px rgba(249,115,22,0.06);
       --cardShadowPress:inset 0 1px 3px rgba(0,0,0,0.50);
-      --cardBorder:rgba(255,255,255,0.05);
+      --cardBorder:rgba(255,255,255,0.055);
 
       --glassBg:rgba(18,17,16,0.88);
       --glassNavBg:rgba(14,13,12,0.90);
@@ -101,19 +123,25 @@
       --textMuted:#CAC6C2;
       --textDim:#7A7772;
 
-      --accent:#F97316;
-      --accentDark:#FB923C;
-      --accentBg:rgba(249,115,22,0.12);
-      --accentBorder:rgba(249,115,22,0.28);
-      --accentGlow:0 6px 20px rgba(249,115,22,0.22);
-      --accentGlowLg:0 0 30px rgba(249,115,22,0.16);
+      /* Dark is the default theme, so this is the baseline palette: ink is
+         white, and --accent resolves to it for the same reason as above. */
+      --brand:#F97316;
+      --brandDark:#FB923C;
+
+      --accent:#F5F0EA;
+      --accentDark:#FFFFFF;
+      --accentBg:rgba(255,255,255,0.06);
+      --accentBorder:transparent;
+      --accentGlow:none;
+      --accentGlowLg:none;
 
       --danger:#E24B4A;   --dangerBg:rgba(226,75,74,0.15);   --dangerBorder:rgba(226,75,74,0.32);
       --success:#1D9E75;  --successBg:rgba(29,158,117,0.15); --successBorder:rgba(29,158,117,0.32);
       --warning:#BA7517;  --warningBg:rgba(186,117,23,0.17); --warningBorder:rgba(186,117,23,0.34);
 
       --inputBg:rgba(255,255,255,0.06);
-      --inputBorder:rgba(255,255,255,0.10);
+      /* Inputs read as recessed surfaces rather than outlined boxes. */
+      --inputBorder:transparent;
       --scrollbar:#484644;
 
       --sidebarFg:#E6E2DE;
@@ -159,16 +187,29 @@
         opacity 0.12s ease;
     }
 
+    /* ── WHERE ORANGE IS ALLOWED ──
+       On press, and on the element that currently has keyboard focus. The
+       interface is otherwise ink on surface; colour marks the thing you are
+       acting on right now and nothing else, which is what makes it read as a
+       signal rather than decoration. */
     button:not(:disabled):active{
       transform:scale(0.965) !important;
       box-shadow:var(--cardShadowPress) !important;
+      color:var(--brand) !important;
     }
+    button:not(:disabled):active .material-symbols-outlined{color:var(--brand) !important}
 
-    /* Orange focus ring */
     input:focus,select:focus,textarea:focus{
       outline:none;
-      border-color:var(--accent) !important;
-      box-shadow:0 0 0 3px rgba(249,115,22,0.16) !important;
+      border-color:transparent !important;
+      box-shadow:0 0 0 2px var(--brand) !important;
+    }
+
+    /* Keyboard focus has to stay visible now that borders are gone —
+       without this, tabbing through the app would be invisible. */
+    button:focus-visible,a:focus-visible,[role="button"]:focus-visible{
+      outline:2px solid var(--brand);
+      outline-offset:2px;
     }
 
     /* Scrollbar */

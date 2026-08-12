@@ -13,7 +13,10 @@ import React, { useEffect, useState } from "react";
 import { STAGES, STAGE_META } from "../constants.js";
 import { fmt } from "../utils.js";
 
-const O = "#F97316";
+// Neutral by default: orange is reserved for the wordmark, the loading
+// indicator and the active/pressed state. A hex rather than a token because
+// several call sites append an alpha suffix (O + "14"), which a var() breaks.
+const O = "#8C8985";
 
 // ── HELPERS ────────────────────────────────────────────────────────────────────
 
@@ -403,7 +406,7 @@ export default function Home({
               </div>
               {(redList.length + overdueActions) > 0 && (
                 <span style={{
-                  fontSize: 10, fontWeight: 800, color: "#fff", background: "var(--accent)",
+                  fontSize: 10, fontWeight: 800, color: "var(--bg)", background: "var(--text)",
                   borderRadius: 20, padding: "3px 10px", letterSpacing: "0.6px",
                 }}>{redList.length + overdueActions} ALERTS</span>
               )}
@@ -515,7 +518,7 @@ export default function Home({
               <p style={{ margin: "0 0 20px", color: "var(--textMuted)", fontSize: 13, lineHeight: 1.65 }}>Re-syncing from Google Sheets will replace the portfolio data currently in Vanta. Direct edits made since the last sync may be overwritten.</p>
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
                 <button type="button" onClick={() => setShowSyncConfirm(false)} style={{ background: "transparent", color: "var(--textMuted)", border: "1px solid var(--inputBorder)", borderRadius: 9, padding: "9px 14px", fontFamily: "inherit", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Cancel</button>
-                <button type="button" onClick={() => { setShowSyncConfirm(false); onImportSheets(); }} style={{ background: "var(--accent)", color: "#fff", border: "none", borderRadius: 9, padding: "9px 14px", fontFamily: "inherit", fontSize: 12.5, fontWeight: 800, cursor: "pointer" }}>Re-sync portfolio</button>
+                <button type="button" onClick={() => { setShowSyncConfirm(false); onImportSheets(); }} style={{ background: "var(--text)", color: "var(--bg)", border: "none", borderRadius: 9, padding: "9px 14px", fontFamily: "inherit", fontSize: 12.5, fontWeight: 800, cursor: "pointer" }}>Re-sync portfolio</button>
               </div>
             </div>
           </div>
