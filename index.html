@@ -270,38 +270,65 @@
       .sv-print-page{page-break-after:always}
 
       /* ── LP REPORT → PDF ──
-         "Download PDF" is the browser's own print pipeline, so the report
-         sheet has to become the whole page: nav, editor rail and buttons are
-         chrome, not content. Backgrounds are forced on because the brand
-         accent bar and chart fills are the report's identity — a print that
-         drops them is not the document anyone approved. */
-      body:has(.lp-report-sheet) nav,
-      body:has(.lp-report-sheet) header,
-      body:has(.lp-report-sheet) button{display:none !important}
+         The first attempt hid nav/header/button and left everything else in
+         place. That does not work: the report sheet is nested many levels
+         inside the app shell, so every ancestor still contributes its own
+         layout, padding and scroll container, and every sibling inside <main>
+         — the whole editor rail — still prints. The result was the entire
+         screen flattened into one page.
 
-      .lp-report-sheet{
-        position:static !important;
-        box-shadow:none !important;
-        border:none !important;
-        border-radius:0 !important;
-        padding:0 !important;
-        margin:0 !important;
+         The reliable pattern is the inverse: blank everything by visibility,
+         re-show only the sheet and its descendants, then lift the sheet out of
+         the layout to the page origin. visibility (not display) is what makes
+         this work — display:none on ancestors would take the sheet down with
+         them, since it lives inside them. */
+      body.printing-report *{visibility:hidden !important}
+      body.printing-report .lp-report-sheet,
+      body.printing-report .lp-report-sheet *{visibility:visible !important}
+
+      body.printing-report .lp-report-sheet{
+        position:absolute !important;
+        left:0 !important;
+        top:0 !important;
         width:100% !important;
         max-width:100% !important;
+        margin:0 !important;
+        padding:0 !important;
+        border:none !important;
+        border-radius:0 !important;
+        box-shadow:none !important;
+        overflow:visible !important;
         background:#fff !important;
         color:#111 !important;
-        -webkit-print-color-adjust:exact;
-        print-color-adjust:exact;
       }
+
+      /* Ancestors must not clip or scroll the lifted sheet. */
+      body.printing-report,
+      body.printing-report #root{
+        overflow:visible !important;
+        height:auto !important;
+        background:#fff !important;
+      }
+
+      /* Backgrounds are forced on: the brand accent bar and the chart fills
+         are the report's identity, and a print that drops them is not the
+         document anyone approved. */
+      .lp-report-sheet,
       .lp-report-sheet *{
-        -webkit-print-color-adjust:exact;
-        print-color-adjust:exact;
+        -webkit-print-color-adjust:exact !important;
+        print-color-adjust:exact !important;
       }
+
       /* A chart or KPI row split across a page break is unreadable. */
       .lp-report-sheet figure,
       .lp-report-sheet table,
-      .lp-report-sheet img{break-inside:avoid;page-break-inside:avoid}
+      .lp-report-sheet img,
+      .lp-report-sheet .kpi-row{break-inside:avoid;page-break-inside:avoid}
       .lp-report-sheet h2{break-after:avoid;page-break-after:avoid}
+
+      /* Data tables are a screen affordance; the printed page shows the chart. */
+      .lp-report-sheet .chart-data-toggle{display:none !important}
+
       @page{margin:16mm}
     }
   </style>

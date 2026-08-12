@@ -95,6 +95,7 @@ function DataTable({ labels, series, open, onToggle }) {
     <div style={{ marginTop: 8 }}>
       <button
         onClick={onToggle}
+        className="chart-data-toggle"
         style={{
           background: "none", border: "none", padding: 0, cursor: "pointer",
           fontSize: 11, color: MUTED, fontFamily: "inherit", textDecoration: "underline",

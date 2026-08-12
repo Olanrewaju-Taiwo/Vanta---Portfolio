@@ -277,6 +277,30 @@ export default function ReportBuilder({ reportId, onBack, isMobile, dark }) {
   }
 
   /**
+   * Print only the report sheet.
+   *
+   * The class is what the print stylesheet keys off. It has to be added before
+   * the print dialog opens and removed after, and `afterprint` alone is not
+   * enough — Safari fires it unreliably and a cancelled dialog can skip it
+   * entirely, which would leave the app blanked out. The timeout is the
+   * belt-and-braces removal.
+   *
+   * Switching to preview first means the editor rail is not in the layout at
+   * all, which keeps the printed geometry identical to what was on screen.
+   */
+  function printReport() {
+    setMode("preview");
+    document.body.classList.add("printing-report");
+    const cleanup = () => document.body.classList.remove("printing-report");
+    window.addEventListener("afterprint", cleanup, { once: true });
+    // Let the preview layout settle before the dialog snapshots the page.
+    setTimeout(() => {
+      window.print();
+      setTimeout(cleanup, 1000);
+    }, 120);
+  }
+
+  /**
    * Condense to a single page.
    *
    * The result replaces the blocks in the local draft but is not saved until
@@ -350,7 +374,7 @@ export default function ReportBuilder({ reportId, onBack, isMobile, dark }) {
                   title="Let the AI restructure this into a single page">
             {condensing ? "Condensing…" : "Make one-pager"}
           </button>
-          <button style={{ ...btn(false, false, true), fontSize: 13 }} onClick={() => window.print()}>Download PDF</button>
+          <button style={{ ...btn(false, false, true), fontSize: 13 }} onClick={printReport}>Download PDF</button>
           <button style={{ ...btn(false, false, true), fontSize: 13 }} onClick={() => persist()}>Save</button>
           <button style={{ ...btn(true), fontSize: 13 }} onClick={() => setShowSend(true)}>Send to LPs</button>
         </div>

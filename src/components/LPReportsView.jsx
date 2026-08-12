@@ -19,6 +19,8 @@ import { toastError, toastSuccess, friendlyError } from "../toast.js";
 import { confirmDialog } from "./ui/DialogHost.jsx";
 import ReportBuilder from "./reports/ReportBuilder.jsx";
 import PortfolioSource from "./reports/PortfolioSource.jsx";
+import SectionPicker from "./reports/SectionPicker.jsx";
+import { TEMPLATE_PRESETS, presetById } from "./reports/templatePresets.js";
 import { AutoChart, StatTile } from "./reports/Charts.jsx";
 
 const TABS = [
@@ -166,6 +168,7 @@ export default function LPReportsView({ isMobile, isEditor = false, isSuperAdmin
   const [openUpdate, setOpenUpdate] = useState(null);
   const [openReport, setOpenReport] = useState(null);
   const [fromPortfolio, setFromPortfolio] = useState(false);
+  const [composing, setComposing] = useState(null); // the update awaiting section selection
   const [busy, setBusy]           = useState(false);
   const [progress, setProgress]   = useState("");
   const fileRef                   = useRef(null);
@@ -183,6 +186,7 @@ export default function LPReportsView({ isMobile, isEditor = false, isSuperAdmin
   const saveBrandMut  = useMutation(api.lpReporting.saveBrand);
   const saveAssetMut  = useMutation(api.lpReporting.saveAsset);
   const removeAssetMut = useMutation(api.lpReporting.removeAsset);
+  const saveTemplateMut = useMutation(api.lpReporting.saveTemplate);
 
   const defaultTemplate = useMemo(() => templates.find((t) => t.isDefault) ?? templates[0] ?? null, [templates]);
 
@@ -229,15 +233,62 @@ export default function LPReportsView({ isMobile, isEditor = false, isSuperAdmin
     if (fileRef.current) fileRef.current.value = "";
   }
 
-  /** Seed a report from an extraction, so the first draft is already the shape
-   *  of what the founder sent rather than an empty page. */
-  async function composeFrom(update) {
+  /**
+   * Everything in an extraction that could become a report section, offered
+   * for selection before anything is generated.
+   *
+   * Flags and gaps are included but marked internal: they are the most useful
+   * things on screen while reviewing and among the most damaging to send to an
+   * LP unedited, so they should be an explicit choice rather than either
+   * silently dropped or silently included.
+   */
+  function candidatesFor(update) {
+    const e = update.extraction ?? {};
+    const out = [];
+    if (e.headline) out.push({ key: "headline", kind: "summary", label: "Summary", preview: e.headline });
+    if ((update.metrics ?? []).length) {
+      out.push({
+        key: "kpis", kind: "kpis", label: `Key metrics (${update.metrics.length})`,
+        preview: update.metrics.slice(0, 5).map((m) => m.name).join(", "),
+      });
+    }
+    (e.charts ?? []).forEach((c, i) => out.push({
+      key: `chart:${i}`, kind: "chart", label: c.title || `Chart ${i + 1}`,
+      preview: [c.subtitle, c.note].filter(Boolean).join(" · "),
+    }));
+    (e.sections ?? []).forEach((s, i) => out.push({
+      key: `section:${i}`, kind: "section", label: s.heading, preview: s.body,
+    }));
+    if ((e.highlights ?? []).length) out.push({ key: "highlights", kind: "highlights", label: "Highlights", preview: e.highlights.join(" · ") });
+    if ((e.lowlights ?? []).length)  out.push({ key: "lowlights",  kind: "lowlights",  label: "Lowlights",  preview: e.lowlights.join(" · ") });
+    if ((e.asks ?? []).length)       out.push({ key: "asks",       kind: "asks",       label: "Asks",       preview: e.asks.join(" · ") });
+    if ((e.flags ?? []).length) {
+      out.push({ key: "flags", kind: "flags", label: `Items to question (${e.flags.length})`,
+                 preview: e.flags.map((f) => f.issue).join(" · "), recommended: false });
+    }
+    if ((e.gaps ?? []).length) {
+      out.push({ key: "gaps", kind: "gaps", label: `Not provided (${e.gaps.length})`,
+                 preview: e.gaps.join(" · "), recommended: false });
+    }
+    return out;
+  }
+
+  /**
+   * Build the report from the chosen sections.
+   *
+   * When a template or preset is in play its headings drive the order, and a
+   * heading it expects that the document did not cover is emitted empty rather
+   * than dropped — an empty section is easy to fill and easy to delete; a
+   * missing one is neither, because nobody notices it is gone.
+   */
+  async function generateReport(update, keys, { templateId, presetId, reportTitle, period }) {
     const e = update.extraction ?? {};
     const uidv = () => Math.random().toString(36).slice(2, 9);
+    const has = (k) => keys.includes(k);
     const blocks = [];
 
-    if (e.headline) blocks.push({ id: uidv(), type: "text", heading: "Summary", body: e.headline });
-    if ((update.metrics ?? []).length) {
+    if (has("headline") && e.headline) blocks.push({ id: uidv(), type: "text", heading: "Summary", body: e.headline });
+    if (has("kpis") && (update.metrics ?? []).length) {
       blocks.push({
         id: uidv(), type: "kpis", heading: "Key metrics",
         items: update.metrics.slice(0, 8).map((m) => ({
@@ -246,22 +297,66 @@ export default function LPReportsView({ isMobile, isEditor = false, isSuperAdmin
         })),
       });
     }
-    for (const spec of (e.charts ?? [])) blocks.push({ id: uidv(), type: "chart", spec });
-    for (const s of (e.sections ?? [])) {
-      blocks.push({ id: uidv(), type: "heading", text: s.heading });
-      blocks.push({ id: uidv(), type: "text", body: s.body });
+    (e.charts ?? []).forEach((spec, i) => { if (has(`chart:${i}`)) blocks.push({ id: uidv(), type: "chart", spec }); });
+
+    const chosenSections = (e.sections ?? [])
+      .map((s, i) => ({ ...s, key: `section:${i}` }))
+      .filter((s) => has(s.key));
+
+    const structure = presetId
+      ? (presetById(presetId)?.sections ?? [])
+      : (templates.find((t) => t._id === templateId)?.sections ?? []);
+
+    if (structure.length) {
+      const used = new Set();
+      for (const slot of structure) {
+        const match = chosenSections.find(
+          (s) => !used.has(s.key) && s.heading.toLowerCase().trim() === slot.heading.toLowerCase().trim(),
+        ) ?? chosenSections.find(
+          (s) => !used.has(s.key) &&
+            (s.heading.toLowerCase().includes(slot.heading.toLowerCase()) ||
+             slot.heading.toLowerCase().includes(s.heading.toLowerCase())),
+        );
+        blocks.push({ id: uidv(), type: "heading", text: slot.heading });
+        blocks.push({ id: uidv(), type: "text", body: match?.body ?? "" });
+        if (match) used.add(match.key);
+      }
+      // Anything the document had that the structure has no slot for still
+      // belongs in the report — dropping it would lose content the user
+      // explicitly chose to include.
+      for (const s of chosenSections) {
+        if (used.has(s.key)) continue;
+        blocks.push({ id: uidv(), type: "heading", text: s.heading });
+        blocks.push({ id: uidv(), type: "text", body: s.body });
+      }
+    } else {
+      for (const s of chosenSections) {
+        blocks.push({ id: uidv(), type: "heading", text: s.heading });
+        blocks.push({ id: uidv(), type: "text", body: s.body });
+      }
     }
+
+    const bullets = (label, arr) => {
+      blocks.push({ id: uidv(), type: "heading", text: label });
+      blocks.push({ id: uidv(), type: "text", body: arr.map((x) => `• ${x}`).join("\n") });
+    };
+    if (has("highlights") && (e.highlights ?? []).length) bullets("Highlights", e.highlights);
+    if (has("lowlights")  && (e.lowlights ?? []).length)  bullets("Lowlights", e.lowlights);
+    if (has("asks")       && (e.asks ?? []).length)       bullets("Asks", e.asks);
+    if (has("flags")      && (e.flags ?? []).length)      bullets("Items to question", e.flags.map((f) => [f.issue, f.detail].filter(Boolean).join(" — ")));
+    if (has("gaps")       && (e.gaps ?? []).length)       bullets("Not provided in this update", e.gaps);
 
     try {
       const { id } = await saveReportMut({
-        title: `${update.companyName} — LP Report`,
+        title: reportTitle?.trim() || `${update.companyName} — LP Report`,
         companyName: update.companyName,
-        period: update.period,
+        period: period?.trim() || update.period,
         brandId: brands.find((b) => b.isDefault)?._id,
-        templateId: defaultTemplate?._id,
+        templateId: templateId || defaultTemplate?._id,
         updateIds: [update._id],
         blocks,
       });
+      setComposing(null);
       setOpenUpdate(null);
       setTab("reports");
       setOpenReport(id);
@@ -284,6 +379,21 @@ export default function LPReportsView({ isMobile, isEditor = false, isSuperAdmin
   if (openReport) {
     return <ReportBuilder reportId={openReport} onBack={() => setOpenReport(null)} isMobile={isMobile} dark={dark} />;
   }
+  if (composing) {
+    return (
+      <SectionPicker
+        title={`Build a report from ${composing.companyName}`}
+        subtitle="Choose what goes in before the report is generated. Everything is included by default — an omitted section reads to an LP as though nothing happened, so leaving one out should be a decision."
+        candidates={candidatesFor(composing)}
+        templates={templates}
+        presets={TEMPLATE_PRESETS}
+        reportTitle={`${composing.companyName} — LP Report`}
+        period={composing.period ?? ""}
+        onCancel={() => setComposing(null)}
+        onConfirm={(keys, opts) => generateReport(composing, keys, opts)}
+      />
+    );
+  }
   if (fromPortfolio) {
     return (
       <PortfolioSource
@@ -294,7 +404,7 @@ export default function LPReportsView({ isMobile, isEditor = false, isSuperAdmin
     );
   }
   if (openUpdate) {
-    return <UpdateDetail id={openUpdate} onBack={() => setOpenUpdate(null)} onCompose={composeFrom}
+    return <UpdateDetail id={openUpdate} onBack={() => setOpenUpdate(null)} onCompose={setComposing}
                          isSuperAdmin={isSuperAdmin} dark={dark} />;
   }
 
@@ -319,6 +429,59 @@ export default function LPReportsView({ isMobile, isEditor = false, isSuperAdmin
 
       {tab === "updates" && (
         <>
+          {/* Template prompt sits here, not only in the Brand tab, because
+              "upload your template before extraction" only means anything at
+              the moment you are about to extract. Buried a tab away, it was
+              functionally invisible. */}
+          {isEditor && (
+            <div style={{
+              ...card, marginBottom: 14, padding: "13px 16px",
+              borderLeft: `3px solid ${defaultTemplate ? "var(--success)" : "var(--accent)"}`,
+            }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700 }}>
+                    {defaultTemplate
+                      ? `Extraction will follow your "${defaultTemplate.name}" template`
+                      : "No report template set"}
+                  </div>
+                  <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 3, lineHeight: 1.6 }}>
+                    {defaultTemplate
+                      ? (defaultTemplate.sections ?? []).map((s) => s.heading).join(" · ")
+                      : "Optional. Upload an LP report you already send and Vanta will learn its section structure, so extracted updates land in the shape your LPs expect. Or adopt a standard shape."}
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 6, flexShrink: 0, flexWrap: "wrap" }}>
+                  {!defaultTemplate && (
+                    <select
+                      style={{ ...IS, width: "auto", padding: "6px 10px", fontSize: 12, cursor: "pointer" }}
+                      defaultValue=""
+                      onChange={async (e) => {
+                        const preset = presetById(e.target.value);
+                        if (!preset) return;
+                        try {
+                          await saveTemplateMut({
+                            name: preset.name,
+                            sections: preset.sections.map((s) => ({ heading: s.heading, guidance: s.guidance })),
+                            isDefault: true,
+                          });
+                          toastSuccess("Template adopted", `${preset.sections.length} sections. Edit it under Brand & templates.`);
+                        } catch (err) { toastError("Could not adopt", friendlyError(err)); }
+                        e.target.value = "";
+                      }}>
+                      <option value="" disabled>Use a standard shape…</option>
+                      {TEMPLATE_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
+                  )}
+                  <button style={{ ...btn(false, false, true), fontSize: 12, padding: "6px 12px" }}
+                          onClick={() => setTab("brand")}>
+                    {defaultTemplate ? "Change" : "Upload my template"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {isEditor && (
             <div style={{ ...card, marginBottom: 18 }}>
               <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6 }}>Upload an update</div>
