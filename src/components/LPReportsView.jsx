@@ -1,0 +1,539 @@
+/**
+ * components/LPReportsView.jsx
+ *
+ * The LP reporting workspace: upload what a founder sent, check what the AI
+ * pulled out of it, compose a branded report, and send it.
+ *
+ * Extraction lands as a draft and stays one until a person has checked the
+ * figures against the source document — which is why the uploaded file is
+ * kept and linked rather than discarded once parsed. A number in an LP report
+ * has to be traceable to the page it came from.
+ */
+
+import React, { useMemo, useRef, useState } from "react";
+import { useQuery, useMutation } from "convex/react";
+import { api } from "../../convex/_generated/api";
+import { card, IS, lbl, btn } from "../styles.js";
+import { authFetch } from "../utils.js";
+import { toastError, toastSuccess, friendlyError } from "../toast.js";
+import { confirmDialog } from "./ui/DialogHost.jsx";
+import ReportBuilder from "./reports/ReportBuilder.jsx";
+import { AutoChart, StatTile } from "./reports/Charts.jsx";
+
+const TABS = [
+  { id: "updates", label: "Updates" },
+  { id: "reports", label: "Reports" },
+  { id: "brand",   label: "Brand & templates" },
+];
+
+const ACCEPT = ".pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.csv,.txt,.md";
+
+function readAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1]);
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+
+// ── Extraction review ─────────────────────────────────────────────────────────
+
+function UpdateDetail({ id, onBack, onCompose, isSuperAdmin, dark }) {
+  const update    = useQuery(api.lpReporting.getUpdate, { id });
+  const reviewMut = useMutation(api.lpReporting.setUpdateReviewed);
+  const removeMut = useMutation(api.lpReporting.removeUpdate);
+
+  if (!update) return <div style={{ ...card, padding: 40, textAlign: "center", color: "var(--textMuted)" }}>Loading…</div>;
+  const e = update.extraction ?? {};
+  const reviewed = update.status === "reviewed";
+
+  return (
+    <div>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, marginBottom: 16, flexWrap: "wrap" }}>
+        <button style={{ ...btn(false), fontSize: 13 }} onClick={onBack}>← Back to Updates</button>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {update.fileUrl && (
+            <a href={update.fileUrl} target="_blank" rel="noopener noreferrer"
+               style={{ ...btn(false, false, true), fontSize: 13, textDecoration: "none", display: "inline-block" }}>
+              Open source file
+            </a>
+          )}
+          <button style={reviewed ? { ...btn(false, false, true), fontSize: 13 } : { ...btn(true), fontSize: 13 }}
+                  onClick={async () => {
+                    try { await reviewMut({ id, reviewed: !reviewed }); toastSuccess(reviewed ? "Moved to draft" : "Marked reviewed"); }
+                    catch (err) { toastError("Could not update", friendlyError(err)); }
+                  }}>
+            {reviewed ? "Mark as draft" : "Mark reviewed"}
+          </button>
+          <button style={{ ...btn(true), fontSize: 13 }} onClick={() => onCompose(update)}>Compose report →</button>
+          {isSuperAdmin && (
+            <button style={{ ...btn(false, true), fontSize: 13 }}
+                    onClick={async () => {
+                      const ok = await confirmDialog({
+                        title: "Delete this update?",
+                        message: `"${update.companyName}" and its extracted metrics will be removed, along with the uploaded file.`,
+                        confirmLabel: "Delete", tone: "danger",
+                      });
+                      if (!ok) return;
+                      try { await removeMut({ id }); onBack(); toastSuccess("Update deleted"); }
+                      catch (err) { toastError("Could not delete", friendlyError(err)); }
+                    }}>Delete</button>
+          )}
+        </div>
+      </div>
+
+      <div style={{
+        ...card, marginBottom: 14, padding: "12px 16px",
+        borderLeft: `3px solid ${reviewed ? "var(--success)" : "var(--warning)"}`,
+        background: reviewed ? "var(--successBg)" : "var(--warningBg)",
+      }}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: reviewed ? "var(--success)" : "var(--warning)" }}>
+          {reviewed ? "Reviewed" : "Draft — figures not yet checked"}
+        </div>
+        <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 3, lineHeight: 1.6 }}>
+          {reviewed
+            ? `Checked by ${update.reviewedBy} on ${new Date(update.reviewedAt).toLocaleDateString("en-GB")}.`
+            : "Extracted automatically. Open the source file and check each figure before this goes into a report."}
+        </div>
+      </div>
+
+      <div style={{ ...card, marginBottom: 14 }}>
+        <div style={{ fontSize: 22, fontWeight: 900, letterSpacing: "-0.4px" }}>{update.companyName}</div>
+        <div style={{ fontSize: 13, color: "var(--textMuted)", marginTop: 3 }}>
+          {[update.period, update.documentKind?.replace(/_/g, " "), update.fileName].filter(Boolean).join(" · ")}
+        </div>
+        {e.headline && <div style={{ fontSize: 14.5, marginTop: 12, lineHeight: 1.75 }}>{e.headline}</div>}
+      </div>
+
+      {(e.flags ?? []).length > 0 && (
+        <div style={{ ...card, marginBottom: 14, borderLeft: "3px solid var(--danger)" }}>
+          <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 8, color: "var(--danger)" }}>Worth questioning</div>
+          {e.flags.map((f, i) => (
+            <div key={i} style={{ padding: "6px 0", borderBottom: "1px solid var(--cardBorder)" }}>
+              <div style={{ fontSize: 13, fontWeight: 600 }}>{f.issue}</div>
+              {f.detail && <div style={{ fontSize: 12.5, color: "var(--textMuted)", marginTop: 2, lineHeight: 1.6 }}>{f.detail}</div>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {(update.metrics ?? []).length > 0 && (
+        <div style={{ ...card, marginBottom: 14 }}>
+          <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 10 }}>Metrics</div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 10 }}>
+            {update.metrics.map((m) => (
+              <StatTile key={m._id} label={m.name} value={m.value} unit={m.unit}
+                        note={[m.period, m.basis !== "reported" ? m.basis : null].filter(Boolean).join(" · ")} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {(e.charts ?? []).map((spec, i) => (
+        <div key={i} style={{ ...card, marginBottom: 14 }}><AutoChart spec={spec} dark={dark} /></div>
+      ))}
+
+      {(e.sections ?? []).map((s, i) => (
+        <div key={i} style={{ ...card, marginBottom: 14 }}>
+          <div style={{ fontSize: 13.5, fontWeight: 800, marginBottom: 6 }}>{s.heading}</div>
+          <div style={{ fontSize: 13.5, lineHeight: 1.8, whiteSpace: "pre-wrap", textAlign: "justify" }}>{s.body}</div>
+        </div>
+      ))}
+
+      {(e.gaps ?? []).length > 0 && (
+        <div style={{ ...card, marginBottom: 14 }}>
+          <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 6 }}>Not provided in this update</div>
+          <div style={{ fontSize: 12.5, color: "var(--textMuted)", marginBottom: 8, lineHeight: 1.6 }}>
+            Chase these before the report goes out — an absent metric reads as zero to an LP.
+          </div>
+          {e.gaps.map((g, i) => (
+            <div key={i} style={{ fontSize: 13, padding: "4px 0", display: "flex", gap: 8 }}>
+              <span style={{ color: "var(--warning)" }}>•</span><span>{g}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── MAIN ──────────────────────────────────────────────────────────────────────
+
+export default function LPReportsView({ isMobile, isEditor = false, isSuperAdmin = false, dark }) {
+  const [tab, setTab]             = useState("updates");
+  const [openUpdate, setOpenUpdate] = useState(null);
+  const [openReport, setOpenReport] = useState(null);
+  const [busy, setBusy]           = useState(false);
+  const [progress, setProgress]   = useState("");
+  const fileRef                   = useRef(null);
+  const assetRef                  = useRef(null);
+
+  const updates   = useQuery(api.lpReporting.listUpdates, {}) ?? [];
+  const reports   = useQuery(api.lpReporting.listReports) ?? [];
+  const brands    = useQuery(api.lpReporting.listBrands) ?? [];
+  const templates = useQuery(api.lpReporting.listTemplates) ?? [];
+  const assets    = useQuery(api.lpReporting.listAssets) ?? [];
+
+  const uploadUrlMut = useMutation(api.lpReporting.generateUploadUrl);
+  const saveUpdateMut = useMutation(api.lpReporting.saveUpdate);
+  const saveReportMut = useMutation(api.lpReporting.saveReport);
+  const saveBrandMut  = useMutation(api.lpReporting.saveBrand);
+  const saveAssetMut  = useMutation(api.lpReporting.saveAsset);
+  const removeAssetMut = useMutation(api.lpReporting.removeAsset);
+
+  const defaultTemplate = useMemo(() => templates.find((t) => t.isDefault) ?? templates[0] ?? null, [templates]);
+
+  /** Store the original alongside the extraction — provenance, not archival habit. */
+  async function uploadToStorage(file) {
+    const url = await uploadUrlMut();
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": file.type }, body: file });
+    if (!res.ok) throw new Error("Upload failed.");
+    const { storageId } = await res.json();
+    return storageId;
+  }
+
+  async function handleUpdateFile(file) {
+    if (!file) return;
+    setBusy(true);
+    try {
+      setProgress("Uploading…");
+      const [base64, storageId] = await Promise.all([readAsBase64(file), uploadToStorage(file)]);
+
+      setProgress("Reading the document…");
+      const res = await authFetch("/api/extract-update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          base64, mimeType: file.type || "application/octet-stream",
+          templateSections: defaultTemplate?.sections?.map((s) => s.heading),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Extraction failed.");
+
+      setProgress("Saving…");
+      const { id } = await saveUpdateMut({
+        extraction: data.update, fileId: storageId,
+        fileName: file.name, fileType: file.type, usage: data.usage,
+      });
+      toastSuccess("Update extracted", `${data.update.company_name}${data.update.period ? ` · ${data.update.period}` : ""}`);
+      setOpenUpdate(id);
+    } catch (e) {
+      toastError("Extraction failed", friendlyError(e));
+    }
+    setBusy(false);
+    setProgress("");
+    if (fileRef.current) fileRef.current.value = "";
+  }
+
+  /** Seed a report from an extraction, so the first draft is already the shape
+   *  of what the founder sent rather than an empty page. */
+  async function composeFrom(update) {
+    const e = update.extraction ?? {};
+    const uidv = () => Math.random().toString(36).slice(2, 9);
+    const blocks = [];
+
+    if (e.headline) blocks.push({ id: uidv(), type: "text", heading: "Summary", body: e.headline });
+    if ((update.metrics ?? []).length) {
+      blocks.push({
+        id: uidv(), type: "kpis", heading: "Key metrics",
+        items: update.metrics.slice(0, 8).map((m) => ({
+          label: m.name, value: m.value, unit: m.unit,
+          note: [m.period, m.basis !== "reported" ? m.basis : null].filter(Boolean).join(" · "),
+        })),
+      });
+    }
+    for (const spec of (e.charts ?? [])) blocks.push({ id: uidv(), type: "chart", spec });
+    for (const s of (e.sections ?? [])) {
+      blocks.push({ id: uidv(), type: "heading", text: s.heading });
+      blocks.push({ id: uidv(), type: "text", body: s.body });
+    }
+
+    try {
+      const { id } = await saveReportMut({
+        title: `${update.companyName} — LP Report`,
+        companyName: update.companyName,
+        period: update.period,
+        brandId: brands.find((b) => b.isDefault)?._id,
+        templateId: defaultTemplate?._id,
+        updateIds: [update._id],
+        blocks,
+      });
+      setOpenUpdate(null);
+      setTab("reports");
+      setOpenReport(id);
+      toastSuccess("Report drafted", "Edit, brand, then send.");
+    } catch (err) { toastError("Could not create report", friendlyError(err)); }
+  }
+
+  async function handleAsset(file, kind) {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const storageId = await uploadToStorage(file);
+      await saveAssetMut({ name: file.name, fileId: storageId, kind, mimeType: file.type });
+      toastSuccess("Image added");
+    } catch (e) { toastError("Upload failed", friendlyError(e)); }
+    setBusy(false);
+    if (assetRef.current) assetRef.current.value = "";
+  }
+
+  if (openReport) {
+    return <ReportBuilder reportId={openReport} onBack={() => setOpenReport(null)} isMobile={isMobile} dark={dark} />;
+  }
+  if (openUpdate) {
+    return <UpdateDetail id={openUpdate} onBack={() => setOpenUpdate(null)} onCompose={composeFrom}
+                         isSuperAdmin={isSuperAdmin} dark={dark} />;
+  }
+
+  return (
+    <div>
+      <div style={{ fontSize: 26, fontWeight: 700, marginBottom: 4 }}>LP Reports</div>
+      <div style={{ fontSize: 14, color: "var(--textMuted)", marginBottom: 18 }}>
+        Upload what a company sent — deck, PDF, spreadsheet — and Vanta pulls out the metrics, narrative and charts.
+      </div>
+
+      <div style={{ display: "flex", gap: 8, marginBottom: 18, flexWrap: "wrap" }}>
+        {TABS.map((t) => (
+          <button key={t.id} onClick={() => setTab(t.id)}
+                  style={{
+                    ...btn(false, false, tab !== t.id), fontSize: 13,
+                    ...(tab === t.id ? { background: "var(--accentBg)", color: "var(--accent)", border: "1px solid var(--accentBorder)" } : {}),
+                  }}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "updates" && (
+        <>
+          {isEditor && (
+            <div style={{ ...card, marginBottom: 18 }}>
+              <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6 }}>Upload an update</div>
+              <div style={{ fontSize: 12.5, color: "var(--textMuted)", marginBottom: 12, lineHeight: 1.6 }}>
+                PDF, Word, PowerPoint, Excel or CSV. PDFs are read visually, so charts inside a deck are picked up too.
+                {defaultTemplate && ` Sections will follow your "${defaultTemplate.name}" template.`}
+              </div>
+              <input ref={fileRef} type="file" accept={ACCEPT} disabled={busy}
+                     onChange={(e) => handleUpdateFile(e.target.files?.[0])}
+                     style={{ ...IS, padding: "9px 12px", cursor: busy ? "wait" : "pointer" }} />
+              {busy && progress && (
+                <div style={{ fontSize: 12.5, color: "var(--accent)", marginTop: 10 }}>{progress}</div>
+              )}
+            </div>
+          )}
+
+          <div style={{ ...card, padding: 0, overflow: "hidden" }}>
+            <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--cardBorder)", fontSize: 13, fontWeight: 700, display: "flex", justifyContent: "space-between" }}>
+              <span>Extracted updates</span><span style={{ fontWeight: 500, color: "var(--textMuted)" }}>{updates.length}</span>
+            </div>
+            {updates.length === 0 ? (
+              <div style={{ padding: "40px 20px", textAlign: "center", fontSize: 13, color: "var(--textMuted)" }}>
+                Nothing uploaded yet.
+              </div>
+            ) : updates.map((u) => (
+              <div key={u._id} onClick={() => setOpenUpdate(u._id)}
+                   style={{ padding: "12px 16px", borderTop: "1px solid var(--cardBorder)", cursor: "pointer", display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontSize: 14, fontWeight: 700 }}>{u.companyName}</div>
+                  <div style={{ fontSize: 12.5, color: "var(--textMuted)", marginTop: 2 }}>
+                    {[u.period, u.fileName, new Date(u.uploadedAt).toLocaleDateString("en-GB")].filter(Boolean).join(" · ")}
+                  </div>
+                </div>
+                <span style={{
+                  fontSize: 10.5, fontWeight: 700, padding: "2px 10px", borderRadius: 12, whiteSpace: "nowrap",
+                  background: u.status === "reviewed" ? "var(--successBg)" : "var(--warningBg)",
+                  color: u.status === "reviewed" ? "var(--success)" : "var(--warning)",
+                }}>{u.status === "reviewed" ? "Reviewed" : "Draft"}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {tab === "reports" && (
+        <>
+          {isEditor && (
+            <button style={{ ...btn(true), marginBottom: 16 }}
+                    onClick={async () => {
+                      try {
+                        const { id } = await saveReportMut({
+                          title: "New LP Report",
+                          brandId: brands.find((b) => b.isDefault)?._id,
+                          blocks: [],
+                        });
+                        setOpenReport(id);
+                      } catch (e) { toastError("Could not create", friendlyError(e)); }
+                    }}>
+              + New blank report
+            </button>
+          )}
+          <div style={{ ...card, padding: 0, overflow: "hidden" }}>
+            <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--cardBorder)", fontSize: 13, fontWeight: 700 }}>
+              Reports
+            </div>
+            {reports.length === 0 ? (
+              <div style={{ padding: "40px 20px", textAlign: "center", fontSize: 13, color: "var(--textMuted)" }}>
+                No reports yet. Compose one from an extracted update, or start blank.
+              </div>
+            ) : reports.map((r) => (
+              <div key={r._id} onClick={() => setOpenReport(r._id)}
+                   style={{ padding: "12px 16px", borderTop: "1px solid var(--cardBorder)", cursor: "pointer", display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontSize: 14, fontWeight: 700 }}>{r.title}</div>
+                  <div style={{ fontSize: 12.5, color: "var(--textMuted)", marginTop: 2 }}>
+                    {[r.companyName, r.period, r.lastSentAt ? `Sent to ${r.lastSentTo ?? 0}` : "Not sent"].filter(Boolean).join(" · ")}
+                  </div>
+                </div>
+                <span style={{ fontSize: 10.5, fontWeight: 700, padding: "2px 10px", borderRadius: 12, background: "var(--inputBg)", color: "var(--textMuted)" }}>
+                  {r.status === "final" ? "Final" : "Draft"}
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {tab === "brand" && (
+        <BrandTab
+          brands={brands} templates={templates} assets={assets} isEditor={isEditor} busy={busy}
+          assetRef={assetRef}
+          onSaveBrand={saveBrandMut} onSaveAsset={handleAsset} onRemoveAsset={removeAssetMut}
+          uploadToStorage={uploadToStorage} isMobile={isMobile}
+        />
+      )}
+    </div>
+  );
+}
+
+// ── Brand & templates ─────────────────────────────────────────────────────────
+
+function BrandTab({ brands, templates, assets, isEditor, busy, assetRef, onSaveBrand, onSaveAsset, onRemoveAsset, uploadToStorage, isMobile }) {
+  const [form, setForm] = useState({ name: "", accentColor: "#F97316", footerText: "", replyTo: "", isDefault: true });
+  const [logoId, setLogoId] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const logoRef = useRef(null);
+
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 18, alignItems: "start" }}>
+      <div>
+        {isEditor && (
+          <div style={{ ...card, marginBottom: 16 }}>
+            <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>Brand kit</div>
+            <div style={{ fontSize: 12.5, color: "var(--textMuted)", marginBottom: 12, lineHeight: 1.6 }}>
+              Applied to the report and to the email it is sent in, so LPs see your identity rather than Vanta's.
+            </div>
+            <div style={lbl}>Name</div>
+            <input style={{ ...IS, marginBottom: 10 }} value={form.name} onChange={set("name")} placeholder="Trium Capital" />
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 10 }}>
+              <div>
+                <div style={lbl}>Accent colour</div>
+                <input style={{ ...IS, padding: 4, height: 38 }} type="color" value={form.accentColor} onChange={set("accentColor")} />
+              </div>
+              <div>
+                <div style={lbl}>Logo</div>
+                <input ref={logoRef} type="file" accept="image/*" style={{ ...IS, padding: "7px 10px", fontSize: 12 }}
+                       onChange={async (e) => {
+                         const f = e.target.files?.[0];
+                         if (!f) return;
+                         try { setLogoId(await uploadToStorage(f)); toastSuccess("Logo uploaded"); }
+                         catch (err) { toastError("Upload failed", friendlyError(err)); }
+                       }} />
+              </div>
+            </div>
+            <div style={lbl}>Reply-to address</div>
+            <input style={{ ...IS, marginBottom: 10 }} value={form.replyTo} onChange={set("replyTo")} placeholder="ir@yourfund.com" />
+            <div style={lbl}>Footer / disclaimer</div>
+            <textarea style={{ ...IS, minHeight: 60, marginBottom: 12 }} value={form.footerText} onChange={set("footerText")}
+                      placeholder="Confidential. Intended for named recipients only." />
+            <button style={btn(true)} disabled={saving || !form.name.trim()}
+                    onClick={async () => {
+                      setSaving(true);
+                      try {
+                        await onSaveBrand({ ...form, logoId: logoId ?? undefined });
+                        toastSuccess("Brand saved");
+                        setForm({ name: "", accentColor: "#F97316", footerText: "", replyTo: "", isDefault: false });
+                        setLogoId(null);
+                        if (logoRef.current) logoRef.current.value = "";
+                      } catch (e) { toastError("Could not save", friendlyError(e)); }
+                      setSaving(false);
+                    }}>
+              {saving ? "Saving…" : "Save brand"}
+            </button>
+          </div>
+        )}
+
+        <div style={{ ...card, padding: 0, overflow: "hidden" }}>
+          <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--cardBorder)", fontSize: 13, fontWeight: 700 }}>
+            Saved brands
+          </div>
+          {brands.length === 0 ? (
+            <div style={{ padding: "26px 16px", textAlign: "center", fontSize: 13, color: "var(--textMuted)" }}>None yet.</div>
+          ) : brands.map((b) => (
+            <div key={b._id} style={{ padding: "11px 16px", borderTop: "1px solid var(--cardBorder)", display: "flex", alignItems: "center", gap: 12 }}>
+              {b.logoUrl && <img src={b.logoUrl} alt="" style={{ height: 26, maxWidth: 80, objectFit: "contain" }} />}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 700 }}>
+                  {b.name}{b.isDefault && <span style={{ fontSize: 10.5, color: "var(--accent)", fontWeight: 700 }}> · DEFAULT</span>}
+                </div>
+              </div>
+              <span style={{ width: 18, height: 18, borderRadius: 4, background: b.accentColor || "var(--accent)", flexShrink: 0 }} />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <div style={{ ...card, marginBottom: 16 }}>
+          <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>Report images</div>
+          <div style={{ fontSize: 12.5, color: "var(--textMuted)", marginBottom: 12, lineHeight: 1.6 }}>
+            Event photographs, product shots, anything a report should carry. Images appear in the web report and the
+            PDF — email clients block remote images by default, so they are deliberately left out of the email itself.
+          </div>
+          {isEditor && (
+            <input ref={assetRef} type="file" accept="image/*" disabled={busy}
+                   onChange={(e) => onSaveAsset(e.target.files?.[0], "photo")}
+                   style={{ ...IS, padding: "9px 12px", cursor: busy ? "wait" : "pointer" }} />
+          )}
+          {assets.length > 0 && (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(90px,1fr))", gap: 8, marginTop: 12 }}>
+              {assets.map((a) => (
+                <div key={a._id} style={{ position: "relative" }}>
+                  <img src={a.url} alt={a.name} style={{ width: "100%", height: 66, objectFit: "cover", borderRadius: 8, display: "block" }} />
+                  {isEditor && (
+                    <button onClick={async () => { try { await onRemoveAsset({ id: a._id }); } catch (e) { toastError("Could not remove", friendlyError(e)); } }}
+                            style={{ position: "absolute", top: 3, right: 3, background: "rgba(0,0,0,0.6)", color: "#fff", border: "none", borderRadius: 5, cursor: "pointer", fontSize: 11, padding: "1px 5px" }}>×</button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div style={{ ...card }}>
+          <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>Report templates</div>
+          <div style={{ fontSize: 12.5, color: "var(--textMuted)", marginBottom: 10, lineHeight: 1.6 }}>
+            A section structure extraction follows, so updates land in the shape your LPs already expect.
+          </div>
+          {templates.length === 0 ? (
+            <div style={{ fontSize: 12.5, color: "var(--textMuted)" }}>
+              No template yet — extraction uses a sensible default structure.
+            </div>
+          ) : templates.map((t) => (
+            <div key={t._id} style={{ padding: "8px 0", borderTop: "1px solid var(--cardBorder)" }}>
+              <div style={{ fontSize: 13.5, fontWeight: 700 }}>
+                {t.name}{t.isDefault && <span style={{ fontSize: 10.5, color: "var(--accent)" }}> · DEFAULT</span>}
+              </div>
+              <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 2 }}>
+                {(t.sections ?? []).map((s) => s.heading).join(" · ") || "No sections"}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

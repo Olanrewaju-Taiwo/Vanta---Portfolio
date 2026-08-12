@@ -268,6 +268,41 @@
       .sv-screen{display:none !important}
       .sv-print-stack{display:block !important;position:static !important}
       .sv-print-page{page-break-after:always}
+
+      /* ── LP REPORT → PDF ──
+         "Download PDF" is the browser's own print pipeline, so the report
+         sheet has to become the whole page: nav, editor rail and buttons are
+         chrome, not content. Backgrounds are forced on because the brand
+         accent bar and chart fills are the report's identity — a print that
+         drops them is not the document anyone approved. */
+      body:has(.lp-report-sheet) nav,
+      body:has(.lp-report-sheet) header,
+      body:has(.lp-report-sheet) button{display:none !important}
+
+      .lp-report-sheet{
+        position:static !important;
+        box-shadow:none !important;
+        border:none !important;
+        border-radius:0 !important;
+        padding:0 !important;
+        margin:0 !important;
+        width:100% !important;
+        max-width:100% !important;
+        background:#fff !important;
+        color:#111 !important;
+        -webkit-print-color-adjust:exact;
+        print-color-adjust:exact;
+      }
+      .lp-report-sheet *{
+        -webkit-print-color-adjust:exact;
+        print-color-adjust:exact;
+      }
+      /* A chart or KPI row split across a page break is unreadable. */
+      .lp-report-sheet figure,
+      .lp-report-sheet table,
+      .lp-report-sheet img{break-inside:avoid;page-break-inside:avoid}
+      .lp-report-sheet h2{break-after:avoid;page-break-after:avoid}
+      @page{margin:16mm}
     }
   </style>
 </head>

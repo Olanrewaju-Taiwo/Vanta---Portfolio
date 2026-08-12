@@ -771,6 +771,145 @@ export default defineSchema({
     .index("by_metric",  ["companyId", "metric", "periodAt"]),
 
   // ══════════════════════════════════════════════════════════════════════════
+  // LP REPORTING
+  //
+  // Founders send updates as whatever they already have; this turns those into
+  // branded LP reports. Four tables because they have four different
+  // lifecycles: a brand is set up once, a template occasionally, an update
+  // arrives every quarter, and a report is composed from one or more updates.
+  //
+  // Distinct from the existing `lpReports` table, which tracks that a report
+  // exists and links to it. These hold the report itself.
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /** A fund's or company's visual identity, applied to reports and their emails. */
+  reportBrands: defineTable({
+    name:         v.string(),
+    logoId:       v.optional(v.id("_storage")),
+    accentColor:  v.optional(v.string()),
+    headingFont:  v.optional(v.string()),
+    bodyFont:     v.optional(v.string()),
+    footerText:   v.optional(v.string()),
+    replyTo:      v.optional(v.string()),
+    isDefault:    v.optional(v.boolean()),
+    createdBy:    v.optional(v.string()),
+  }).index("by_default", ["isDefault"]),
+
+  /**
+   * A section structure, usually derived from a report the fund already
+   * sends. Held separately from the brand because the same look can front
+   * several report shapes (quarterly vs annual), and because the structure is
+   * what extraction is steered by.
+   */
+  reportTemplates: defineTable({
+    name:        v.string(),
+    /** Ordered sections: heading plus what belongs in it. */
+    sections:    v.optional(v.array(v.object({
+      heading:  v.string(),
+      guidance: v.optional(v.string()),
+    }))),
+    /** The uploaded document this structure was derived from, kept for reference. */
+    sourceFileId: v.optional(v.id("_storage")),
+    sourceName:   v.optional(v.string()),
+    brandId:      v.optional(v.id("reportBrands")),
+    isDefault:    v.optional(v.boolean()),
+    createdBy:    v.optional(v.string()),
+  }).index("by_default", ["isDefault"]),
+
+  /**
+   * One uploaded portfolio-company update and what was extracted from it.
+   *
+   * The raw file is kept alongside the extraction so a figure can always be
+   * checked against the document it came from — the same provenance principle
+   * the research one-pagers follow.
+   */
+  companyUpdates: defineTable({
+    companyName:  v.string(),
+    ventureId:    v.optional(v.id("portfolio")),
+    period:       v.optional(v.string()),
+    periodEnd:    v.optional(v.number()),
+    documentKind: v.optional(v.string()),
+
+    fileId:       v.optional(v.id("_storage")),
+    fileName:     v.optional(v.string()),
+    fileType:     v.optional(v.string()),
+
+    /** Full extraction: metrics, charts, sections, flags, gaps. */
+    extraction:   v.optional(v.any()),
+    /** draft until a person has checked the numbers against the source. */
+    status:       v.optional(v.string()),
+    reviewedBy:   v.optional(v.string()),
+    reviewedAt:   v.optional(v.number()),
+
+    uploadedBy:   v.optional(v.string()),
+    uploadedAt:   v.number(),
+    usage:        v.optional(v.any()),
+  })
+    .index("by_company",  ["companyName", "periodEnd"])
+    .index("by_uploaded", ["uploadedAt"])
+    .index("by_status",   ["status"])
+    .searchIndex("search_company", { searchField: "companyName", filterFields: ["status"] }),
+
+  /**
+   * Metrics lifted out of an update into their own rows, each carrying the
+   * period it describes. Same reasoning as researchMetrics: the second upload
+   * has to become a second data point, and retrofitting history onto a
+   * single-value field later is the expensive path.
+   */
+  updateMetrics: defineTable({
+    updateId:    v.id("companyUpdates"),
+    companyName: v.string(),
+    name:        v.string(),
+    value:       v.optional(v.number()),
+    unit:        v.optional(v.string()),
+    period:      v.optional(v.string()),
+    periodAt:    v.optional(v.number()),
+    /** reported | forecast | estimate — a forecast must never plot as actual. */
+    basis:       v.optional(v.string()),
+    note:        v.optional(v.string()),
+    capturedAt:  v.number(),
+  })
+    .index("by_update",  ["updateId"])
+    .index("by_company", ["companyName", "name", "periodAt"]),
+
+  /**
+   * A composed report. `blocks` is an ordered list the builder rearranges, so
+   * layout is data rather than code and a fund can shape a report without a
+   * developer.
+   */
+  reportDocs: defineTable({
+    title:       v.string(),
+    companyName: v.optional(v.string()),
+    period:      v.optional(v.string()),
+    brandId:     v.optional(v.id("reportBrands")),
+    templateId:  v.optional(v.id("reportTemplates")),
+    /** Updates this report was composed from. */
+    updateIds:   v.optional(v.array(v.id("companyUpdates"))),
+
+    /** { id, type: heading|text|kpis|chart|image|table|divider, ... } */
+    blocks:      v.optional(v.array(v.any())),
+
+    status:      v.optional(v.string()), // draft | final
+    createdBy:   v.optional(v.string()),
+    createdAt:   v.number(),
+    updatedAt:   v.optional(v.number()),
+    lastSentAt:  v.optional(v.number()),
+    lastSentTo:  v.optional(v.number()),
+  })
+    .index("by_created", ["createdAt"])
+    .index("by_status",  ["status"]),
+
+  /** Logos, event photographs, and anything else dropped into a report. */
+  reportAssets: defineTable({
+    name:       v.string(),
+    fileId:     v.id("_storage"),
+    kind:       v.optional(v.string()), // logo | photo | other
+    mimeType:   v.optional(v.string()),
+    uploadedBy: v.optional(v.string()),
+    uploadedAt: v.number(),
+  }).index("by_kind", ["kind", "uploadedAt"]),
+
+  // ══════════════════════════════════════════════════════════════════════════
   // CUSTOM FIELDS
   // Admin-defined fields per entity. Definitions live here; values live in the
   // `custom` object on each record, keyed by `key`.
