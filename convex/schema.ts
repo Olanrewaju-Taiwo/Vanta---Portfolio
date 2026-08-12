@@ -890,6 +890,11 @@ export default defineSchema({
     blocks:      v.optional(v.array(v.any())),
 
     status:      v.optional(v.string()), // draft | final
+    /** a4 | letter | legal — legal is the default for one-pagers, since the
+     *  extra 3 inches is often the difference between one page and two. */
+    pageSize:    v.optional(v.string()),
+    /** Print as exactly one page, scaling to fit if the content runs over. */
+    onePager:    v.optional(v.boolean()),
     createdBy:   v.optional(v.string()),
     createdAt:   v.number(),
     updatedAt:   v.optional(v.number()),

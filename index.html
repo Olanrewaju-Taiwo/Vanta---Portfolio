@@ -329,6 +329,30 @@
       /* Data tables are a screen affordance; the printed page shows the chart. */
       .lp-report-sheet .chart-data-toggle{display:none !important}
 
+      /* ── ONE-PAGER ──
+         Page size and the fit scale are injected at print time (see
+         printReport in ReportBuilder). What belongs here is the rule that a
+         one-pager must never break: without it the engine will happily split
+         the scaled sheet and hand back two pages anyway, which is the exact
+         defect the scaling was added to prevent. */
+      body.printing-onepager .lp-report-sheet,
+      body.printing-onepager .lp-report-sheet *{
+        break-inside:avoid !important;
+        page-break-inside:avoid !important;
+        break-before:auto !important;
+        break-after:auto !important;
+        page-break-before:auto !important;
+        page-break-after:auto !important;
+      }
+      /* Tighter rhythm buys vertical space before scaling has to, and type
+         that is merely closer together reads better than type that is
+         uniformly smaller. */
+      body.printing-onepager .lp-report-sheet h2{margin:12px 0 6px !important}
+      body.printing-onepager .lp-report-sheet figure{margin-bottom:10px !important}
+
+      /* @page is written at print time so size can vary per report; this is
+         only the fallback for anything that prints without going through the
+         report path. */
       @page{margin:16mm}
     }
   </style>

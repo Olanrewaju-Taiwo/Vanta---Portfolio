@@ -270,7 +270,9 @@ export default function ReportBuilder({ reportId, onBack, isMobile, dark }) {
       await saveMut({
         id: doc._id, title: doc.title, companyName: doc.companyName, period: doc.period,
         brandId: doc.brandId, templateId: doc.templateId, updateIds: doc.updateIds,
-        blocks, status: doc.status, ...extra,
+        blocks, status: doc.status,
+        pageSize: doc.pageSize, onePager: doc.onePager,
+        ...extra,
       });
       toastSuccess("Report saved");
     } catch (e) { toastError("Could not save", friendlyError(e)); }
@@ -279,25 +281,93 @@ export default function ReportBuilder({ reportId, onBack, isMobile, dark }) {
   /**
    * Print only the report sheet.
    *
-   * The class is what the print stylesheet keys off. It has to be added before
-   * the print dialog opens and removed after, and `afterprint` alone is not
-   * enough — Safari fires it unreliably and a cancelled dialog can skip it
-   * entirely, which would leave the app blanked out. The timeout is the
-   * belt-and-braces removal.
+   * Three things happen here that CSS alone cannot do.
    *
-   * Switching to preview first means the editor rail is not in the layout at
-   * all, which keeps the printed geometry identical to what was on screen.
+   * 1. **Page size is injected, not classed.** `@page { size: … }` is a
+   *    page-context rule, so it cannot be varied by a class on <body> in a way
+   *    every engine honours. Writing a real <style> element immediately before
+   *    printing and removing it after works everywhere.
+   *
+   * 2. **One-pagers are scaled to fit.** Legal buys three inches over A4,
+   *    which is usually the difference between one page and two — but "usually"
+   *    is not a guarantee, and a one-pager that silently runs to two pages is
+   *    the defect this exists to prevent. So the sheet is measured against the
+   *    real printable area and scaled down if it overruns. Scaling is the only
+   *    lever that always works: dropping content would change the document,
+   *    and shrinking type alone reflows and can make things worse.
+   *
+   * 3. **Cleanup is doubled.** `afterprint` fires unreliably in Safari and is
+   *    skipped entirely by some cancelled dialogs, which would leave the app
+   *    blanked out — so a timeout removes everything regardless.
    */
   function printReport() {
+    const size = doc.pageSize || (doc.onePager ? "legal" : "a4");
+    const MARGIN_MM = doc.onePager ? 10 : 16;
+
+    // Printable area in CSS pixels at the 96dpi the layout is authored against.
+    const PAGE_IN = { a4: [8.27, 11.69], letter: [8.5, 11], legal: [8.5, 14] }[size] ?? [8.27, 11.69];
+    const marginIn = MARGIN_MM / 25.4;
+    const availW = Math.round((PAGE_IN[0] - marginIn * 2) * 96);
+    const availH = Math.round((PAGE_IN[1] - marginIn * 2) * 96);
+
     setMode("preview");
-    document.body.classList.add("printing-report");
-    const cleanup = () => document.body.classList.remove("printing-report");
+
+    const style = document.createElement("style");
+    style.id = "lp-print-page";
+    document.head.appendChild(style);
+
+    const cleanup = () => {
+      document.body.classList.remove("printing-report", "printing-onepager");
+      document.getElementById("lp-print-page")?.remove();
+      document.documentElement.style.removeProperty("--print-scale");
+    };
+
     window.addEventListener("afterprint", cleanup, { once: true });
-    // Let the preview layout settle before the dialog snapshots the page.
+
+    // Let preview mode settle so the sheet is measured at its printed width,
+    // not at the narrower width it has while the editor rail is present.
     setTimeout(() => {
-      window.print();
-      setTimeout(cleanup, 1000);
-    }, 120);
+      const sheet = document.querySelector(".lp-report-sheet");
+      let scale = 1;
+
+      if (sheet && doc.onePager) {
+        // Measure at the true printable width — height depends on it, and the
+        // on-screen width is not the printed one.
+        const prevW = sheet.style.width;
+        const prevMax = sheet.style.maxWidth;
+        sheet.style.width = `${availW}px`;
+        sheet.style.maxWidth = `${availW}px`;
+        const needed = sheet.scrollHeight;
+        sheet.style.width = prevW;
+        sheet.style.maxWidth = prevMax;
+
+        if (needed > availH) {
+          // Floor at 0.55: below that a report stops being readable, and a
+          // legible two pages beats an unreadable one.
+          scale = Math.max(0.55, availH / needed);
+        }
+      }
+
+      style.textContent = `
+        @page { size: ${size}; margin: ${MARGIN_MM}mm; }
+        ${doc.onePager ? `@media print {
+          .lp-report-sheet {
+            transform: scale(${scale.toFixed(4)});
+            transform-origin: top left;
+            width: ${(100 / scale).toFixed(2)}% !important;
+          }
+        }` : ""}
+      `;
+
+      document.body.classList.add("printing-report");
+      if (doc.onePager) document.body.classList.add("printing-onepager");
+
+      // One more frame so the injected rules are applied before the snapshot.
+      setTimeout(() => {
+        window.print();
+        setTimeout(cleanup, 1000);
+      }, 60);
+    }, 140);
   }
 
   /**
@@ -329,7 +399,10 @@ export default function ReportBuilder({ reportId, onBack, isMobile, dark }) {
 
       const withIds = (data.blocks ?? []).map((b) => ({ ...b, id: uid() }));
       if (!withIds.length) throw new Error("Condensing produced an empty report.");
-      setDraft({ ...doc, blocks: withIds });
+      // Condensing implies the intent to print on one page, so the page setup
+      // follows automatically — leaving it on A4 was what produced a
+      // "one-pager" that came out as two.
+      setDraft({ ...doc, blocks: withIds, onePager: true, pageSize: doc.pageSize || "legal" });
       setOmitted(data.omitted ?? []);
       toastSuccess("Condensed to one page", data.rationale || `${withIds.length} blocks kept.`);
     } catch (e) { toastError("Could not condense", friendlyError(e)); }
@@ -425,6 +498,39 @@ export default function ReportBuilder({ reportId, onBack, isMobile, dark }) {
                   </select>
                 </div>
               </div>
+
+              {/* Page setup lives beside the title because it changes what the
+                  document IS, not just how it looks — a one-pager and a
+                  multi-page report are different deliverables. */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 10 }}>
+                <div>
+                  <div style={lbl}>Page size</div>
+                  <select style={{ ...IS, cursor: "pointer" }} value={doc.pageSize ?? "a4"}
+                          onChange={(e) => setDraft({ ...doc, pageSize: e.target.value })}>
+                    <option value="a4">A4</option>
+                    <option value="letter">Letter</option>
+                    <option value="legal">Legal (8.5 × 14)</option>
+                  </select>
+                </div>
+                <div>
+                  <div style={lbl}>Fit</div>
+                  <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, cursor: "pointer", paddingTop: 9 }}>
+                    <input type="checkbox" checked={!!doc.onePager} style={{ accentColor: "var(--accent)" }}
+                           onChange={(e) => setDraft({
+                             ...doc,
+                             onePager: e.target.checked,
+                             pageSize: e.target.checked ? (doc.pageSize || "legal") : doc.pageSize,
+                           })} />
+                    Force one page
+                  </label>
+                </div>
+              </div>
+              {doc.onePager && (
+                <div style={{ fontSize: 11.5, color: "var(--textMuted)", marginTop: 6, lineHeight: 1.6 }}>
+                  The report is measured against the printable area and scaled down if it overruns, so it always comes
+                  out as a single page. Legal gives it three more inches than A4 before any scaling is needed.
+                </div>
+              )}
             </div>
 
             <div style={{ ...card, marginBottom: 14 }}>

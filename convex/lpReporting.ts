@@ -363,6 +363,8 @@ export const saveReport = mutation({
     updateIds:   v.optional(v.array(v.id("companyUpdates"))),
     blocks:      v.optional(v.array(v.any())),
     status:      v.optional(v.string()),
+    pageSize:    v.optional(v.string()),
+    onePager:    v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     await requireEditor(ctx);
