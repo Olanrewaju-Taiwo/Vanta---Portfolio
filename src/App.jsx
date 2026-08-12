@@ -61,6 +61,7 @@ const MonthlyReport       = React.lazy(() => import("./components/MonthlyReport.
 const TeamAccess          = React.lazy(() => import("./components/TeamAccess.jsx"));
 const BroadcastComposer   = React.lazy(() => import("./components/BroadcastComposer.jsx"));
 const EmailHistoryView    = React.lazy(() => import("./components/EmailHistoryView.jsx"));
+const ResearchView        = React.lazy(() => import("./components/ResearchView.jsx"));
 const AiAsk               = React.lazy(() => import("./components/AiAsk.jsx"));
 const Decisions           = React.lazy(() => import("./components/Decisions.jsx"));
 const ServicesView        = React.lazy(() => import("./components/ServicesView.jsx"));
@@ -93,6 +94,7 @@ const VIEW_LABELS = {
   financials:  "Financials",
   risk:        "Risk Radar",
   report:      "Monthly Report",
+  research:    "Company Research",
   ask:         "AI Ask",
   decisions:   "Decisions & Actions",
   services:    "Services",
@@ -265,6 +267,7 @@ export default function App() {
     "/financials":  "financials",
     "/risk":        "risk",
     "/report":      "report",
+    "/research":    "research",
     "/ask":         "ask",
     "/decisions":   "decisions",
     "/services":    "services",
@@ -966,6 +969,10 @@ export default function App() {
       case "report":
         return (
           <MonthlyReport portfolio={portfolio} decisions={decisions} actions={actions} />
+        );
+      case "research":
+        return (
+          <ResearchView isMobile={isMobile} isEditor={isEditor} isSuperAdmin={isSuperAdmin} />
         );
       case "ask":
         return (

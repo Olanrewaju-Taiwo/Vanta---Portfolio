@@ -695,6 +695,82 @@ export default defineSchema({
     .index("by_interaction", ["interactionId"]),
 
   // ══════════════════════════════════════════════════════════════════════════
+  // EXTERNAL RESEARCH
+  //
+  // Sourced from the open web, not from Trium's own records — deliberately
+  // separate from `portfolio`, which holds the firm's actual ventures. A
+  // researched company may later be linked to a venture (ventureId), but the
+  // two are different things and merging them would make it impossible to
+  // tell what Trium knows from what the internet says.
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /** One researched company. */
+  researchCompanies: defineTable({
+    name:        v.string(),
+    website:     v.optional(v.string()),
+    oneLiner:    v.optional(v.string()),
+    sector:      v.optional(v.string()),
+    headquarters: v.optional(v.string()),
+    foundedYear: v.optional(v.string()),
+    stage:       v.optional(v.string()),
+
+    /**
+     * The full sourced profile as returned by the researcher: every field
+     * carrying its own value, source URL and confidence. Kept whole rather
+     * than flattened into columns because provenance is per-field, and
+     * splitting it across columns would strand each fact from its citation.
+     */
+    profile:     v.optional(v.any()),
+
+    /** draft | reviewed | archived — nothing is shareable until reviewed. */
+    status:      v.optional(v.string()),
+    reviewedBy:  v.optional(v.string()),
+    reviewedAt:  v.optional(v.number()),
+
+    /** Optional link to a Trium venture, when the researched company is one. */
+    ventureId:   v.optional(v.id("portfolio")),
+    orgId:       v.optional(v.id("organizations")),
+
+    researchedBy: v.optional(v.string()),
+    researchedAt: v.optional(v.number()),
+    /** Token and search counts for the run that produced this, for cost visibility. */
+    lastRunUsage: v.optional(v.any()),
+    notes:       v.optional(v.string()),
+  })
+    .index("by_name",    ["name"])
+    .index("by_status",  ["status"])
+    .index("by_venture", ["ventureId"])
+    .index("by_researchedAt", ["researchedAt"])
+    .searchIndex("search_name", { searchField: "name", filterFields: ["status", "sector"] }),
+
+  /**
+   * Point-in-time metrics for a researched company.
+   *
+   * Separate rows rather than columns on researchCompanies, and carrying
+   * `periodAt` from the very first capture, so quarter-over-quarter works
+   * later without a migration. Retrofitting history onto a single-value field
+   * is the expensive version of this.
+   */
+  researchMetrics: defineTable({
+    companyId:  v.id("researchCompanies"),
+    /** headcount | revenue | totalRaised | valuation | users | … */
+    metric:     v.string(),
+    value:      v.optional(v.number()),
+    unit:       v.optional(v.string()),
+    /** Free text for metrics that aren't numeric (e.g. "Series B"). */
+    textValue:  v.optional(v.string()),
+    /** The period the figure describes, not when it was captured. */
+    periodAt:   v.optional(v.number()),
+    periodLabel: v.optional(v.string()),
+    sourceUrl:  v.optional(v.string()),
+    confidence: v.optional(v.string()), // high | medium | low
+    note:       v.optional(v.string()),
+    capturedAt: v.number(),
+  })
+    .index("by_company", ["companyId", "periodAt"])
+    .index("by_metric",  ["companyId", "metric", "periodAt"]),
+
+  // ══════════════════════════════════════════════════════════════════════════
   // CUSTOM FIELDS
   // Admin-defined fields per entity. Definitions live here; values live in the
   // `custom` object on each record, keyed by `key`.
