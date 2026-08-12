@@ -393,6 +393,85 @@ export const removeReport = mutation({
   },
 });
 
+// ── Trium's own portfolio as a report source ─────────────────────────────────
+
+/**
+ * Everything needed to build an LP report from Trium's own data, rather than
+ * from an uploaded founder document.
+ *
+ * Returned as one query rather than several because the report builder needs
+ * all of it at once to compose a draft, and a report assembled from five
+ * separately-loading queries flickers through partial states while the user
+ * watches.
+ *
+ * Ventures come back whole so the builder can decide what to include — the
+ * selection is the user's, not this query's.
+ */
+export const portfolioForReport = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAuth(ctx);
+
+    const all = await ctx.db.query("portfolio").collect();
+    const ventures = all
+      .filter((p) => p.portfolioTab !== "hidden" && p.portfolioTab !== "bank")
+      .map((p) => ({
+        _id: p._id,
+        name: p.name,
+        stage: p.stage,
+        evoStage: p.evoStage,
+        sector: p.sector,
+        rag: p.rag,
+        ragDriver: p.ragDriver,
+        lead: p.lead,
+        description: p.description,
+        milestones: p.milestones,
+        nextStep: p.nextStep,
+        capitalDeployed: p.capitalDeployed ?? 0,
+        capitalNeeded: p.capitalNeeded ?? 0,
+        burnRate: p.burnRate ?? 0,
+        revenueMTD: p.revenueMTD ?? 0,
+        mostImportantMetric: p.mostImportantMetric,
+        keyMetrics: p.keyMetrics,
+      }))
+      .sort((a, b) => (b.capitalDeployed ?? 0) - (a.capitalDeployed ?? 0));
+
+    const [fundraising, commitments, capitalCalls, decisions] = await Promise.all([
+      ctx.db.query("fundraising").collect(),
+      ctx.db.query("commitments").collect(),
+      ctx.db.query("capitalCalls").collect(),
+      ctx.db.query("decisions").collect(),
+    ]);
+
+    const deployed = ventures.reduce((s, v) => s + (v.capitalDeployed ?? 0), 0);
+    const committed = commitments.reduce((s, c) => s + (c.amount ?? 0), 0);
+    const revenue = ventures.reduce((s, v) => s + (v.revenueMTD ?? 0), 0);
+    const burn = ventures.reduce((s, v) => s + (v.burnRate ?? 0), 0);
+
+    // RAG counts drive the portfolio-health chart, and are computed here so
+    // the builder does not re-derive them differently.
+    const rag = { Green: 0, Amber: 0, Red: 0 };
+    for (const v of ventures) {
+      const k = v.rag as keyof typeof rag;
+      if (k && k in rag) rag[k] += 1;
+    }
+
+    return {
+      ventures,
+      totals: { deployed, committed, revenue, burn, count: ventures.length },
+      rag,
+      fundraising: fundraising.map((f) => ({
+        venture: f.venture, round: f.round, stage: f.stage,
+        targetAmount: f.targetAmount ?? 0, raisedAmount: f.raisedAmount ?? 0,
+      })),
+      capitalCalls: capitalCalls.map((c) => ({
+        label: c.label, kind: c.kind, amount: c.amount ?? 0, status: c.status,
+      })),
+      openDecisions: decisions.filter((d) => d.status === "Pending").length,
+    };
+  },
+});
+
 // ── Delivery ─────────────────────────────────────────────────────────────────
 
 export const reportForSend = internalQuery({

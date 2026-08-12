@@ -18,6 +18,7 @@ import { authFetch } from "../utils.js";
 import { toastError, toastSuccess, friendlyError } from "../toast.js";
 import { confirmDialog } from "./ui/DialogHost.jsx";
 import ReportBuilder from "./reports/ReportBuilder.jsx";
+import PortfolioSource from "./reports/PortfolioSource.jsx";
 import { AutoChart, StatTile } from "./reports/Charts.jsx";
 
 const TABS = [
@@ -164,6 +165,7 @@ export default function LPReportsView({ isMobile, isEditor = false, isSuperAdmin
   const [tab, setTab]             = useState("updates");
   const [openUpdate, setOpenUpdate] = useState(null);
   const [openReport, setOpenReport] = useState(null);
+  const [fromPortfolio, setFromPortfolio] = useState(false);
   const [busy, setBusy]           = useState(false);
   const [progress, setProgress]   = useState("");
   const fileRef                   = useRef(null);
@@ -282,6 +284,15 @@ export default function LPReportsView({ isMobile, isEditor = false, isSuperAdmin
   if (openReport) {
     return <ReportBuilder reportId={openReport} onBack={() => setOpenReport(null)} isMobile={isMobile} dark={dark} />;
   }
+  if (fromPortfolio) {
+    return (
+      <PortfolioSource
+        brands={brands} templates={templates} isMobile={isMobile}
+        onCancel={() => setFromPortfolio(false)}
+        onCreated={(id) => { setFromPortfolio(false); setOpenReport(id); }}
+      />
+    );
+  }
   if (openUpdate) {
     return <UpdateDetail id={openUpdate} onBack={() => setOpenUpdate(null)} onCompose={composeFrom}
                          isSuperAdmin={isSuperAdmin} dark={dark} />;
@@ -355,19 +366,24 @@ export default function LPReportsView({ isMobile, isEditor = false, isSuperAdmin
       {tab === "reports" && (
         <>
           {isEditor && (
-            <button style={{ ...btn(true), marginBottom: 16 }}
-                    onClick={async () => {
-                      try {
-                        const { id } = await saveReportMut({
-                          title: "New LP Report",
-                          brandId: brands.find((b) => b.isDefault)?._id,
-                          blocks: [],
-                        });
-                        setOpenReport(id);
-                      } catch (e) { toastError("Could not create", friendlyError(e)); }
-                    }}>
-              + New blank report
-            </button>
+            <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
+              <button style={btn(true)} onClick={() => setFromPortfolio(true)}>
+                Report on Trium&rsquo;s portfolio
+              </button>
+              <button style={btn(false, false, true)}
+                      onClick={async () => {
+                        try {
+                          const { id } = await saveReportMut({
+                            title: "New LP Report",
+                            brandId: brands.find((b) => b.isDefault)?._id,
+                            blocks: [],
+                          });
+                          setOpenReport(id);
+                        } catch (e) { toastError("Could not create", friendlyError(e)); }
+                      }}>
+                + Blank report
+              </button>
+            </div>
           )}
           <div style={{ ...card, padding: 0, overflow: "hidden" }}>
             <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--cardBorder)", fontSize: 13, fontWeight: 700 }}>

@@ -14,6 +14,7 @@ import { useQuery, useMutation, useAction } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { card, IS, lbl, btn } from "../../styles.js";
 import { AutoChart, StatTile } from "./Charts.jsx";
+import { authFetch } from "../../utils.js";
 import { toastError, toastSuccess, friendlyError } from "../../toast.js";
 import { confirmDialog } from "../ui/DialogHost.jsx";
 
@@ -245,6 +246,8 @@ export default function ReportBuilder({ reportId, onBack, isMobile, dark }) {
   const [recipients, setRecipients] = useState("");
   const [intro, setIntro] = useState("");
   const [mode, setMode] = useState("edit"); // edit | preview
+  const [condensing, setCondensing] = useState(false);
+  const [omitted, setOmitted] = useState(null);
 
   // Load once, then edit locally so typing is not a round trip per keystroke.
   const doc = draft ?? report;
@@ -271,6 +274,42 @@ export default function ReportBuilder({ reportId, onBack, isMobile, dark }) {
       });
       toastSuccess("Report saved");
     } catch (e) { toastError("Could not save", friendlyError(e)); }
+  }
+
+  /**
+   * Condense to a single page.
+   *
+   * The result replaces the blocks in the local draft but is not saved until
+   * the user saves — so a one-pager they dislike is undone by leaving the
+   * page, and the full report is never destroyed by trying this.
+   */
+  async function condense() {
+    if (!blocks.length) { toastError("Nothing to condense", "This report is empty."); return; }
+    const ok = await confirmDialog({
+      title: "Condense to one page?",
+      message: "The AI will re-select what fits on a single page. This replaces the blocks on screen — it is not saved until you press Save, so you can back out by leaving without saving.",
+      confirmLabel: "Condense",
+    });
+    if (!ok) return;
+
+    setCondensing(true);
+    setOmitted(null);
+    try {
+      const res = await authFetch("/api/condense-report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ blocks, title: doc.title, period: doc.period }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not condense.");
+
+      const withIds = (data.blocks ?? []).map((b) => ({ ...b, id: uid() }));
+      if (!withIds.length) throw new Error("Condensing produced an empty report.");
+      setDraft({ ...doc, blocks: withIds });
+      setOmitted(data.omitted ?? []);
+      toastSuccess("Condensed to one page", data.rationale || `${withIds.length} blocks kept.`);
+    } catch (e) { toastError("Could not condense", friendlyError(e)); }
+    setCondensing(false);
   }
 
   async function send() {
@@ -307,11 +346,38 @@ export default function ReportBuilder({ reportId, onBack, isMobile, dark }) {
                   onClick={() => setMode(mode === "edit" ? "preview" : "edit")}>
             {mode === "edit" ? "Preview" : "Edit"}
           </button>
+          <button style={{ ...btn(false, false, true), fontSize: 13 }} disabled={condensing} onClick={condense}
+                  title="Let the AI restructure this into a single page">
+            {condensing ? "Condensing…" : "Make one-pager"}
+          </button>
           <button style={{ ...btn(false, false, true), fontSize: 13 }} onClick={() => window.print()}>Download PDF</button>
           <button style={{ ...btn(false, false, true), fontSize: 13 }} onClick={() => persist()}>Save</button>
           <button style={{ ...btn(true), fontSize: 13 }} onClick={() => setShowSend(true)}>Send to LPs</button>
         </div>
       </div>
+
+      {/* What the condenser dropped. Surfaced rather than logged: an LP report
+          that silently loses a risk disclosure is worse than one that runs long. */}
+      {omitted && omitted.length > 0 && (
+        <div style={{
+          ...card, marginBottom: 14, padding: "12px 16px",
+          borderLeft: "3px solid var(--warning)", background: "var(--warningBg)",
+        }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: "var(--warning)" }}>Left out of the one-pager</div>
+            <button onClick={() => setOmitted(null)}
+                    style={{ background: "none", border: "none", cursor: "pointer", color: "var(--textMuted)", fontSize: 14 }}>×</button>
+          </div>
+          <div style={{ fontSize: 12.5, color: "var(--textMuted)", marginTop: 4, lineHeight: 1.6 }}>
+            Check nothing here needed to reach LPs. Leave without saving to restore the full report.
+          </div>
+          {omitted.map((o, i) => (
+            <div key={i} style={{ fontSize: 12.5, marginTop: 5, display: "flex", gap: 7 }}>
+              <span style={{ color: "var(--warning)" }}>•</span><span>{o}</span>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div style={{ display: "grid", gridTemplateColumns: isMobile || mode === "preview" ? "1fr" : "380px 1fr", gap: 18, alignItems: "start" }}>
         {mode === "edit" && !isMobile && (

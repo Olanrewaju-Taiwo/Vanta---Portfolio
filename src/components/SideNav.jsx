@@ -69,7 +69,6 @@ const NAV_SECTIONS = (isAdmin, isSuperAdmin) => [
       { id: "report",   icon: "description", label: "Monthly Report" },
       { id: "research", icon: "travel_explore", label: "Company Research" },
       { id: "lpreports", icon: "lab_profile",   label: "LP Reports" },
-      { id: "ask",      icon: "forum",       label: "AI Ask" },
     ],
   },
   ...(isAdmin ? [{
