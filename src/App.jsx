@@ -56,6 +56,7 @@ import Home              from "./components/Home.jsx";
 // delay a first visit to Vanta.
 const AssessmentHub       = React.lazy(() => import("./components/AssessmentHub.jsx"));
 const FinancialSummary    = React.lazy(() => import("./components/FinancialSummary.jsx"));
+const FundsView           = React.lazy(() => import("./components/FundsView.jsx"));
 const RiskRadar           = React.lazy(() => import("./components/RiskRadar.jsx"));
 const MonthlyReport       = React.lazy(() => import("./components/MonthlyReport.jsx"));
 const TeamAccess          = React.lazy(() => import("./components/TeamAccess.jsx"));
@@ -93,6 +94,7 @@ const VIEW_LABELS = {
   intake:      "Idea Intake",
   assess:      "Assessment",
   financials:  "Financials",
+  funds:       "Funds",
   risk:        "Risk Radar",
   report:      "Monthly Report",
   research:    "Company Research",
@@ -267,6 +269,7 @@ export default function App() {
     "/intake":      "intake",
     "/assess":      "assess",
     "/financials":  "financials",
+    "/funds":       "funds",
     "/risk":        "risk",
     "/report":      "report",
     "/research":    "research",
@@ -963,6 +966,13 @@ export default function App() {
           <FinancialSummary
             portfolio={portfolio} isAdmin={isAdmin} isEditor={isEditor} onUpdate={handleUpdateIdea}
             dark={dark}
+          />
+        );
+      case "funds":
+        return (
+          <FundsView
+            isEditor={isEditor} isSuperAdmin={isSuperAdmin}
+            portfolio={portfolio}
           />
         );
       case "risk":

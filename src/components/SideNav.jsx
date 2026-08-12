@@ -57,6 +57,7 @@ const NAV_SECTIONS = (isAdmin, isSuperAdmin) => [
   {
     label: "Operations",
     items: [
+      { id: "funds",      icon: "account_balance", label: "Funds" },
       { id: "financials", icon: "payments",  label: "Financials" },
       { id: "services",   icon: "handshake", label: "Services" },
       { id: "risk",       icon: "radar",     label: "Risk Radar" },

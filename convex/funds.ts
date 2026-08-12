@@ -250,12 +250,36 @@ export const fundPerformance = query({
     const commitment = accts.reduce((s, a) => s + (a.commitment ?? 0), 0);
     const inWindow = flows.filter((f) => f.occurredAt <= asOf);
 
-    // Gross excludes fees and expenses — it is what the investments did.
-    // Net includes them, and is what an LP actually experienced.
-    const grossFlows: Flow[] = inWindow
-      .filter((f) => !["fee", "expense"].includes(f.kind))
+    /**
+     * Gross and net come from two *different ledgers*, not from one ledger with
+     * fees stripped out.
+     *
+     *   net   — money between the fund and its LPs: capital calls out,
+     *           distributions back. This is what an LP actually experienced.
+     *   gross — money between the fund and its portfolio companies:
+     *           investments out, realisations back. This is what the
+     *           investments themselves did, before the cost of running a fund.
+     *
+     * Mixing them is the trap. A call of 100 followed by an investment of 100
+     * is one 100 leaving the LP's pocket, but two rows in this table — summing
+     * both would report 200 of paid-in capital and halve every multiple.
+     *
+     * Fees and expenses appear in neither series. They are funded *out of*
+     * called capital, so the capital call already contains them; adding them
+     * again would double-count the drag. They are returned separately as
+     * `costs`, which is what explains the gap between gross and net.
+     */
+    const netFlows: Flow[] = inWindow
+      .filter((f) => f.kind === "capital_call" || f.kind === "distribution")
       .map((f) => ({ amount: f.amount, occurredAt: f.occurredAt }));
-    const netFlows: Flow[] = inWindow.map((f) => ({ amount: f.amount, occurredAt: f.occurredAt }));
+
+    const grossFlows: Flow[] = inWindow
+      .filter((f) => f.kind === "investment" || f.kind === "realisation")
+      .map((f) => ({ amount: f.amount, occurredAt: f.occurredAt }));
+
+    const costs = inWindow
+      .filter((f) => f.kind === "fee" || f.kind === "expense")
+      .reduce((s, f) => s + Math.abs(f.amount), 0);
 
     const gross = calcPerformance({ commitment, flows: grossFlows, nav, asOf });
     const net   = calcPerformance({ commitment, flows: netFlows,   nav, asOf });
@@ -270,6 +294,7 @@ export const fundPerformance = query({
       unfunded: net.unfunded,
       cost,
       nav,
+      costs,
       lpCount: accts.length,
       gross,
       net,
@@ -297,7 +322,10 @@ export const accountPerformance = query({
       .query("fundCashflows")
       .withIndex("by_account", (q) => q.eq("accountId", args.accountId))
       .collect())
-      .filter((f) => f.occurredAt <= asOf)
+      // Only LP-facing movements. An investment or a fee tagged to this
+      // account is fund activity, not something this LP paid in on top of
+      // its calls, and counting it here would overstate the LP's cost basis.
+      .filter((f) => f.occurredAt <= asOf && (f.kind === "capital_call" || f.kind === "distribution"))
       .map((f) => ({ amount: f.amount, occurredAt: f.occurredAt }));
 
     return {
