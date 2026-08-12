@@ -407,6 +407,180 @@ export default function LPReportsView({ isMobile, isEditor = false, isSuperAdmin
   );
 }
 
+// ── Templates ─────────────────────────────────────────────────────────────────
+
+/**
+ * Learn a fund's report shape from a report it already sends.
+ *
+ * Typing section headings into a form is the obvious alternative and the worse
+ * one: the report a fund actually sends has an order and a set of conventions
+ * that a list written from memory loses. Reading the real document captures
+ * both, once.
+ *
+ * Only the structure is kept — never the content. A template carrying last
+ * quarter's numbers forward would seed the next report with stale figures that
+ * look plausible and are wrong, which is the worst failure available here.
+ */
+function TemplateCard({ templates, isEditor, uploadToStorage }) {
+  const saveTemplateMut = useMutation(api.lpReporting.saveTemplate);
+  const removeTemplateMut = useMutation(api.lpReporting.removeTemplate);
+  const [busy, setBusy]       = useState(false);
+  const [stage, setStage]     = useState("");
+  const [derived, setDerived] = useState(null);
+  const [name, setName]       = useState("");
+  const ref = useRef(null);
+
+  async function handleFile(file) {
+    if (!file) return;
+    setBusy(true);
+    setDerived(null);
+    try {
+      setStage("Uploading…");
+      const [base64, storageId] = await Promise.all([readAsBase64(file), uploadToStorage(file)]);
+
+      setStage("Reading the structure…");
+      const res = await authFetch("/api/derive-template", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ base64, mimeType: file.type || "application/octet-stream" }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not read that template.");
+
+      if (!data.template?.looks_like_report) {
+        toastError("Not a report", data.template?.note || "That file does not look like an LP report.");
+      } else {
+        setDerived({ ...data.template, sourceFileId: storageId, sourceName: file.name });
+        setName(data.template.template_name || file.name.replace(/\.[^.]+$/, ""));
+        toastSuccess("Structure read", `${(data.template.sections ?? []).length} sections found — check them before saving.`);
+      }
+    } catch (e) {
+      toastError("Could not read template", friendlyError(e));
+    }
+    setBusy(false);
+    setStage("");
+    if (ref.current) ref.current.value = "";
+  }
+
+  return (
+    <div style={{ ...card }}>
+      <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>Report templates</div>
+      <div style={{ fontSize: 12.5, color: "var(--textMuted)", marginBottom: 12, lineHeight: 1.6 }}>
+        Upload an LP report you already send and Vanta reads its section structure. Extraction then lands in that
+        shape, so updates arrive looking like your reports rather than a generic one. Only the structure is kept —
+        never the numbers.
+      </div>
+
+      {isEditor && (
+        <>
+          <input ref={ref} type="file" accept=".pdf,.docx,.doc,.pptx,.ppt,.txt,.md" disabled={busy}
+                 onChange={(e) => handleFile(e.target.files?.[0])}
+                 style={{ ...IS, padding: "9px 12px", cursor: busy ? "wait" : "pointer" }} />
+          {busy && stage && <div style={{ fontSize: 12.5, color: "var(--accent)", marginTop: 8 }}>{stage}</div>}
+        </>
+      )}
+
+      {derived && (
+        <div style={{ marginTop: 14, border: "1px solid var(--accentBorder)", background: "var(--accentBg)", borderRadius: 10, padding: 12 }}>
+          <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 8 }}>Check this before saving</div>
+          <div style={lbl}>Template name</div>
+          <input style={{ ...IS, marginBottom: 10 }} value={name} onChange={(e) => setName(e.target.value)} />
+
+          {(derived.sections ?? []).map((s, i) => (
+            <div key={i} style={{ padding: "6px 0", borderTop: i ? "1px solid var(--cardBorder)" : "none" }}>
+              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <input
+                  style={{ ...IS, fontSize: 12.5, fontWeight: 700 }}
+                  value={s.heading}
+                  onChange={(e) => {
+                    const next = [...derived.sections];
+                    next[i] = { ...s, heading: e.target.value };
+                    setDerived({ ...derived, sections: next });
+                  }}
+                />
+                <button
+                  onClick={() => setDerived({ ...derived, sections: derived.sections.filter((_, j) => j !== i) })}
+                  style={{ ...btn(false, false, true), padding: "4px 9px", fontSize: 12, color: "var(--danger)" }}
+                >×</button>
+              </div>
+              {s.guidance && (
+                <div style={{ fontSize: 11.5, color: "var(--textMuted)", marginTop: 3, lineHeight: 1.55 }}>{s.guidance}</div>
+              )}
+            </div>
+          ))}
+
+          {derived.house_style && (
+            <div style={{ fontSize: 11.5, color: "var(--textMuted)", marginTop: 10, lineHeight: 1.6, fontStyle: "italic" }}>
+              House style noted: {derived.house_style}
+            </div>
+          )}
+
+          <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+            <button style={btn(true)} disabled={!name.trim() || !(derived.sections ?? []).length}
+                    onClick={async () => {
+                      try {
+                        await saveTemplateMut({
+                          name: name.trim(),
+                          sections: derived.sections.map((s) => ({ heading: s.heading, guidance: s.guidance || undefined })),
+                          sourceFileId: derived.sourceFileId,
+                          sourceName: derived.sourceName,
+                          isDefault: templates.length === 0,
+                        });
+                        setDerived(null);
+                        toastSuccess("Template saved", "New extractions will follow this structure.");
+                      } catch (e) { toastError("Could not save", friendlyError(e)); }
+                    }}>
+              Save template
+            </button>
+            <button style={btn(false)} onClick={() => setDerived(null)}>Discard</button>
+          </div>
+        </div>
+      )}
+
+      <div style={{ marginTop: 14 }}>
+        {templates.length === 0 ? (
+          <div style={{ fontSize: 12.5, color: "var(--textMuted)" }}>
+            No template yet — extraction uses a sensible default structure.
+          </div>
+        ) : templates.map((t) => (
+          <div key={t._id} style={{ padding: "9px 0", borderTop: "1px solid var(--cardBorder)", display: "flex", justifyContent: "space-between", gap: 10 }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 700 }}>
+                {t.name}{t.isDefault && <span style={{ fontSize: 10.5, color: "var(--accent)" }}> · DEFAULT</span>}
+              </div>
+              <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 2, lineHeight: 1.5 }}>
+                {(t.sections ?? []).map((s) => s.heading).join(" · ") || "No sections"}
+              </div>
+            </div>
+            {isEditor && (
+              <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                {!t.isDefault && (
+                  <button style={{ ...btn(false, false, true), padding: "3px 9px", fontSize: 11.5 }}
+                          onClick={async () => {
+                            try { await saveTemplateMut({ id: t._id, name: t.name, sections: t.sections, isDefault: true }); toastSuccess("Set as default"); }
+                            catch (e) { toastError("Could not update", friendlyError(e)); }
+                          }}>Default</button>
+                )}
+                <button style={{ ...btn(false, false, true), padding: "3px 9px", fontSize: 11.5, color: "var(--danger)" }}
+                        onClick={async () => {
+                          const ok = await confirmDialog({
+                            title: "Delete this template?",
+                            message: `"${t.name}" will be removed. Existing reports are unaffected.`,
+                            confirmLabel: "Delete", tone: "danger",
+                          });
+                          if (!ok) return;
+                          try { await removeTemplateMut({ id: t._id }); toastSuccess("Template deleted"); }
+                          catch (e) { toastError("Could not delete", friendlyError(e)); }
+                        }}>Delete</button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // ── Brand & templates ─────────────────────────────────────────────────────────
 
 function BrandTab({ brands, templates, assets, isEditor, busy, assetRef, onSaveBrand, onSaveAsset, onRemoveAsset, uploadToStorage, isMobile }) {
@@ -513,26 +687,7 @@ function BrandTab({ brands, templates, assets, isEditor, busy, assetRef, onSaveB
           )}
         </div>
 
-        <div style={{ ...card }}>
-          <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>Report templates</div>
-          <div style={{ fontSize: 12.5, color: "var(--textMuted)", marginBottom: 10, lineHeight: 1.6 }}>
-            A section structure extraction follows, so updates land in the shape your LPs already expect.
-          </div>
-          {templates.length === 0 ? (
-            <div style={{ fontSize: 12.5, color: "var(--textMuted)" }}>
-              No template yet — extraction uses a sensible default structure.
-            </div>
-          ) : templates.map((t) => (
-            <div key={t._id} style={{ padding: "8px 0", borderTop: "1px solid var(--cardBorder)" }}>
-              <div style={{ fontSize: 13.5, fontWeight: 700 }}>
-                {t.name}{t.isDefault && <span style={{ fontSize: 10.5, color: "var(--accent)" }}> · DEFAULT</span>}
-              </div>
-              <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 2 }}>
-                {(t.sections ?? []).map((s) => s.heading).join(" · ") || "No sections"}
-              </div>
-            </div>
-          ))}
-        </div>
+        <TemplateCard templates={templates} isEditor={isEditor} uploadToStorage={uploadToStorage} />
       </div>
     </div>
   );
