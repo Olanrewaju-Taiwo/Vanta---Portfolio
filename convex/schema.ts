@@ -900,9 +900,18 @@ export default defineSchema({
     updatedAt:   v.optional(v.number()),
     lastSentAt:  v.optional(v.number()),
     lastSentTo:  v.optional(v.number()),
+    /** Archived reports stay queryable and re-openable. A sent report is a
+     *  record of what LPs were told, so it is hidden rather than destroyed —
+     *  deletion is reserved for drafts that never went anywhere. */
+    archivedAt:  v.optional(v.number()),
+    archivedBy:  v.optional(v.string()),
   })
     .index("by_created", ["createdAt"])
-    .index("by_status",  ["status"]),
+    .index("by_status",  ["status"])
+    .searchIndex("search_title", {
+      searchField: "title",
+      filterFields: ["status", "companyName"],
+    }),
 
   /** Logos, event photographs, and anything else dropped into a report. */
   reportAssets: defineTable({

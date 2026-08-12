@@ -331,10 +331,64 @@ export const removeAsset = mutation({
 // ── Reports ──────────────────────────────────────────────────────────────────
 
 export const listReports = query({
-  args: {},
-  handler: async (ctx) => {
+  args: {
+    /** Matches the title, and the company name as a fallback. */
+    search:   v.optional(v.string()),
+    status:   v.optional(v.string()),   // draft | final
+    sent:     v.optional(v.string()),   // sent | unsent
+    archived: v.optional(v.boolean()),  // default false — archived are hidden
+    limit:    v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
     await requireAuth(ctx);
-    return await ctx.db.query("reportDocs").withIndex("by_created").order("desc").take(200);
+    const limit = Math.min(Math.max(args.limit ?? 200, 1), 500);
+    const term = args.search?.trim();
+
+    // The search index covers the title; company name is matched afterwards so
+    // typing a portfolio company still finds its report even when the title
+    // was renamed to something else.
+    let rows = term
+      ? await ctx.db
+          .query("reportDocs")
+          .withSearchIndex("search_title", (q) => q.search("title", term))
+          .take(limit)
+      : await ctx.db.query("reportDocs").withIndex("by_created").order("desc").take(limit);
+
+    if (term) {
+      const seen = new Set(rows.map((r) => r._id));
+      const all = await ctx.db.query("reportDocs").withIndex("by_created").order("desc").take(500);
+      const lower = term.toLowerCase();
+      for (const r of all) {
+        if (seen.has(r._id)) continue;
+        if ((r.companyName ?? "").toLowerCase().includes(lower) || (r.period ?? "").toLowerCase().includes(lower)) {
+          rows.push(r);
+        }
+      }
+    }
+
+    const wantArchived = args.archived === true;
+    rows = rows.filter((r) => (wantArchived ? !!r.archivedAt : !r.archivedAt));
+    if (args.status) rows = rows.filter((r) => (r.status ?? "draft") === args.status);
+    if (args.sent === "sent")   rows = rows.filter((r) => !!r.lastSentAt);
+    if (args.sent === "unsent") rows = rows.filter((r) => !r.lastSentAt);
+
+    return rows.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)).slice(0, limit);
+  },
+});
+
+/**
+ * Archive or restore. Archiving is the normal way a report leaves the list:
+ * once it has been sent it is a record of what LPs were told, and destroying
+ * that is not a tidy-up, it is losing the audit trail.
+ */
+export const setReportArchived = mutation({
+  args: { id: v.id("reportDocs"), archived: v.boolean() },
+  handler: async (ctx, args) => {
+    await requireEditor(ctx);
+    const identity = await ctx.auth.getUserIdentity();
+    await ctx.db.patch(args.id, args.archived
+      ? { archivedAt: Date.now(), archivedBy: (identity?.email as string) ?? "unknown" }
+      : { archivedAt: undefined, archivedBy: undefined });
   },
 });
 
@@ -388,9 +442,24 @@ export const saveReport = mutation({
 });
 
 export const removeReport = mutation({
-  args: { id: v.id("reportDocs") },
+  args: {
+    id: v.id("reportDocs"),
+    /** Required to destroy a report that has already gone to LPs. */
+    confirmSent: v.optional(v.boolean()),
+  },
   handler: async (ctx, args) => {
     await requireSuperAdmin(ctx);
+    const doc = await ctx.db.get(args.id);
+    if (!doc) return;
+
+    // A report that reached LPs is the record of what they were told. Deleting
+    // it silently would leave no way to answer "what did we send in Q3", so it
+    // takes a second, explicit decision — archiving is the intended path.
+    if (doc.lastSentAt && !args.confirmSent) {
+      throw new Error(
+        `This report was sent to ${doc.lastSentTo ?? "several"} recipient(s) on ${new Date(doc.lastSentAt).toLocaleDateString("en-GB")}. Archive it instead, or confirm deletion explicitly.`,
+      );
+    }
     await ctx.db.delete(args.id);
   },
 });

@@ -169,13 +169,22 @@ export default function LPReportsView({ isMobile, isEditor = false, isSuperAdmin
   const [openReport, setOpenReport] = useState(null);
   const [fromPortfolio, setFromPortfolio] = useState(false);
   const [composing, setComposing] = useState(null); // the update awaiting section selection
+  const [reportSearch, setReportSearch] = useState("");
+  const [reportStatus, setReportStatus] = useState("");
+  const [reportSent, setReportSent]     = useState("");
+  const [showArchived, setShowArchived] = useState(false);
   const [busy, setBusy]           = useState(false);
   const [progress, setProgress]   = useState("");
   const fileRef                   = useRef(null);
   const assetRef                  = useRef(null);
 
   const updates   = useQuery(api.lpReporting.listUpdates, {}) ?? [];
-  const reports   = useQuery(api.lpReporting.listReports) ?? [];
+  const reports   = useQuery(api.lpReporting.listReports, {
+    search:   reportSearch.trim() || undefined,
+    status:   reportStatus || undefined,
+    sent:     reportSent || undefined,
+    archived: showArchived || undefined,
+  }) ?? [];
   const brands    = useQuery(api.lpReporting.listBrands) ?? [];
   const templates = useQuery(api.lpReporting.listTemplates) ?? [];
   const assets    = useQuery(api.lpReporting.listAssets) ?? [];
@@ -187,6 +196,8 @@ export default function LPReportsView({ isMobile, isEditor = false, isSuperAdmin
   const saveAssetMut  = useMutation(api.lpReporting.saveAsset);
   const removeAssetMut = useMutation(api.lpReporting.removeAsset);
   const saveTemplateMut = useMutation(api.lpReporting.saveTemplate);
+  const archiveReportMut = useMutation(api.lpReporting.setReportArchived);
+  const removeReportMut  = useMutation(api.lpReporting.removeReport);
 
   const defaultTemplate = useMemo(() => templates.find((t) => t.isDefault) ?? templates[0] ?? null, [templates]);
 
@@ -548,26 +559,91 @@ export default function LPReportsView({ isMobile, isEditor = false, isSuperAdmin
               </button>
             </div>
           )}
+          <div style={{ ...card, marginBottom: 14, padding: "12px 14px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "2fr 1fr 1fr 1fr", gap: 8 }}>
+              <input style={{ ...IS, fontSize: 12.5 }} value={reportSearch}
+                     onChange={(e) => setReportSearch(e.target.value)}
+                     placeholder="Search by title, company or period…" />
+              <select style={{ ...IS, fontSize: 12.5, cursor: "pointer" }} value={reportStatus}
+                      onChange={(e) => setReportStatus(e.target.value)}>
+                <option value="">Any status</option>
+                <option value="draft">Draft</option>
+                <option value="final">Final</option>
+              </select>
+              <select style={{ ...IS, fontSize: 12.5, cursor: "pointer" }} value={reportSent}
+                      onChange={(e) => setReportSent(e.target.value)}>
+                <option value="">Sent or not</option>
+                <option value="sent">Sent</option>
+                <option value="unsent">Not sent</option>
+              </select>
+              <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12.5, cursor: "pointer" }}>
+                <input type="checkbox" checked={showArchived}
+                       onChange={(e) => setShowArchived(e.target.checked)}
+                       style={{ accentColor: "var(--brand)" }} />
+                Archived
+              </label>
+            </div>
+          </div>
+
           <div style={{ ...card, padding: 0, overflow: "hidden" }}>
-            <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--cardBorder)", fontSize: 13, fontWeight: 700 }}>
-              Reports
+            <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--cardBorder)", fontSize: 13, fontWeight: 700, display: "flex", justifyContent: "space-between" }}>
+              <span>{showArchived ? "Archived reports" : "Reports"}</span>
+              <span style={{ fontWeight: 500, color: "var(--textMuted)" }}>{reports.length}</span>
             </div>
             {reports.length === 0 ? (
               <div style={{ padding: "40px 20px", textAlign: "center", fontSize: 13, color: "var(--textMuted)" }}>
-                No reports yet. Compose one from an extracted update, or start blank.
+                {reportSearch || reportStatus || reportSent || showArchived
+                  ? "Nothing matches these filters."
+                  : "No reports yet. Compose one from an extracted update, or start blank."}
               </div>
             ) : reports.map((r) => (
-              <div key={r._id} onClick={() => setOpenReport(r._id)}
-                   style={{ padding: "12px 16px", borderTop: "1px solid var(--cardBorder)", cursor: "pointer", display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-                <div style={{ minWidth: 0, flex: 1 }}>
+              <div key={r._id}
+                   style={{ padding: "12px 16px", borderTop: "1px solid var(--cardBorder)", display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                <div style={{ minWidth: 0, flex: 1, cursor: "pointer" }} onClick={() => setOpenReport(r._id)}>
                   <div style={{ fontSize: 14, fontWeight: 700 }}>{r.title}</div>
                   <div style={{ fontSize: 12.5, color: "var(--textMuted)", marginTop: 2 }}>
-                    {[r.companyName, r.period, r.lastSentAt ? `Sent to ${r.lastSentTo ?? 0}` : "Not sent"].filter(Boolean).join(" · ")}
+                    {[
+                      r.companyName, r.period,
+                      r.lastSentAt ? `Sent to ${r.lastSentTo ?? 0} on ${new Date(r.lastSentAt).toLocaleDateString("en-GB")}` : "Not sent",
+                    ].filter(Boolean).join(" · ")}
                   </div>
                 </div>
-                <span style={{ fontSize: 10.5, fontWeight: 700, padding: "2px 10px", borderRadius: 12, background: "var(--inputBg)", color: "var(--textMuted)" }}>
-                  {r.status === "final" ? "Final" : "Draft"}
-                </span>
+                <div style={{ display: "flex", gap: 6, alignItems: "center", flexShrink: 0 }}>
+                  <span style={{ fontSize: 10.5, fontWeight: 700, padding: "2px 10px", borderRadius: 12, background: "var(--inputBg)", color: "var(--textMuted)" }}>
+                    {r.status === "final" ? "Final" : "Draft"}
+                  </span>
+                  {isEditor && (
+                    <button style={{ ...btn(false, false, true), padding: "4px 11px", fontSize: 11.5 }}
+                            onClick={async () => {
+                              try {
+                                await archiveReportMut({ id: r._id, archived: !r.archivedAt });
+                                toastSuccess(r.archivedAt ? "Restored" : "Archived");
+                              } catch (e) { toastError("Could not update", friendlyError(e)); }
+                            }}>
+                      {r.archivedAt ? "Restore" : "Archive"}
+                    </button>
+                  )}
+                  {isSuperAdmin && (
+                    <button style={{ ...btn(false, false, true), padding: "4px 11px", fontSize: 11.5, color: "var(--danger)" }}
+                            onClick={async () => {
+                              const wasSent = !!r.lastSentAt;
+                              const ok = await confirmDialog({
+                                title: wasSent ? "Delete a report that was sent?" : "Delete this report?",
+                                message: wasSent
+                                  ? `"${r.title}" went to ${r.lastSentTo ?? "several"} recipient(s). It is the record of what those LPs were told — archiving keeps it out of the way without losing that. Delete anyway?`
+                                  : `"${r.title}" will be permanently removed.`,
+                                confirmLabel: "Delete", tone: "danger",
+                              });
+                              if (!ok) return;
+                              try {
+                                await removeReportMut({ id: r._id, confirmSent: wasSent || undefined });
+                                toastSuccess("Report deleted");
+                              } catch (e) { toastError("Could not delete", friendlyError(e)); }
+                            }}>
+                      Delete
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>
