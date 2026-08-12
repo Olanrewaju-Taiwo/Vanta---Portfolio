@@ -771,6 +771,114 @@ export default defineSchema({
     .index("by_metric",  ["companyId", "metric", "periodAt"]),
 
   // ══════════════════════════════════════════════════════════════════════════
+  // FUNDS & CAPITAL ACCOUNTS
+  //
+  // The dimension the platform was missing. Everything used to sit in one
+  // implicit portfolio, which cannot represent a manager running Fund I
+  // alongside Fund II — and every fund-level number an LP asks about (TVPI,
+  // DPI, IRR, unfunded commitment) is undefined without knowing which fund
+  // the question is about.
+  //
+  // Existing tables are left alone and reference funds optionally, so nothing
+  // breaks while data is gradually assigned. A venture with no fundId simply
+  // does not appear in fund-level figures, which is the honest default:
+  // silently counting unassigned holdings into a fund would corrupt exactly
+  // the numbers this exists to make trustworthy.
+  // ══════════════════════════════════════════════════════════════════════════
+
+  funds: defineTable({
+    name:          v.string(),
+    vintage:       v.optional(v.number()),
+    currency:      v.optional(v.string()),
+    /** Total committed by all LPs. The denominator for called/unfunded. */
+    targetSize:    v.optional(v.number()),
+    /** Management fee and carry, kept for the waterfall. */
+    managementFeePct: v.optional(v.number()),
+    carryPct:      v.optional(v.number()),
+    /** Return of capital before carry accrues, as a percentage (e.g. 8). */
+    hurdlePct:     v.optional(v.number()),
+    status:        v.optional(v.string()), // raising | investing | harvesting | closed
+    openedAt:      v.optional(v.number()),
+    closedAt:      v.optional(v.number()),
+    notes:         v.optional(v.string()),
+    createdBy:     v.optional(v.string()),
+  })
+    .index("by_status", ["status"])
+    .index("by_name",   ["name"]),
+
+  /**
+   * One LP's position in one fund. An LP in two funds has two rows: their
+   * commitment, called capital and distributions differ per fund, and merging
+   * them would make a capital account statement impossible to produce.
+   */
+  capitalAccounts: defineTable({
+    fundId:       v.id("funds"),
+    /** The LP. investors is the existing counterparty table. */
+    investorId:   v.optional(v.id("investors")),
+    contactId:    v.optional(v.id("contacts")),
+    lpName:       v.string(),
+    commitment:   v.number(),
+    /** Cached from the cashflow ledger so lists render without summing. */
+    calledToDate:       v.optional(v.number()),
+    distributedToDate:  v.optional(v.number()),
+    /** Most recent NAV attributable to this LP. */
+    nav:          v.optional(v.number()),
+    navAsOf:      v.optional(v.number()),
+    status:       v.optional(v.string()), // active | defaulted | transferred | closed
+    notes:        v.optional(v.string()),
+  })
+    .index("by_fund",     ["fundId"])
+    .index("by_investor", ["investorId"]),
+
+  /**
+   * The dated cash-flow ledger.
+   *
+   * IRR is a function of amounts *and their dates*, so it cannot be derived
+   * from running totals — this table is what makes IRR computable at all, and
+   * why it is a ledger of individual movements rather than a set of balances.
+   * Sign convention: contributions are negative from the LP's perspective,
+   * distributions positive, which is what an XIRR expects.
+   */
+  fundCashflows: defineTable({
+    fundId:      v.id("funds"),
+    accountId:   v.optional(v.id("capitalAccounts")),
+    /** capital_call | distribution | fee | expense | investment | realisation */
+    kind:        v.string(),
+    amount:      v.number(),
+    occurredAt:  v.number(),
+    /** For investment/realisation rows, which holding it relates to. */
+    ventureId:   v.optional(v.id("portfolio")),
+    reference:   v.optional(v.string()),
+    notes:       v.optional(v.string()),
+    createdBy:   v.optional(v.string()),
+  })
+    .index("by_fund",    ["fundId", "occurredAt"])
+    .index("by_account", ["accountId", "occurredAt"])
+    .index("by_venture", ["ventureId", "occurredAt"]),
+
+  /**
+   * Point-in-time valuation of one holding, per fund.
+   *
+   * Marks are their own rows rather than a field on portfolio because a
+   * holding's value has a history, and a fund report has to state the value
+   * *as at* a date. Overwriting a single number would make last quarter's
+   * report unreproducible.
+   */
+  holdingMarks: defineTable({
+    fundId:      v.id("funds"),
+    ventureId:   v.id("portfolio"),
+    asOf:        v.number(),
+    cost:        v.optional(v.number()),
+    fairValue:   v.number(),
+    ownershipPct: v.optional(v.number()),
+    method:      v.optional(v.string()), // last_round | dcf | comparables | cost | written_off
+    notes:       v.optional(v.string()),
+    createdBy:   v.optional(v.string()),
+  })
+    .index("by_fund",    ["fundId", "asOf"])
+    .index("by_venture", ["ventureId", "asOf"]),
+
+  // ══════════════════════════════════════════════════════════════════════════
   // LP REPORTING
   //
   // Founders send updates as whatever they already have; this turns those into

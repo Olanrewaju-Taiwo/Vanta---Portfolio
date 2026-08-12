@@ -23,7 +23,7 @@ import RagBadge from "./ui/RagBadge.jsx";
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
-export default function FinancialSummary({ portfolio, isAdmin, onUpdate }) {
+export default function FinancialSummary({ portfolio, isAdmin, onUpdate, dark = false }) {
   // Aggregate totals across the whole portfolio
   const totalDep = portfolio.reduce((s, p) => s + (p.capitalDeployed || 0), 0);
   const totalRev = portfolio.reduce((s, p) => s + (p.revenueMTD      || 0), 0);
@@ -112,7 +112,10 @@ export default function FinancialSummary({ portfolio, isAdmin, onUpdate }) {
                     {p.name}
                   </td>
                   <td style={{ padding: "12px 16px" }}>
-                    <StageBadge stage={p.stage} dark={false} />
+                    {/* Was hardcoded to false, so stage and RAG badges always
+                        painted their light-theme colours — dark text on a pale
+                        chip, invisible against the dark surface. */}
+                    <StageBadge stage={p.stage} dark={dark} />
                   </td>
                   <td
                     style={{
@@ -133,7 +136,7 @@ export default function FinancialSummary({ portfolio, isAdmin, onUpdate }) {
                     {p.revenueMTD > 0 ? `₦${p.revenueMTD}k` : "N/A"}
                   </td>
                   <td style={{ padding: "12px 16px" }}>
-                    <RagBadge rag={p.rag} dark={false} />
+                    <RagBadge rag={p.rag} dark={dark} />
                   </td>
                 </tr>
               );

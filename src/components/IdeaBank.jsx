@@ -85,9 +85,13 @@ export default function IdeaBank({ bank, isAdmin, onRevive }) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(280px,1fr))", gap: 14 }}>
         {filtered.map((b) => (
           <div key={b.id} style={{ ...card, borderLeft: "3px solid var(--cardBorder)" }}>
-            <div style={{ fontWeight: 700, marginBottom: 3, fontSize: 14 }}>{b.name}</div>
-            <div style={{ fontSize: 12, color: "var(--textMuted)", marginBottom: 8 }}>{b.sector}</div>
-            <div style={{ fontSize: 13, color: "var(--textMuted)", lineHeight: 1.5, marginBottom: 12 }}>
+            {/* The name is the card's anchor and was rendering in the same
+                muted grey as everything under it, which is what made these
+                unreadable on the dark surface — body copy needs --text, and
+                only the supporting metadata should recede. */}
+            <div style={{ fontWeight: 700, marginBottom: 3, fontSize: 14, color: "var(--text)" }}>{b.name}</div>
+            <div style={{ fontSize: 12, color: "var(--textDim)", marginBottom: 8 }}>{b.sector}</div>
+            <div style={{ fontSize: 13, color: "var(--text)", opacity: 0.82, lineHeight: 1.6, marginBottom: 12 }}>
               {b.description}
             </div>
             {/* Revive button — admin only */}
@@ -95,8 +99,10 @@ export default function IdeaBank({ bank, isAdmin, onRevive }) {
               <button
                 onClick={() => onRevive(b)}
                 style={{
+                  // `var(--accent)40` was an attempt to append hex alpha to a
+                  // CSS variable, which is not valid syntax — the declaration
+                  // was dropped and the button lost its edge entirely.
                   ...btn(false), fontSize: 12, padding: "5px 14px",
-                  color: "var(--accent)", border: "1px solid var(--accent)40",
                 }}
               >
                 Revive idea →

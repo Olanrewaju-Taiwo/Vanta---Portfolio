@@ -962,6 +962,7 @@ export default function App() {
         return (
           <FinancialSummary
             portfolio={portfolio} isAdmin={isAdmin} isEditor={isEditor} onUpdate={handleUpdateIdea}
+            dark={dark}
           />
         );
       case "risk":
