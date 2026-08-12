@@ -16,7 +16,19 @@ import { fmt } from "../utils.js";
 // Neutral by default: orange is reserved for the wordmark, the loading
 // indicator and the active/pressed state. A hex rather than a token because
 // several call sites append an alpha suffix (O + "14"), which a var() breaks.
-const O = "#8C8985";
+/**
+ * Graphic orange.
+ *
+ * The rule across the app is that *text* is ink and orange marks interaction.
+ * Icons, sparklines, badges and the wordmark are none of those — they are
+ * graphics, and stripping their colour is what made the home screen read as a
+ * grid of identical grey tiles with nothing to aim at. Colour here is doing
+ * navigational work, not decoration.
+ *
+ * A literal rather than var(--brand) because several call sites append an
+ * alpha suffix (O + "14"), which a var() breaks.
+ */
+const O = "#F97316";
 
 // ── HELPERS ────────────────────────────────────────────────────────────────────
 
@@ -271,13 +283,15 @@ export default function Home({
             display: "flex", alignItems: "center", gap: 12,
             maxWidth: 460,
           }}>
-            <span className="pulse-dot" style={{ background: redList.length > 0 ? "var(--accent)" : "var(--accent)" }} />
+            {/* A status dot is a graphic, and both arms of this ternary had
+                been flattened to the same colour — so it signalled nothing. */}
+            <span className="pulse-dot" style={{ background: redList.length > 0 ? "var(--danger)" : O }} />
             <span style={{ fontSize: 13, color: "var(--textMuted)", lineHeight: 1.5 }}>
               {redList.length > 0
                 ? <><b style={{ color: "var(--accent)" }}>{redList.length} red flag{redList.length > 1 ? "s" : ""}</b> need attention</>
                 : <b style={{ color: "var(--accent)" }}>Portfolio healthy</b>}
               {" · "}
-              <b style={{ color: O }}>{pendingAssess} idea{pendingAssess === 1 ? "" : "s"}</b> awaiting assessment
+              <b style={{ color: "var(--text)" }}>{pendingAssess} idea{pendingAssess === 1 ? "" : "s"}</b> awaiting assessment
               {overdueActions > 0 && <> · <b style={{ color: "var(--accent)" }}>{overdueActions} overdue action{overdueActions > 1 ? "s" : ""}</b></>}
             </span>
           </div>

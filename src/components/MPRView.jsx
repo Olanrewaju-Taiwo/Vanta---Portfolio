@@ -26,6 +26,13 @@ import { DEFAULT_STAGE_CONFIG, DEFAULT_PHASE_CONFIG } from "../../convex/appConf
 const O = "#8C8985";
 
 /**
+ * Graphic orange — progress fills, gradients and selection controls.
+ * Held apart from O so colour can come back to the graphics without landing
+ * back on the figures, which are meant to read as ink.
+ */
+const G = "#F97316";
+
+/**
  * Table and Cards views are temporarily hidden per admin decision — Focus is
  * the only presentation mode. All their code is intact; flip this to true to
  * restore the segmented control and both views.
@@ -749,7 +756,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
             <div style={{ display: "flex", alignItems: "center", gap: 9, flexShrink: 0 }}>
               <div style={{
                 width: 28, height: 28,
-                background: `linear-gradient(135deg, ${O} 0%, #EA6A0A 100%)`,
+                background: `linear-gradient(135deg, ${G} 0%, #EA6A0A 100%)`,
                 borderRadius: 8,
                 display: "flex", alignItems: "center", justifyContent: "center",
                 fontSize: 12, fontWeight: 900, color: "#fff",
@@ -850,7 +857,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                   <div style={{ fontSize: 10, fontWeight: 800, color: "var(--textDim)", marginBottom: 8, textTransform: "uppercase", letterSpacing: "1px" }}>{title}</div>
                   {items.map(([k, lbl]) => (
                     <label key={k} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, cursor: "pointer" }}>
-                      <input type="checkbox" checked={checked(k)} onChange={() => toggle(k)} style={{ cursor: "pointer", accentColor: O }} />
+                      <input type="checkbox" checked={checked(k)} onChange={() => toggle(k)} style={{ cursor: "pointer", accentColor: G }} />
                       <span style={{ color: "var(--textMuted)" }}>{lbl}</span>
                     </label>
                   ))}
@@ -868,7 +875,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                   ["capitalDeployed", "Capital deployed"],
                 ].map(([k, lbl]) => (
                   <label key={k} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, cursor: "pointer" }}>
-                    <input type="checkbox" checked={!!cfg.stats[k]} onChange={() => saveConfig({ ...cfg, stats: { ...cfg.stats, [k]: !cfg.stats[k] } })} style={{ cursor: "pointer", accentColor: O }} />
+                    <input type="checkbox" checked={!!cfg.stats[k]} onChange={() => saveConfig({ ...cfg, stats: { ...cfg.stats, [k]: !cfg.stats[k] } })} style={{ cursor: "pointer", accentColor: G }} />
                     <span style={{ color: "var(--textMuted)" }}>{lbl}</span>
                   </label>
                 ))}
@@ -878,7 +885,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                 <div style={{ fontSize: 10, fontWeight: 800, color: "var(--textDim)", marginBottom: 8, textTransform: "uppercase", letterSpacing: "1px" }}>Stages</div>
                 {STAGES.map((s) => (
                   <label key={s} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, cursor: "pointer" }}>
-                    <input type="checkbox" checked={!!cfg.stageTabs[s]} onChange={() => saveConfig({ ...cfg, stageTabs: { ...cfg.stageTabs, [s]: !cfg.stageTabs[s] } })} style={{ cursor: "pointer", accentColor: O }} />
+                    <input type="checkbox" checked={!!cfg.stageTabs[s]} onChange={() => saveConfig({ ...cfg, stageTabs: { ...cfg.stageTabs, [s]: !cfg.stageTabs[s] } })} style={{ cursor: "pointer", accentColor: G }} />
                     <span style={{ width: 7, height: 7, borderRadius: "50%", background: STAGE_META[s]?.color || "#888", flexShrink: 0 }} />
                     <span style={{ color: "var(--textMuted)" }}>{STAGE_META[s]?.short || s}</span>
                   </label>
@@ -896,7 +903,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                   ["nextStep",        "Next milestone"],
                 ].map(([k, lbl]) => (
                   <label key={k} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, cursor: "pointer" }}>
-                    <input type="checkbox" checked={!!cfg.fields[k]} onChange={() => saveConfig({ ...cfg, fields: { ...cfg.fields, [k]: !cfg.fields[k] } })} style={{ cursor: "pointer", accentColor: O }} />
+                    <input type="checkbox" checked={!!cfg.fields[k]} onChange={() => saveConfig({ ...cfg, fields: { ...cfg.fields, [k]: !cfg.fields[k] } })} style={{ cursor: "pointer", accentColor: G }} />
                     <span style={{ color: "var(--textMuted)" }}>{lbl}</span>
                   </label>
                 ))}
@@ -1323,7 +1330,7 @@ export default function MPRView({ portfolio, decisions, actions, isAdmin, onExit
                             <div style={{ height: 10, borderRadius: 6, background: "var(--bgSub)", overflow: "hidden" }}>
                               <div style={{
                                 width: `${capPct}%`, height: "100%", borderRadius: 6,
-                                background: `linear-gradient(90deg, ${O}, #EA6A0A)`,
+                                background: `linear-gradient(90deg, ${G}, #EA6A0A)`,
                                 transition: "width 0.9s cubic-bezier(0.22,1,0.36,1)",
                               }} />
                             </div>

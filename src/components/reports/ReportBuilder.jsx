@@ -41,9 +41,26 @@ function blankBlock(type) {
   }
 }
 
+/**
+ * The accent a report falls back to when no brand kit sets one.
+ *
+ * A literal, not var(--accent). Two reasons, both of which bit:
+ *
+ *   1. A report sheet is white paper in either theme. --accent resolves to ink
+ *      — near-white in dark mode — so heading rules printed white-on-white and
+ *      the PDF came back with no accent at all.
+ *   2. These same blocks are serialised into email HTML, where a CSS custom
+ *      property has no :root to resolve against and the declaration is simply
+ *      dropped.
+ *
+ * Document colour is brand identity, not UI chrome. It does not follow the
+ * app's text-colour rules, which is why it is pinned here.
+ */
+export const REPORT_ACCENT = "#F97316";
+
 /** Everything a report block renders as, on screen and in print. */
 function BlockView({ block, brand, dark }) {
-  const accent = brand?.accentColor || "var(--accent)";
+  const accent = brand?.accentColor || REPORT_ACCENT;
   if (block.hidden) return null;
 
   switch (block.type) {
@@ -572,9 +589,31 @@ export default function ReportBuilder({ reportId, onBack, isMobile, dark }) {
         )}
 
         {/* The report itself. This is what prints. */}
+        {/*
+          The sheet is paper in both themes, and that is a correctness fix as
+          much as a stylistic one.
+
+          It used to inherit the app's theme tokens. Printing forced the sheet
+          background white but could not reach the descendants, which still
+          carried dark-theme values — so muted text printed pale grey on white,
+          and chart axes and gridlines resolved to var(--text), i.e. white on
+          white. The PDF genuinely lost most of its ink.
+
+          Redefining the tokens on the sheet itself fixes every descendant at
+          once, including inline styles, because custom properties inherit. It
+          also makes the preview honest: what is on screen is what prints.
+        */}
         <div className="lp-report-sheet" style={{
-          ...card, padding: isMobile ? "22px 18px" : "40px 44px", background: "var(--card)",
+          ...card, padding: isMobile ? "22px 18px" : "40px 44px",
           fontFamily: brand?.bodyFont || "inherit",
+          "--text": "#14110E",
+          "--textMuted": "#57514A",
+          "--textDim": "#8A837B",
+          "--card": "#FFFFFF",
+          "--cardBorder": "#E4DFD8",
+          "--bg": "#FFFFFF",
+          background: "#FFFFFF",
+          color: "#14110E",
         }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, marginBottom: 8, flexWrap: "wrap" }}>
             <div>
@@ -591,9 +630,12 @@ export default function ReportBuilder({ reportId, onBack, isMobile, dark }) {
               <img src={brand.logoUrl} alt={brand.name} style={{ maxHeight: 44, maxWidth: 160, objectFit: "contain" }} />
             )}
           </div>
-          <div style={{ height: 3, background: brand?.accentColor || "var(--accent)", borderRadius: 2, margin: "12px 0 20px" }} />
+          <div style={{ height: 3, background: brand?.accentColor || REPORT_ACCENT, borderRadius: 2, margin: "12px 0 20px" }} />
 
-          {blocks.map((b, i) => <BlockView key={b.id ?? i} block={b} brand={brand} dark={dark} />)}
+          {/* dark={false} because the sheet is paper regardless of app theme.
+              Chart series are picked in JS, not CSS, so they would otherwise
+              stay on the dark-surface palette while sitting on white. */}
+          {blocks.map((b, i) => <BlockView key={b.id ?? i} block={b} brand={brand} dark={false} />)}
 
           {blocks.length === 0 && (
             <div style={{ fontSize: 13, color: "var(--textMuted)", textAlign: "center", padding: "40px 0" }}>

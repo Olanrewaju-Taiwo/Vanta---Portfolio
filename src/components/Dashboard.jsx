@@ -19,6 +19,17 @@ import { confirmDialog } from "./ui/DialogHost.jsx";
 // several call sites append an alpha suffix (O + "14"), which a var() breaks.
 const O = "#8C8985";
 
+/**
+ * Graphic orange — for marks that carry meaning without being read as words:
+ * progress fills, status dots, pagination, icons, selection controls.
+ *
+ * Kept separate from O deliberately. This file uses one constant for both
+ * figures and graphics, so tinting O orange would put the accent straight back
+ * onto the stat numbers, which is the thing that had to come off. The split is
+ * the point: colour returns to the graphics and stays off the type.
+ */
+const G = "#F97316";
+
 // The operational dashboard uses the core monochrome brand system. The
 // presentation-specific colours remain available to Single View only.
 const STAGE_META = Object.fromEntries(STAGES.map((stage, index) => [stage, {
@@ -374,7 +385,7 @@ function Spotlight({ stories, onSelect }) {
               onClick={() => setIdx(i)}
               style={{
                 width: i === idx ? 18 : 6, height: 6, borderRadius: 3,
-                background: i === idx ? O : "var(--scrollbar)",
+                background: i === idx ? G : "var(--scrollbar)",
                 cursor: "pointer", transition: "all 0.25s ease",
               }}
             />
@@ -426,7 +437,7 @@ function PulseRail({ stageFinancials, portfolio, totalDep, totalNeed, redCount }
           <div style={{ height: 6, borderRadius: 4, background: "var(--bgSub)", overflow: "hidden" }}>
             <div style={{
               width: `${Math.min((totalDep / totalNeed) * 100, 100)}%`, height: "100%",
-              background: `linear-gradient(90deg, ${O}, #EA6A0A)`, borderRadius: 4,
+              background: `linear-gradient(90deg, ${G}, #EA6A0A)`, borderRadius: 4,
               transition: "width 0.6s ease",
             }} />
           </div>
@@ -582,7 +593,7 @@ export default function Dashboard({
           }}>
             <span style={{
               display: "inline-block", width: 6, height: 6,
-              borderRadius: "50%", background: O,
+              borderRadius: "50%", background: G,
               boxShadow: "0 0 6px rgba(249,115,22,0.5)",
             }}/>
             {portfolio.length} initiatives · {redFlags.length > 0
@@ -651,7 +662,7 @@ export default function Dashboard({
                         return s;
                       });
                     }}
-                    style={{ width: 15, height: 15, cursor: "pointer", flexShrink: 0, accentColor: O }}
+                    style={{ width: 15, height: 15, cursor: "pointer", flexShrink: 0, accentColor: G }}
                   />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 700, fontSize: 14, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -839,7 +850,7 @@ export default function Dashboard({
         )}
         <AttentionTile
           icon="add"
-          iconColor={O}
+          iconColor={G}
           title="New opportunity"
           sub="Submit an idea through Intake"
           onClick={() => onNav("intake")}
@@ -979,7 +990,7 @@ export default function Dashboard({
         }}>
           <span style={{
             display: "inline-block", width: 3, height: 14,
-            background: O, borderRadius: 2,
+            background: G, borderRadius: 2,
           }}/>
           Financial summary by stage
         </div>
