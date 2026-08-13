@@ -418,18 +418,23 @@ export default function App() {
     .map((p) => ({ ...p, id: p._id }));
 
   /**
-   * Everything a person could be asked to assess, whichever tab it sits in.
+   * What the Assessment queue sees: the portfolio, plus inbound submissions
+   * still sitting in the bank.
    *
-   * Assessment is the step that decides which side of the line something
-   * belongs on, so it cannot be scoped to one side of that line. It used to be
-   * handed `portfolio`, which excludes the bank — harmless while submissions
-   * landed in the portfolio, and the moment they started landing in the bank
-   * it hid the entire inbound queue. The queue filters on assessmentStatus
-   * itself; its input just has to be the whole book.
+   * The bank is not opened up wholesale. Most of what is in it was put there
+   * by a person who decided not to progress it, and dragging all of that into
+   * the assessment queue would bury the handful of things actually waiting on
+   * a decision under years of settled ones.
+   *
+   * Only externally-submitted, still-unassessed rows cross over — which is
+   * exactly the set arriving from Monday. They live in the bank and are
+   * triaged from here; nothing else about the bank changes.
    */
-  const assessable = (cvxPortfolio ?? [])
-    .filter((p) => p.portfolioTab !== "hidden")
-    .map((p) => ({ ...p, id: p._id }));
+  const awaitingFromIntake = bank.filter(
+    (p) => (p.source === "external" || p.submissionType)
+      && (!p.assessmentStatus || p.assessmentStatus === "not_assessed"),
+  );
+  const assessable = [...portfolio, ...awaitingFromIntake];
 
   // ── Supporting data — all relational, all in Convex ───────────────────────
   const cvxDecisions    = useQuery(api.decisions.list);
