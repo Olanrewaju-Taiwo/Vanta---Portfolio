@@ -183,9 +183,20 @@ function fillTemplate(tpl: string, evt: Record<string, unknown>): string {
  */
 export async function emitEvent(
   ctx: MutationCtx,
-  evt: { type: string; entity: string; entityId?: string; entityName?: string; payload?: unknown }
+  evt: {
+    type: string; entity: string; entityId?: string; entityName?: string; payload?: unknown;
+    /**
+     * Who to record as the actor when there is no signed-in user.
+     *
+     * Needed by webhook-driven ingest: an inbound email arrives with no
+     * session, and callerEmail throws rather than guessing. Passing this
+     * explicitly keeps that strictness for every ordinary call site — only
+     * code that knows it runs unauthenticated opts out.
+     */
+    actor?: string;
+  }
 ) {
-  const actor = await callerEmail(ctx);
+  const actor = evt.actor ?? await callerEmail(ctx);
   const ts = Date.now();
   await ctx.db.insert("events", {
     type: evt.type,

@@ -47,6 +47,7 @@ const NAV_SECTIONS = (isAdmin, isSuperAdmin) => [
   {
     label: "Relationships",
     items: [
+      { id: "inforoom",    icon: "inbox",       label: "Info Room" },
       { id: "contacts",    icon: "contacts",    label: "Contacts" },
       { id: "ir",          icon: "hub",         label: "IR Portal" },
       { id: "investors",   icon: "groups",      label: "Investors" },

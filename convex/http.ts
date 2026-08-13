@@ -1,6 +1,7 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { Id } from "./_generated/dataModel";
 import { auth } from "./auth";
 
 const http = httpRouter();
@@ -257,6 +258,7 @@ http.route({
 
     const contentType = req.headers.get("content-type") ?? "";
     let f: Record<string, string> = {};
+    const attachments: Array<{ name: string; fileId: Id<"_storage">; mimeType?: string; size?: number }> = [];
 
     try {
       if (contentType.includes("application/json")) {
@@ -294,9 +296,30 @@ http.route({
         const form = await req.formData();
         // forEach rather than entries(): this tsconfig's lib does not include
         // dom.iterable, so the iterator form does not typecheck.
+        const files: File[] = [];
         form.forEach((val, k) => {
           if (typeof val === "string") f[k] = val;
+          // Anything not a string is a file part. Inbound Parse names them
+          // attachment1, attachment2… but the name is not worth trusting —
+          // being a file is the reliable test, and dropping these was why
+          // pitch decks never arrived.
+          else if (val && typeof (val as File).arrayBuffer === "function") files.push(val as File);
         });
+
+        // Store outside the forEach: the callback cannot be awaited, so doing
+        // it inline would fire the uploads and never wait for them.
+        for (const file of files) {
+          const blob = new Blob([await file.arrayBuffer()], {
+            type: file.type || "application/octet-stream",
+          });
+          const fileId = await ctx.storage.store(blob);
+          attachments.push({
+            name: file.name || "attachment",
+            fileId,
+            mimeType: file.type || undefined,
+            size: file.size || undefined,
+          });
+        }
         // Inbound Parse does not send a message id field; it is in the raw
         // headers blob, which is the only stable dedupe key available.
         if (!f.externalId) {
@@ -316,6 +339,46 @@ http.route({
       f.externalId = `synth:${basis.slice(0, 200)}`;
     }
 
+    const source = contentType.includes("application/json") ? "power-automate" : "inbound-parse";
+
+    /**
+     * Two destinations, decided by which address the mail was sent to.
+     *
+     * Mail to a shared public address (info@) goes to the Info Room and waits
+     * for a person. Mail to a named mailbox is ordinary correspondence and
+     * feeds the CRM timeline as before, creating contacts as it goes.
+     *
+     * The split matters because the CRM path auto-creates a contact for every
+     * external participant. That is right for a colleague's inbox and quite
+     * wrong for a public address, where it would enter every spammer and cold
+     * mailer into the contact book. Configure with INFO_ROOM_ADDRESSES.
+     */
+    const triageAddresses = (process.env.INFO_ROOM_ADDRESSES ?? "info@")
+      .split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+
+    const envelope = `${f.to ?? ""} ${f.cc ?? ""}`.toLowerCase();
+    const matched = triageAddresses.find((addr) => envelope.includes(addr));
+
+    // Attachments are the other trigger. A deck posted to a named mailbox is
+    // still a submission, and the CRM path has nowhere to put a file.
+    if (matched || attachments.length > 0) {
+      const result = await ctx.runMutation(internal.infoRoom.ingest, {
+        externalId: f.externalId,
+        mailbox:    matched ?? undefined,
+        from:       f.from || undefined,
+        to:         f.to || undefined,
+        cc:         f.cc || undefined,
+        subject:    f.subject || undefined,
+        text:       f.text || undefined,
+        html:       f.html || undefined,
+        receivedAt: f.occurredAt ? (Date.parse(f.occurredAt) || Date.now()) : Date.now(),
+        threadId:   f.threadId || undefined,
+        attachments: attachments.length ? attachments : undefined,
+        source,
+      });
+      return json({ ...result, destination: "info-room" });
+    }
+
     const result = await ctx.runMutation(internal.emailIngest.ingest, {
       externalId: f.externalId,
       from:       f.from || undefined,
@@ -327,10 +390,10 @@ http.route({
       occurredAt: f.occurredAt || undefined,
       threadId:   f.threadId || undefined,
       ownerEmail: f.ownerEmail || undefined,
-      source:     contentType.includes("application/json") ? "power-automate" : "inbound-parse",
+      source,
     });
 
-    return json(result);
+    return json({ ...result, destination: "crm" });
   }),
 });
 

@@ -477,12 +477,90 @@ export default defineSchema({
     venture:   v.optional(v.string()),  // optional venture link
     ventureId: v.optional(v.id("portfolio")),
     link:      v.optional(v.string()),
+    // Documents used to be links only. An attachment routed out of the Info
+    // Room is a file we hold, not a URL we point at, so it needs somewhere to
+    // live — otherwise the pitch deck stays trapped in the message.
+    fileId:    v.optional(v.id("_storage")),
+    mimeType:  v.optional(v.string()),
     size:      v.optional(v.string()),
     notes:     v.optional(v.string()),
     legacyId:  v.optional(v.string()),
+    sourceMessageId: v.optional(v.id("inboxMessages")),
   })
     .index("by_category", ["category"])
     .index("by_venture",  ["venture"]),
+
+  // ── Info Room ───────────────────────────────────────────────────────────────
+  /**
+   * Mail delivered to a shared address such as info@trium.ng, held for triage.
+   *
+   * This is deliberately a separate table from `interactions`, which is the CRM
+   * timeline of people we already know. A public address is not a relationship
+   * feed — it collects venture submissions, cold outreach, supplier invoices
+   * and spam in one stream, and most of it should never reach the contact list.
+   * Auto-filing it into the CRM would corrupt the CRM.
+   *
+   * So a message lands here first and stays inert until a person routes it.
+   * Triage is the product: promote the sender to a contact, send the deck to
+   * the Idea Bank, file the attachment against a venture, or bin it.
+   */
+  inboxMessages: defineTable({
+    externalId: v.string(),               // Message-Id; the dedupe key across redeliveries
+    mailbox:    v.optional(v.string()),   // which shared address it arrived at
+    fromEmail:  v.string(),
+    fromName:   v.optional(v.string()),
+    to:         v.optional(v.string()),
+    cc:         v.optional(v.string()),
+    subject:    v.string(),
+    text:       v.optional(v.string()),
+    html:       v.optional(v.string()),
+    receivedAt: v.number(),
+    threadId:   v.optional(v.string()),
+
+    /** Held inline: an attachment list is small, and always read with the message. */
+    attachments: v.optional(v.array(v.object({
+      name:     v.string(),
+      fileId:   v.id("_storage"),
+      mimeType: v.optional(v.string()),
+      size:     v.optional(v.number()),
+    }))),
+
+    // ── Triage state ──
+    status:   v.string(),                 // "new" | "read" | "actioned" | "archived" | "spam"
+    category: v.optional(v.string()),     // "submission" | "lp" | "gp" | "supplier" | "general"
+
+    readAt:     v.optional(v.number()),
+    readBy:     v.optional(v.string()),
+    archivedAt: v.optional(v.number()),
+    archivedBy: v.optional(v.string()),
+
+    /** Set when the sender is promoted — also what stops a second promotion. */
+    contactId: v.optional(v.id("contacts")),
+    /** Set when the message is routed to a venture. */
+    ventureId: v.optional(v.id("portfolio")),
+    routedTo:  v.optional(v.string()),    // "bank" | "pipeline" | "assessment" | "venture"
+    routedAt:  v.optional(v.number()),
+    routedBy:  v.optional(v.string()),
+
+    notes:  v.optional(v.string()),
+    source: v.optional(v.string()),
+
+    /**
+     * Subject, sender and a body extract in one field, because a Convex search
+     * index covers a single field and "search the inbox" has to mean the body
+     * too — a pitch deck is often announced in the body, not the subject.
+     */
+    searchText: v.optional(v.string()),
+  })
+    .index("by_status",   ["status", "receivedAt"])
+    .index("by_received", ["receivedAt"])
+    .index("by_external", ["externalId"])
+    .index("by_contact",  ["contactId"])
+    .index("by_venture",  ["ventureId"])
+    .searchIndex("search_inbox", {
+      searchField: "searchText",
+      filterFields: ["status", "category", "fromEmail"],
+    }),
 
   // ── Event-driven core ───────────────────────────────────────────────────────
   // Every mutation across the platform emits an event: nothing happens silently.
