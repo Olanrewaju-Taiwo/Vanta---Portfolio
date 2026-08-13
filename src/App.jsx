@@ -430,11 +430,63 @@ export default function App() {
    * exactly the set arriving from Monday. They live in the bank and are
    * triaged from here; nothing else about the bank changes.
    */
-  const awaitingFromIntake = bank.filter(
-    (p) => (p.source === "external" || p.submissionType)
-      && (!p.assessmentStatus || p.assessmentStatus === "not_assessed"),
-  );
+  /**
+   * A bank item reaches the queue two ways.
+   *
+   * It arrived from intake and has never been looked at, or somebody sent it
+   * there deliberately from the Idea Bank. The second is an explicit act, so
+   * it gets an explicit status rather than being inferred — "queued" means a
+   * person asked for this to be assessed, which is different from "nobody has
+   * touched it yet" and should not be conflated with it.
+   *
+   * The old check also accepted status "not_assessed" from external sources
+   * only, and that is kept so submissions ingested before `queued` existed
+   * still appear without needing a migration.
+   */
+  const awaitingFromIntake = bank.filter((p) => {
+    if (p.assessmentStatus === "assessed") return false;
+    if (p.assessmentStatus === "queued") return true;
+    return (p.source === "external" || p.submissionType)
+      && (!p.assessmentStatus || p.assessmentStatus === "not_assessed");
+  });
   const assessable = [...portfolio, ...awaitingFromIntake];
+
+  /**
+   * Send an idea to the assessment queue.
+   *
+   * Reopening a declined idea clears the previous result as well as the
+   * status: the lane an idea sits in is driven by assessmentResult, so leaving
+   * "declined" on it would put it back in the queue while still showing as
+   * declined on the board. The score in the assessment log is untouched — that
+   * is the record of what was decided, and reopening does not unmake it.
+   */
+  /**
+   * Phase is cleared alongside the result, and that is not belt-and-braces.
+   *
+   * The Idea Bank decides an idea's lane with
+   * `assessmentResult || phase || "awaiting review"`, so a declined idea
+   * carries the verdict in both fields. Clearing only the result would leave
+   * "Declined" in the phase and the idea would sit in the Declined lane while
+   * also sitting in the assessment queue — reopened everywhere except where
+   * anyone would look.
+   */
+  const queueFields = { assessmentStatus: "queued", assessmentResult: "", phase: "Awaiting Review" };
+
+  const sendToAssessment = guard(
+    "Send to assessment",
+    (idea) => updPortfolioMut({ id: idea._id ?? idea.id, fields: queueFields }),
+    "Sent to the assessment centre",
+  );
+
+  const sendAllToAssessment = guard(
+    "Send to assessment",
+    async (ideas) => {
+      for (const idea of ideas) {
+        await updPortfolioMut({ id: idea._id ?? idea.id, fields: queueFields });
+      }
+    },
+    "Sent to the assessment centre",
+  );
 
   // ── Supporting data — all relational, all in Convex ───────────────────────
   const cvxDecisions    = useQuery(api.decisions.list);
@@ -971,6 +1023,8 @@ export default function App() {
             bank={bank} isAdmin={isAdmin} isEditor={isEditor}
             isSuperAdmin={isSuperAdmin} isMobile={isMobile}
             onMoveToDashboard={handleMoveToDashboard}
+            onSendToAssessment={sendToAssessment}
+            onSendAllToAssessment={sendAllToAssessment}
             onImport={null}
             onUpdate={guard("Update idea", (id, fields) => updPortfolioMut({ id, fields }), "Idea updated")}
             onDelete={guard("Delete idea", (id) => rmvPortfolioMut({ id }), "Idea deleted")}

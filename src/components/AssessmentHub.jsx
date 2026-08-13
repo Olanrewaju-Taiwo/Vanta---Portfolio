@@ -291,22 +291,25 @@ function parseAssessmentExcel(file) {
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
 /**
- * What passing an assessment does to an idea's placement.
+ * Assessing an idea records the verdict. It does not move the idea.
  *
- * Passing is the decision that moves something from the Idea Bank into the
- * portfolio at stage Idea — that is the whole point of the gate. Reserved and
- * declined stay in the bank carrying their result, which is what makes the
- * bank a record of decisions rather than a bin.
+ * An earlier version promoted a passed idea straight into the portfolio, and
+ * that was wrong for a reason the Idea Bank itself makes obvious: the bank has
+ * a Passed lane. If passing moved the idea out, that lane could never hold
+ * anything, and the board would show three outcomes out of four.
  *
- * The phase is cleared rather than set to "Passed", because "passed" is itself
- * one of the bank phases: writing it would classify the idea straight back
- * into the bank and undo the promotion. An empty phase asserts nothing, which
- * is honest for something that has just entered the portfolio and has no
- * operating status yet.
+ * Assessment and placement are two decisions by two people at two times. The
+ * verdict lands here and shows on the board immediately; moving a passed idea
+ * into the portfolio is a separate, deliberate act from the Idea Bank drawer.
+ *
+ * The phase mirrors the result so the lane resolves the same way whichever
+ * field the board reads — normaliseResult falls back from assessmentResult to
+ * phase, and leaving the two disagreeing is how an idea ends up filed under
+ * one verdict while displaying another.
  */
-function promotionFor(result) {
-  if (result !== "passed") return {};
-  return { portfolioTab: "active", stage: "Idea", phase: "" };
+function placementFor(result) {
+  const phase = { passed: "Passed", reserved: "Reserved", declined: "Declined" }[result];
+  return phase ? { phase } : {};
 }
 
 export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile, isAdmin }) {
@@ -1061,7 +1064,7 @@ Reply ONLY with valid JSON (no markdown):
                           if (onUpdateIdea) await onUpdateIdea(
                             idea._id ?? idea.id,
                             { assessmentStatus: "assessed", assessmentScore: sc, assessmentResult: overrideResult,
-                              ...promotionFor(overrideResult) },
+                              ...placementFor(overrideResult) },
                             "assessmentStatus", idea.assessmentStatus, "assessed"
                           );
                           setMarkingAssessed(null);

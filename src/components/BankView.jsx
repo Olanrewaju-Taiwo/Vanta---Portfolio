@@ -3,6 +3,7 @@ import { fmt } from "../utils.js";
 import { IS, btn } from "../styles.js";
 import ImportButton from "./ui/ImportButton.jsx";
 import { RecordForm } from "./RecordManager.jsx";
+import { confirmDialog } from "./ui/DialogHost.jsx";
 
 /**
  * Lanes carry a semantic tone rather than a literal colour.
@@ -111,7 +112,18 @@ function IdeaTile({ idea, lane, selected, onSelect }) {
               title={idea.submitterEmail || undefined}>
           {idea.submitterName || idea.lead || "Unassigned"}
         </span>
-        {idea.assessmentScore != null && <span style={{ fontSize: 10.5, fontWeight: 800, color: toneOf(lane).fg }}>{idea.assessmentScore}/5</span>}
+        {/* Queue state on the tile. Sending an idea for assessment is
+            otherwise invisible from the board — the lane does not change until
+            a verdict comes back, so without this the action looks as though it
+            did nothing. */}
+        {idea.assessmentStatus === "queued" ? (
+          <span style={{
+            fontSize: 9.5, fontWeight: 800, padding: "2px 7px", borderRadius: 20,
+            background: "var(--warningBg)", color: "var(--warning)", whiteSpace: "nowrap",
+          }}>IN ASSESSMENT</span>
+        ) : idea.assessmentScore != null ? (
+          <span style={{ fontSize: 10.5, fontWeight: 800, color: toneOf(lane).fg }}>{idea.assessmentScore}/5</span>
+        ) : null}
       </div>
     </button>
   );
@@ -141,7 +153,7 @@ const IDEA_FIELDS = [
 
 export default function BankView({
   bank, isAdmin, isEditor, isSuperAdmin, isMobile,
-  onMoveToDashboard, onImport, onUpdate, onDelete,
+  onMoveToDashboard, onSendToAssessment, onSendAllToAssessment, onImport, onUpdate, onDelete,
 }) {
   const [search, setSearch] = useState("");
   const [sector, setSector] = useState("All");
@@ -173,6 +185,19 @@ export default function BankView({
       && (sector === "All" || (idea.sector || "").includes(sector))
       && (node === "All" || (idea.ideaNode || "").trim() === node);
   });
+  /**
+   * What the bulk send would actually act on.
+   *
+   * Anything already queued or already assessed is excluded, so pressing it
+   * twice is harmless and the count on the button is the number of ideas that
+   * will genuinely move — not a total that quietly includes work already done.
+   */
+  const sendableNow = useMemo(
+    () => filtered.filter((idea) =>
+      idea.assessmentStatus !== "queued" && idea.assessmentStatus !== "assessed"),
+    [filtered],
+  );
+
   const selectedIdea = selected && filtered.find((idea) => idea.id === selected.id) ? selected : null;
   const counts = Object.fromEntries(LANES.map((lane) => [lane.key, filtered.filter((idea) => normaliseResult(idea) === lane.key).length]));
 
@@ -216,6 +241,33 @@ export default function BankView({
           {nodes.map((item) => <option key={item} value={item}>{item === "All" ? "All idea nodes" : item}</option>)}
         </select>
         <span style={{ color: "var(--textDim)", fontSize: 12, fontWeight: 700, padding: "0 6px" }}>{filtered.length} ideas</span>
+
+        {/*
+          Bulk send, scoped to what is on screen.
+
+          It acts on the current filter rather than the whole bank, which is
+          the point of having the filters: select a node, send that node's
+          ideas. Sending all 117 regardless of what is being looked at would
+          make the filters decorative and the button dangerous.
+        */}
+        {isEditor && onSendAllToAssessment && sendableNow.length > 0 && (
+          <button
+            type="button"
+            onClick={async () => {
+              const ok = await confirmDialog({
+                title: `Send ${sendableNow.length} idea${sendableNow.length === 1 ? "" : "s"} to assessment?`,
+                message: node === "All" && sector === "All" && !search
+                  ? "This sends every idea in the bank that is not already queued or assessed."
+                  : `This sends the ${sendableNow.length} shown under the current filters. Anything already queued or assessed is skipped.`,
+                confirmLabel: "Send to assessment",
+              });
+              if (ok) onSendAllToAssessment(sendableNow);
+            }}
+            style={{ ...btn(true), fontSize: 12.5, padding: "7px 14px", marginLeft: "auto" }}
+          >
+            Send {sendableNow.length} to assessment
+          </button>
+        )}
       </section>
 
       {filtered.length === 0 ? (
@@ -371,8 +423,36 @@ export default function BankView({
           )}
           {(isAdmin || isEditor) && (
             <div style={{ marginTop: 20, paddingTop: 18, borderTop: "1px solid var(--cardBorder)", display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {/*
+                Assessment comes before the portfolio move, in reading order,
+                because it is the step that comes first in the process. The
+                previous drawer offered only "Move to portfolio", so the way to
+                get something assessed was to put it in the portfolio first —
+                which is the wrong way round and is what let unassessed items
+                accumulate in the assessed book.
+              */}
+              {isEditor && onSendToAssessment && (() => {
+                const result = normaliseResult(selectedIdea);
+                const queued = selectedIdea.assessmentStatus === "queued";
+                const declined = result === "declined";
+                if (queued) {
+                  return (
+                    <span style={{
+                      ...btn(false), cursor: "default", opacity: 0.75,
+                      display: "inline-flex", alignItems: "center", gap: 7,
+                    }}>
+                      <Icon name="hourglass_top" size={15} /> In the assessment queue
+                    </span>
+                  );
+                }
+                return (
+                  <button type="button" onClick={() => onSendToAssessment(selectedIdea)} style={btn(true)}>
+                    {declined ? "Reopen for assessment" : "Send to assessment"}
+                  </button>
+                );
+              })()}
               {isAdmin && (
-                <button type="button" onClick={() => onMoveToDashboard(selectedIdea)} style={btn(true)}>
+                <button type="button" onClick={() => onMoveToDashboard(selectedIdea)} style={btn(false)}>
                   {normaliseResult(selectedIdea) === "passed" || normaliseResult(selectedIdea) === "reserved" ? "Send to investment committee" : "Move to portfolio"}
                 </button>
               )}
