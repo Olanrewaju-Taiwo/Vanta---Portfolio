@@ -129,6 +129,52 @@ export const ingestIdea = internalMutation({
 });
 
 /**
+ * Split submitter details that were stored as one display string.
+ *
+ * Older ingests wrote submitterName as "Ada Obi (ada@x.com)" — readable, and
+ * unusable for anything else: you cannot filter on it, mail from it, or match
+ * it to a contact without pulling the label apart again. New ingests store the
+ * two separately; this brings the existing rows into the same shape so the
+ * bank can be filtered consistently rather than half one way and half the
+ * other.
+ *
+ * Idempotent, and it will not overwrite an email already recorded.
+ */
+export const backfillSubmitterDetails = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const all = await ctx.db.query("portfolio").take(LIST_CAP);
+    const fixed: string[] = [];
+
+    for (const p of all) {
+      const raw = (p.submitterName ?? "").trim();
+      if (!raw || p.submitterEmail) continue;
+
+      // "Name (email)" or a bare address on its own.
+      const paren = raw.match(/^(.*?)\s*\(\s*([^)\s]+@[^)\s]+)\s*\)$/);
+      const bare  = raw.match(/^([^\s@]+@[^\s@]+\.[^\s@]+)$/);
+
+      if (paren) {
+        const name = paren[1].trim();
+        await ctx.db.patch(p._id, {
+          submitterName:  name || undefined,
+          submitterEmail: paren[2].toLowerCase(),
+        });
+        fixed.push(p.name);
+      } else if (bare) {
+        await ctx.db.patch(p._id, {
+          submitterName:  undefined,
+          submitterEmail: bare[1].toLowerCase(),
+        });
+        fixed.push(p.name);
+      }
+    }
+
+    return { fixed: fixed.length, names: fixed };
+  },
+});
+
+/**
  * Move unassessed submissions out of the portfolio and back into the Idea Bank.
  *
  * Undoes an earlier routing decision that sent everything arriving from Monday

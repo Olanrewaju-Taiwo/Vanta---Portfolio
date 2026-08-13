@@ -77,12 +77,27 @@ function IdeaTile({ idea, lane, selected, onSelect }) {
       <div style={{ fontSize: 11, color: "var(--textDim)", marginTop: 5, minHeight: 16 }}>
         {idea.sector || "Uncategorised"}
       </div>
+      {/* Idea node decides whether a submission is ours to progress, so it
+          belongs on the tile rather than one click away — triage is a scan,
+          and a field you have to open a drawer to read is a field nobody
+          filters on. */}
+      {idea.ideaNode && (
+        <div style={{
+          display: "inline-block", marginTop: 7, padding: "2px 8px", borderRadius: 20,
+          background: "rgba(249,115,22,0.12)", color: "var(--brandDark)",
+          fontSize: 10, fontWeight: 700, maxWidth: "100%",
+          overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+        }}>
+          {idea.ideaNode}
+        </div>
+      )}
       <p style={{ fontSize: 11.5, lineHeight: 1.5, color: "var(--textMuted)", margin: "10px 0 12px", display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
         {summary}
       </p>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, borderTop: "1px solid var(--cardBorder)", paddingTop: 10 }}>
-        <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--textMuted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {idea.lead || "Unassigned"}
+        <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--textMuted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+              title={idea.submitterEmail || undefined}>
+          {idea.submitterName || idea.lead || "Unassigned"}
         </span>
         {idea.assessmentScore != null && <span style={{ fontSize: 10.5, fontWeight: 800, color: toneOf(lane).fg }}>{idea.assessmentScore}/5</span>}
       </div>
@@ -118,6 +133,7 @@ export default function BankView({
 }) {
   const [search, setSearch] = useState("");
   const [sector, setSector] = useState("All");
+  const [node, setNode]     = useState("All");
   const [selected, setSelected] = useState(null);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -132,10 +148,18 @@ export default function BankView({
   }, [selected]);
 
   const sectors = useMemo(() => ["All", ...new Set(bank.map((idea) => (idea.sector || "").split("/")[0].trim()).filter(Boolean))], [bank]);
+  const nodes   = useMemo(() => ["All", ...new Set(bank.map((idea) => (idea.ideaNode || "").trim()).filter(Boolean))].sort((a, b) => (a === "All" ? -1 : b === "All" ? 1 : a.localeCompare(b))), [bank]);
+
   const filtered = bank.filter((idea) => {
     const query = search.toLowerCase().trim();
-    return (!query || [idea.name, idea.description, idea.valueProposition, idea.sector].filter(Boolean).some((value) => value.toLowerCase().includes(query)))
-      && (sector === "All" || (idea.sector || "").includes(sector));
+    // Submitter details are searchable too — triage often starts from "who
+    // sent this", and a name buried in a record you cannot search for is the
+    // same as a name that was never captured.
+    const haystack = [idea.name, idea.description, idea.valueProposition, idea.sector,
+                      idea.ideaNode, idea.submitterName, idea.submitterEmail, idea.submitterTeam];
+    return (!query || haystack.filter(Boolean).some((value) => value.toLowerCase().includes(query)))
+      && (sector === "All" || (idea.sector || "").includes(sector))
+      && (node === "All" || (idea.ideaNode || "").trim() === node);
   });
   const selectedIdea = selected && filtered.find((idea) => idea.id === selected.id) ? selected : null;
   const counts = Object.fromEntries(LANES.map((lane) => [lane.key, filtered.filter((idea) => normaliseResult(idea) === lane.key).length]));
@@ -172,6 +196,12 @@ export default function BankView({
         </div>
         <select aria-label="Filter ideas by sector" value={sector} onChange={(event) => setSector(event.target.value)} style={{ ...IS, width: "auto", margin: 0, cursor: "pointer" }}>
           {sectors.map((item) => <option key={item} value={item}>{item === "All" ? "All sectors" : item}</option>)}
+        </select>
+        {/* Idea node is the field that decides whether a submission is ours to
+            progress at all, so it filters alongside sector rather than being
+            buried in the detail drawer. */}
+        <select aria-label="Filter ideas by idea node" value={node} onChange={(event) => setNode(event.target.value)} style={{ ...IS, width: "auto", margin: 0, cursor: "pointer" }}>
+          {nodes.map((item) => <option key={item} value={item}>{item === "All" ? "All idea nodes" : item}</option>)}
         </select>
         <span style={{ color: "var(--textDim)", fontSize: 12, fontWeight: 700, padding: "0 6px" }}>{filtered.length} ideas</span>
       </section>
@@ -213,6 +243,23 @@ export default function BankView({
               <button type="button" onClick={closeDetail} style={{ ...btn(false, false, true), padding: "7px 9px" }} aria-label="Close idea brief"><Icon name="close" size={18} /></button>
             </div>
             <div style={{ flex: 1, overflowY: "auto", padding: "20px 24px" }}>
+          {/* Who sent this and on whose behalf. First, not last: these are the
+              fields the decision to progress or discard is made on, and they
+              were being captured and then never shown. */}
+          {(selectedIdea.ideaNode || selectedIdea.submitterName || selectedIdea.submitterEmail
+            || selectedIdea.submitterTeam || selectedIdea.submitterPhone) && (
+            <div style={{
+              display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 18,
+              padding: "14px 16px", borderRadius: 12, background: "var(--bgSub)", marginBottom: 18,
+            }}>
+              <Detail label="Idea node" value={selectedIdea.ideaNode} accent />
+              <Detail label="Submitted by" value={selectedIdea.submitterName} />
+              <Detail label="Email" value={selectedIdea.submitterEmail} />
+              <Detail label="Team / group email" value={selectedIdea.submitterTeam} />
+              <Detail label="Phone" value={selectedIdea.submitterPhone} />
+              <Detail label="Source" value={selectedIdea.submissionType ? `Submitted via ${selectedIdea.submissionType}` : null} />
+            </div>
+          )}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 18 }}>
             <Detail label="Value proposition" value={selectedIdea.valueProposition || selectedIdea.description} />
             <Detail label="Target customer" value={selectedIdea.targetCustomer} />

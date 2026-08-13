@@ -805,14 +805,27 @@ Reply ONLY with valid JSON (no markdown):
                 <div style={{ fontSize: 13, color: "var(--textMuted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {idea.description || idea.problem || "No description"}
                 </div>
-                {(idea.sector || (idea.lead || idea.submitter)) && (
-                  <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
-                    {idea.sector && <span style={{ fontSize: 12, color: "var(--textDim)" }}>{idea.sector}</span>}
-                    {(idea.lead || idea.submitter) && (
-                      <span style={{ fontSize: 12, color: "var(--textDim)" }}>· {idea.lead || idea.submitter}</span>
-                    )}
-                  </div>
-                )}
+                {/* Node and submitter travel with the row. Deciding whether a
+                    submission is even ours to assess starts with where it came
+                    from, and that was captured but never shown. */}
+                <div style={{ display: "flex", gap: 8, marginTop: 5, flexWrap: "wrap", alignItems: "center" }}>
+                  {idea.ideaNode && (
+                    <span style={{
+                      fontSize: 10.5, fontWeight: 700, padding: "2px 8px", borderRadius: 20,
+                      background: "rgba(249,115,22,0.12)", color: "var(--brandDark)",
+                    }}>{idea.ideaNode}</span>
+                  )}
+                  {idea.sector && <span style={{ fontSize: 12, color: "var(--textDim)" }}>{idea.sector}</span>}
+                  {(idea.submitterName || idea.lead || idea.submitter) && (
+                    <span style={{ fontSize: 12, color: "var(--textDim)" }}
+                          title={idea.submitterEmail || undefined}>
+                      · {idea.submitterName || idea.lead || idea.submitter}
+                    </span>
+                  )}
+                  {idea.submitterEmail && (
+                    <span style={{ fontSize: 12, color: "var(--textDim)" }}>· {idea.submitterEmail}</span>
+                  )}
+                </div>
               </div>
 
               {/* Action buttons per queue item */}
