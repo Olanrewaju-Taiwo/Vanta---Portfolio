@@ -31,6 +31,7 @@ import { callClaude, parseJSON, authFetch } from "../utils.js";
 import { card, cardSm, IS, lbl, btn } from "../styles.js";
 import StageBadge from "./ui/StageBadge.jsx";
 import { confirmDialog, notifyDialog } from "./ui/DialogHost.jsx";
+import { toastSuccess, toastError, friendlyError } from "../toast.js";
 
 // ── ASSESSMENT CRITERIA ────────────────────────────────────────────────────────
 
@@ -175,6 +176,118 @@ function parseIdeaExcel(file) {
   });
 }
 
+/**
+ * Read a spreadsheet of *completed* assessments.
+ *
+ * Distinct from parseIdeaExcel above, which imports ideas that still need
+ * assessing and hardcodes not_assessed. This one is for history: rows that
+ * already carry a score, a grade and an outcome.
+ *
+ * Column matching is deterministic rather than AI-assisted. A legacy
+ * assessment export has headers, and headers are a reliable signal — sending
+ * every row to a model would cost money and latency to be less predictable
+ * than a lookup table. Anything it cannot match is reported back rather than
+ * silently dropped, so a mis-shaped file is visible before it is imported.
+ */
+function parseAssessmentExcel(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const wb = XLSX.read(e.target.result, { type: "array" });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+
+        let headerIdx = -1;
+        for (let i = 0; i < Math.min(8, rows.length); i++) {
+          if (rows[i].filter((c) => String(c).trim()).length > 2) { headerIdx = i; break; }
+        }
+        if (headerIdx < 0) { reject(new Error("Could not find a header row in the first eight rows.")); return; }
+
+        const headers = rows[headerIdx].map((h) => String(h).toLowerCase().trim());
+        const col = (ps) => headers.findIndex((h) => h && ps.some((p) => h.includes(p)));
+
+        const fm = {
+          name:     col(["idea name", "idea's name", "initiative", "venture", "name of idea", "idea"]),
+          assessor: col(["assessor", "assessed by", "reviewer", "evaluator"]),
+          role:     col(["assessor role", "role"]),
+          date:     col(["date", "assessed on", "period", "quarter", "month"]),
+          sector:   col(["sector", "theme", "industry"]),
+          node:     col(["idea node", "node"]),
+          human:    col(["human total", "human score", "final score", "total score", "overall score", "score"]),
+          ai:       col(["ai total", "ai score", "machine score"]),
+          hGrade:   col(["human grade", "final grade", "grade"]),
+          aGrade:   col(["ai grade"]),
+          result:   col(["result", "outcome", "decision", "recommendation", "status"]),
+          comments: col(["comment", "rationale", "summary", "notes", "justification"]),
+          strengths: col(["strength", "pros"]),
+          risks:    col(["risk", "weakness", "cons", "concern"]),
+        };
+
+        if (fm.name < 0) { reject(new Error("No column that looks like an idea name. Expected a header containing \"idea\", \"initiative\" or \"venture\".")); return; }
+        if (fm.human < 0 && fm.ai < 0) { reject(new Error("No score column found. Expected a header containing \"score\", \"total\" or \"grade\".")); return; }
+
+        const g = (row, k) => (fm[k] >= 0 ? String(row[fm[k]] ?? "").trim() : "");
+        /**
+         * A blank cell is not a zero.
+         *
+         * Number("") is 0 and Number.isFinite(0) is true, so a naive parse
+         * turned every empty score into a scored zero — which reads as
+         * "assessed and failed outright", a decisive result the source never
+         * recorded. Requiring at least one digit keeps blanks as undefined so
+         * the row is skipped and reported instead.
+         */
+        const num = (v) => {
+          const cleaned = String(v ?? "").replace(/[^\d.-]/g, "").trim();
+          if (!/\d/.test(cleaned)) return undefined;
+          const n = Number(cleaned);
+          return Number.isFinite(n) ? n : undefined;
+        };
+        // Strengths and risks are usually one cell holding several items.
+        const split = (v) => v ? v.split(/[\n;•]|(?:,\s(?=[A-Z]))/).map((x) => x.trim()).filter(Boolean) : undefined;
+
+        const normaliseResult = (v) => {
+          const t = v.toLowerCase();
+          if (!t) return undefined;
+          if (/pass|approve|proceed|accept/.test(t)) return "passed";
+          if (/reserve|hold|defer|park/.test(t))     return "reserved";
+          if (/declin|reject|drop|fail/.test(t))     return "declined";
+          return undefined;
+        };
+
+        const out = [];
+        const skipped = [];
+        for (const row of rows.slice(headerIdx + 1)) {
+          const name = g(row, "name");
+          if (name.length < 2) continue;
+          const human = num(g(row, "human"));
+          const ai    = num(g(row, "ai"));
+          if (human === undefined && ai === undefined) { skipped.push(name); continue; }
+          out.push({
+            ideaName: name,
+            assessorName: g(row, "assessor") || undefined,
+            assessorRole: g(row, "role") || undefined,
+            date:     g(row, "date") || undefined,
+            sector:   g(row, "sector") || g(row, "node") || undefined,
+            humanTotal: human, aiTotal: ai,
+            humanGrade: g(row, "hGrade") || undefined,
+            aiGrade:    g(row, "aGrade") || undefined,
+            result:   normaliseResult(g(row, "result")),
+            overallComments: g(row, "comments") || undefined,
+            keyStrengths: split(g(row, "strengths")),
+            keyRisks:     split(g(row, "risks")),
+          });
+        }
+
+        if (!out.length) { reject(new Error("Found the headers but no rows carrying a score.")); return; }
+        resolve({ rows: out, skipped, matched: Object.entries(fm).filter(([, i]) => i >= 0).map(([k]) => k) });
+      } catch (err) { reject(err); }
+    };
+    reader.onerror = () => reject(new Error("Could not read that file."));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
 /**
@@ -201,7 +314,19 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   const [subView, setSubView] = useState("queue");
 
   // ── Convex data ────────────────────────────────────────────────────────────
-  const cvxAssessments    = useQuery(api.assessments.list);
+  // Declared before the queries that read them: the component body runs
+  // top-down, so a useState below a useQuery that references it is a
+  // temporal-dead-zone crash on first render, not a lint nit.
+  const [logYear,    setLogYear]    = useState("All");
+  const [logQuarter, setLogQuarter] = useState("All");
+  const [importing,  setImporting]  = useState("");
+
+  const cvxAssessments    = useQuery(api.assessments.list, {
+    year:    logYear    === "All" ? undefined : Number(logYear),
+    quarter: logQuarter === "All" ? undefined : Number(logQuarter),
+  });
+  const periodInfo        = useQuery(api.assessments.periods) ?? { years: [], byYear: {}, undated: 0, total: 0 };
+  const importAssessments = useMutation(api.assessments.importBatch);
   const cvxUsers          = useQuery(api.userRoles.list);
   const cvxQueueItems     = useQuery(api.assessQueue.list) ?? [];
   const saveAssessmentMut    = useMutation(api.assessments.save);
@@ -259,6 +384,7 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   });
 
   const xlsxRef  = useRef();
+  const importRef = useRef();
   const fileRef   = useRef();
   const [fileUploading, setFileUploading] = useState(false);
 
@@ -1529,6 +1655,25 @@ Reply ONLY with valid JSON (no markdown):
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <input style={{ ...IS, maxWidth: 240 }} value={logSearch} onChange={(e) => setLogSearch(e.target.value)} placeholder="Search by idea…" />
+            {/* Period filters. Years are drawn from the data, so uploading
+                history for an earlier year makes that year selectable without
+                anything else changing. */}
+            <select style={{ ...IS, width: "auto", fontSize: 13 }} value={logYear}
+                    onChange={(e) => { setLogYear(e.target.value); setLogQuarter("All"); }}>
+              <option value="All">All years</option>
+              {(periodInfo.years ?? []).map((y) => <option key={y} value={y}>{y}</option>)}
+            </select>
+            <select style={{ ...IS, width: "auto", fontSize: 13 }} value={logQuarter}
+                    onChange={(e) => setLogQuarter(e.target.value)}>
+              <option value="All">All quarters</option>
+              {[1, 2, 3, 4].map((q) => <option key={q} value={q}>Q{q}</option>)}
+            </select>
+            {periodInfo.undated > 0 && (
+              <span style={{ fontSize: 11.5, color: "var(--textMuted)" }}
+                    title="These have no readable date, so they appear only under All years.">
+                {periodInfo.undated} undated
+              </span>
+            )}
             {/* Toggle between human and AI score views */}
             <div style={{ display: "inline-flex", gap: 2, background: "var(--inputBg)", borderRadius: 8, padding: 3, border: "1px solid var(--cardBorder)" }}>
               {[["human", "Human Scores"], ["ai", "AI Scores"]].map(([id, lbl]) => (
@@ -1537,6 +1682,47 @@ Reply ONLY with valid JSON (no markdown):
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            {isAdmin && (
+              <>
+                <input
+                  ref={importRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  style={{ display: "none" }}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setImporting("Reading the file…");
+                    try {
+                      const { rows, skipped } = await parseAssessmentExcel(file);
+                      setImporting(`Importing ${rows.length} assessment${rows.length === 1 ? "" : "s"}…`);
+                      const res = await importAssessments({ rows });
+                      const parts = [
+                        `${res.created} added`,
+                        res.updated ? `${res.updated} updated` : null,
+                        res.linked ? `${res.linked} linked to initiatives` : null,
+                        skipped.length ? `${skipped.length} rows had no score and were skipped` : null,
+                        res.undated ? `${res.undated} had no readable date` : null,
+                      ].filter(Boolean);
+                      setImporting("");
+                      toastSuccess("Assessments imported", parts.join(" · "));
+                    } catch (err) {
+                      setImporting("");
+                      toastError("Could not import that file", friendlyError(err));
+                    }
+                    if (importRef.current) importRef.current.value = "";
+                  }}
+                />
+                <button
+                  onClick={() => importRef.current?.click()}
+                  disabled={!!importing}
+                  style={{ ...btn(false), opacity: importing ? 0.6 : 1 }}
+                  title="Import completed assessments from a spreadsheet — scores, grades and outcomes"
+                >
+                  {importing || "↑ Import assessments"}
+                </button>
+              </>
+            )}
             <button onClick={exportXLSX} disabled={!assessments.length} style={{ ...btn(true), opacity: assessments.length ? 1 : 0.4 }}>↓ Export Excel</button>
             {isAdmin && assessments.length > 0 && (
               <button

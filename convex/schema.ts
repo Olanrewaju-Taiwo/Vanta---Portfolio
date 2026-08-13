@@ -21,10 +21,32 @@ export default defineSchema({
     keyStrengths:     v.optional(v.array(v.string())),
     keyRisks:         v.optional(v.array(v.string())),
     criteria:         v.any(),
-    assessmentType:   v.optional(v.string()), // "ai_assisted" | "manual"
+    assessmentType:   v.optional(v.string()), // "ai_assisted" | "manual" | "imported"
+
+    /**
+     * Reporting period, derived from `date` at write time rather than parsed
+     * on read.
+     *
+     * `date` is a free-text string — imports carry whatever the source
+     * spreadsheet had — so filtering a year's assessments would otherwise mean
+     * parsing every row on every query and hoping the formats agree. Deriving
+     * once, at the point the format is still in front of us, makes the filter
+     * an index lookup and keeps a bad date visible as a null instead of
+     * silently landing in the wrong quarter.
+     */
+    periodYear:       v.optional(v.number()),
+    periodQuarter:    v.optional(v.number()),   // 1–4
+    periodMonth:      v.optional(v.number()),   // 1–12
+
+    /** Where the record came from, so imported history is never mistaken for app activity. */
+    source:           v.optional(v.string()),   // "app" | "import"
+    importedAt:       v.optional(v.number()),
+    importedBy:       v.optional(v.string()),
+    result:           v.optional(v.string()),   // "passed" | "reserved" | "declined"
   })
-    .index("by_key",  ["key"])
-    .index("by_idea", ["ideaName"]),
+    .index("by_key",    ["key"])
+    .index("by_idea",   ["ideaName"])
+    .index("by_period", ["periodYear", "periodQuarter"]),
 
   userRoles: defineTable({
     email:      v.string(),
