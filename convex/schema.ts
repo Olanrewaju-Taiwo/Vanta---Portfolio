@@ -166,6 +166,10 @@ export default defineSchema({
     submitterEmail:   v.optional(v.string()),
     submitterPhone:   v.optional(v.string()),
     submitterTeam:    v.optional(v.string()),
+    // Files attached on the submission form. Held as a list rather than
+    // flattened into the notes blob, which is where they used to go — a URL
+    // inside a paragraph of free text is not a link anyone can click.
+    attachmentUrls:   v.optional(v.array(v.string())),
     submissionType:   v.optional(v.string()),
     ideaNode:         v.optional(v.string()),
 

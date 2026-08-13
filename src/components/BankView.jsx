@@ -220,7 +220,22 @@ export default function BankView({
                   <span style={{ color: toneOf(lane).fg, fontSize: 12, fontWeight: 900 }}>{lane.label}</span>
                   <span style={{ color: toneOf(lane).fg, fontSize: 11, fontWeight: 800 }}>{ideas.length}</span>
                 </div>
-                <div style={{ display: "grid", gap: 10 }}>
+                {/*
+                  Each lane scrolls inside itself.
+
+                  The lanes are wildly unbalanced — awaiting review holds well
+                  over a hundred while the decided lanes hold a handful — so an
+                  uncapped column ran metres down the page while Passed ended
+                  after two tiles, which is what made one lane look like it had
+                  swallowed the space beside the others. Capping the height
+                  keeps the four columns comparable and puts the overflow where
+                  it belongs, inside the lane it came from.
+                */}
+                <div style={{
+                  display: "grid", gap: 10,
+                  maxHeight: "min(68vh, 700px)", overflowY: "auto", overflowX: "hidden",
+                  paddingRight: 2,
+                }}>
                   {ideas.map((idea) => <IdeaTile key={idea.id} idea={idea} lane={lane} selected={selectedIdea?.id === idea.id} onSelect={setSelected} />)}
                   {!ideas.length && <div style={{ fontSize: 12, color: "var(--textDim)", padding: "20px 10px", textAlign: "center" }}>No ideas in this lane</div>}
                 </div>
@@ -266,10 +281,66 @@ export default function BankView({
             <Detail label="Next step" value={selectedIdea.nextStep} accent />
             <Detail label="Capital needed" value={selectedIdea.capitalNeeded ? fmt(selectedIdea.capitalNeeded) : null} />
           </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 18, marginTop: 18 }}>
+            <Detail label="Problem" value={selectedIdea.problem} />
+            <Detail label="Solution" value={selectedIdea.solution} />
+            <Detail label="Similar solutions" value={selectedIdea.similarSolutions} />
+            <Detail label="Go to market" value={selectedIdea.goToMarket} />
+            <Detail label="Value drivers" value={selectedIdea.valueDrivers} />
+            <Detail label="How it monetises" value={selectedIdea.expectedRevenue} />
+          </div>
+
           {(selectedIdea.milestones || selectedIdea.regulatoryFlag) && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))", gap: 16, marginTop: 18, paddingTop: 18, borderTop: "1px solid var(--cardBorder)" }}>
             <Detail label="Current evidence / milestones" value={selectedIdea.milestones} />
             <Detail label="Regulatory consideration" value={selectedIdea.regulatoryFlag} />
           </div>}
+
+          {/* Files from the submission form. Openable, which is the whole
+              point — these used to be URLs inside a paragraph of notes. */}
+          {selectedIdea.attachmentUrls?.length > 0 && (
+            <div style={{ marginTop: 18, paddingTop: 18, borderTop: "1px solid var(--cardBorder)" }}>
+              <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: ".8px", textTransform: "uppercase", color: "var(--textDim)", marginBottom: 8 }}>
+                Attachments
+              </div>
+              <div style={{ display: "grid", gap: 6 }}>
+                {selectedIdea.attachmentUrls.map((url, i) => (
+                  <a key={url} href={url} target="_blank" rel="noreferrer"
+                     style={{
+                       display: "flex", alignItems: "center", gap: 9, padding: "9px 12px",
+                       borderRadius: 9, background: "var(--inputBg)", color: "var(--text)",
+                       textDecoration: "none", fontSize: 12.5,
+                     }}>
+                    <Icon name={/\.pdf($|\?)/i.test(url) ? "picture_as_pdf"
+                      : /\.(pptx?|key)($|\?)/i.test(url) ? "slideshow"
+                      : /\.(xlsx?|csv)($|\?)/i.test(url) ? "table"
+                      : /\.(png|jpe?g|gif|webp)($|\?)/i.test(url) ? "image" : "attach_file"}
+                      size={17} style={{ color: "#F97316", flexShrink: 0 }} />
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {decodeURIComponent(url.split("/").pop().split("?")[0]) || `Attachment ${i + 1}`}
+                    </span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Everything the mapper could not claim, shown verbatim rather than
+              discarded. A form question nobody wrote a rule for is still an
+              answer somebody typed. */}
+          {selectedIdea.additionalContext && (
+            <div style={{ marginTop: 18, paddingTop: 18, borderTop: "1px solid var(--cardBorder)" }}>
+              <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: ".8px", textTransform: "uppercase", color: "var(--textDim)", marginBottom: 8 }}>
+                Everything else from the form
+              </div>
+              <div style={{
+                fontSize: 12.5, lineHeight: 1.75, color: "var(--textMuted)",
+                whiteSpace: "pre-wrap", background: "var(--bgSub)",
+                borderRadius: 10, padding: "12px 14px", wordBreak: "break-word",
+              }}>
+                {selectedIdea.additionalContext}
+              </div>
+            </div>
+          )}
           {(isAdmin || isEditor) && (
             <div style={{ marginTop: 20, paddingTop: 18, borderTop: "1px solid var(--cardBorder)", display: "flex", gap: 8, flexWrap: "wrap" }}>
               {isAdmin && (

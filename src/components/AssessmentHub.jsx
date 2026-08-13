@@ -23,7 +23,7 @@
  *   isAdmin      {boolean}  — enables "Mark Assessed" shortcut on queue items
  */
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import * as XLSX from "xlsx";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
@@ -240,6 +240,7 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
 
   // Log tab state
   const [logSearch,    setLogSearch]    = useState("");
+  const [nodeFilter,   setNodeFilter]   = useState("All");
   const [logScoreType, setLogScoreType] = useState("human");
 
   // Assessment guide drawer
@@ -286,7 +287,26 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   const myQueue = allQueue.filter((q) => !myAssessedIdeas.has(q.name));
 
   // Admin always sees the full unfiltered queue; assessors see their personal queue
-  const displayQueue = isAdmin ? allQueue : myQueue;
+  const baseQueue = isAdmin ? allQueue : myQueue;
+
+  /**
+   * Idea nodes present in the queue, for the filter.
+   *
+   * Submissions arrive from several nodes and only some are ours to progress,
+   * so this is the first cut a reviewer makes — before reading a single idea.
+   * Built from what is actually in the queue rather than a fixed list, so a
+   * new node appears the moment one submits.
+   */
+  const queueNodes = useMemo(
+    () => ["All", ...new Set(baseQueue.map((q) => (q.ideaNode || "").trim()).filter(Boolean))].sort(
+      (a, b) => (a === "All" ? -1 : b === "All" ? 1 : a.localeCompare(b)),
+    ),
+    [baseQueue],
+  );
+
+  const displayQueue = nodeFilter === "All"
+    ? baseQueue
+    : baseQueue.filter((q) => (q.ideaNode || "").trim() === nodeFilter);
 
   // Aggregate stats for the Queue tab header
   const qCount = isAdmin ? allQueue.length : (sessionAssessorName ? myQueue.length : allQueue.length);
@@ -764,6 +784,39 @@ Reply ONLY with valid JSON (no markdown):
           >
             Add to Queue
           </button>
+        </div>
+      )}
+
+      {/* Idea node filter — the first cut a reviewer makes, before reading a
+          single idea, because only some nodes are ours to progress. Hidden
+          when every submission came from the same place, since a filter with
+          one option is furniture. */}
+      {queueNodes.length > 2 && (
+        <div style={{
+          display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap",
+          padding: "10px 14px", borderRadius: 12, background: "var(--bgSub)", marginBottom: 14,
+        }}>
+          <span style={{ fontSize: 11, fontWeight: 700, color: "var(--textMuted)", letterSpacing: "0.6px", textTransform: "uppercase" }}>
+            Idea node
+          </span>
+          <select
+            aria-label="Filter the queue by idea node"
+            value={nodeFilter}
+            onChange={(e) => setNodeFilter(e.target.value)}
+            style={{ ...IS, width: "auto", margin: 0, cursor: "pointer", fontSize: 13 }}
+          >
+            {queueNodes.map((n) => (
+              <option key={n} value={n}>{n === "All" ? "All idea nodes" : n}</option>
+            ))}
+          </select>
+          <span style={{ fontSize: 12, color: "var(--textDim)", fontWeight: 700 }}>
+            {displayQueue.length} of {baseQueue.length}
+          </span>
+          {nodeFilter !== "All" && (
+            <button onClick={() => setNodeFilter("All")} style={{ ...btn(false, false, true), fontSize: 12, padding: "5px 12px" }}>
+              Clear
+            </button>
+          )}
         </div>
       )}
 

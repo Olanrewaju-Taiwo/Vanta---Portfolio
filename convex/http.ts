@@ -314,7 +314,19 @@ http.route({
             extras.push(`Assessment rating: ${fields.assessmentResultRaw}`);
             delete fields.assessmentResultRaw;
           }
-          if (files.length) extras.push(`Attachments: ${files.join(", ")}`);
+          // Kept as a list, not appended to the notes. Monday sends these as
+          // URLs, and a URL buried in a paragraph of free text is not
+          // something anyone can open — which is why attached decks were
+          // arriving and then being invisible.
+          if (files.length) {
+            fields.attachmentUrls = files
+              .flatMap((f) => f.split(/[\s,]+/))
+              .map((s) => s.trim())
+              .filter((s) => /^https?:\/\//i.test(s));
+            // Anything that was not a URL is still worth keeping verbatim.
+            const nonUrls = files.filter((f) => !/^https?:\/\//i.test(f.trim()));
+            if (nonUrls.length) extras.push(`Attachments: ${nonUrls.join(", ")}`);
+          }
           if (itemUrl)      extras.push(`Monday item: ${itemUrl}`);
 
           fields.additionalContext = [...extras, trace].join("\n");
