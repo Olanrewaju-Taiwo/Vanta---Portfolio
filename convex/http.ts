@@ -14,6 +14,40 @@ const json = (body: unknown, status = 200) =>
   });
 
 /**
+ * Constant-time string comparison for shared secrets.
+ *
+ * `a !== b` returns as soon as two bytes differ, so how long the rejection
+ * takes leaks how much of the prefix was right. Over the public internet that
+ * signal is mostly buried in jitter, but it is measurable with enough samples
+ * and there is no reason to hand it out — these endpoints are reachable by
+ * anyone who finds the URL.
+ *
+ * Length is compared first and the loop runs over a fixed length, so neither
+ * the comparison nor an early return depends on the secret's content.
+ */
+function secretsMatch(supplied: string, expected: string): boolean {
+  if (typeof supplied !== "string" || typeof expected !== "string") return false;
+  if (supplied.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) {
+    diff |= supplied.charCodeAt(i) ^ expected.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+/**
+ * Caps on what one delivery may carry.
+ *
+ * Inbound Parse will happily forward a 30MB message, and storage is billed.
+ * An address published on a website is a standing invitation to send whatever
+ * anyone likes, so the ceiling is set here rather than trusted from upstream.
+ * Oversized parts are dropped and the message still lands — losing an
+ * attachment is recoverable, silently losing the message is not.
+ */
+const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+const MAX_ATTACHMENTS = 20;
+
+/**
  * POST /integrations/monday?secret=…
  *
  * Webhook receiver for Monday.com. Register it on a board via
@@ -40,8 +74,10 @@ http.route({
   method: "POST",
   handler: httpAction(async (ctx, req) => {
     const expected = process.env.MONDAY_WEBHOOK_SECRET;
-    const secret = new URL(req.url).searchParams.get("secret") ?? "";
-    if (!expected || secret !== expected) return json({ error: "unauthorized" }, 401);
+    const supplied = req.headers.get("x-vanta-secret")
+      ?? new URL(req.url).searchParams.get("secret")
+      ?? "";
+    if (!expected || !secretsMatch(supplied, expected)) return json({ error: "unauthorized" }, 401);
 
     let body: any;
     try { body = await req.json(); } catch { return json({ error: "invalid JSON" }, 400); }
@@ -254,7 +290,7 @@ http.route({
 
     const url = new URL(req.url);
     const supplied = req.headers.get("x-vanta-secret") ?? url.searchParams.get("secret") ?? "";
-    if (supplied !== expected) return json({ error: "unauthorized" }, 401);
+    if (!secretsMatch(supplied, expected)) return json({ error: "unauthorized" }, 401);
 
     const contentType = req.headers.get("content-type") ?? "";
     let f: Record<string, string> = {};
@@ -308,7 +344,11 @@ http.route({
 
         // Store outside the forEach: the callback cannot be awaited, so doing
         // it inline would fire the uploads and never wait for them.
-        for (const file of files) {
+        for (const file of files.slice(0, MAX_ATTACHMENTS)) {
+          if (file.size > MAX_ATTACHMENT_BYTES) {
+            console.warn(`[inbound] dropped oversized attachment ${file.name} (${file.size} bytes)`);
+            continue;
+          }
           const blob = new Blob([await file.arrayBuffer()], {
             type: file.type || "application/octet-stream",
           });

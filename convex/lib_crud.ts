@@ -33,6 +33,20 @@ type AnyRecord = Record<string, unknown>;
 // halves can be dropped.
 
 /** Per-table map of legacy string date field → its typed timestamp twin. */
+/**
+ * How long the event bus keeps history. Matches activityLog's 90 days so the
+ * two tell the same story about the same period — an audit trail that outlives
+ * its activity log, or the reverse, invites the wrong conclusion from a gap.
+ */
+const EVENT_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+
+/**
+ * Ceiling on a full-list read. Set far above any plausible near-term table
+ * size and far below Convex's 32k-document query limit, so it acts as a
+ * tripwire that logs rather than a limit anyone meets in normal use.
+ */
+export const LIST_CAP = 5000;
+
 const DATE_TWINS: Record<string, Record<string, string>> = {
   decisions:    { deadline: "deadlineAt" },
   actions:      { dueDate: "dueAt" },
@@ -197,6 +211,29 @@ export async function emitEvent(
   }
 ) {
   const actor = evt.actor ?? await callerEmail(ctx);
+
+  /**
+   * Retention sweep for the event bus.
+   *
+   * Every mutation in the platform writes here, so this table only ever grows.
+   * Reads are indexed and capped, so it will not slow anything down — it just
+   * accumulates storage forever, which is a cost rather than a bug until the
+   * day it is both.
+   *
+   * Amortised over writes at 1% with a bounded batch, mirroring activityLog:
+   * a scheduled job would need a cron and its own failure mode, whereas this
+   * cannot fall behind a workload it is not proportional to. The delete budget
+   * is deliberately larger than the arrival rate of a single mutation, so the
+   * table converges on the retention window rather than drifting past it.
+   */
+  if (Math.random() < 0.01) {
+    const cutoff = Date.now() - EVENT_RETENTION_MS;
+    const stale = await ctx.db
+      .query("events")
+      .withIndex("by_ts", (q) => q.lt("ts", cutoff))
+      .take(200);
+    for (const row of stale) await ctx.db.delete(row._id);
+  }
   const ts = Date.now();
   await ctx.db.insert("events", {
     type: evt.type,
@@ -296,7 +333,31 @@ export function makeCrud(table: string, eventPrefix: string, requireField?: stri
     args: {},
     handler: async (ctx) => {
       await requireAuth(ctx);
-      return await ctx.db.query(t).collect();
+
+      /**
+       * Bounded, not unbounded.
+       *
+       * These lists feed whole-table views, so `.collect()` was the honest
+       * expression of the intent — but Convex caps a query at 32k documents
+       * or 16MB, and past that the query does not degrade, it throws. The
+       * failure would arrive without warning, on whichever table grew first,
+       * and present as a view that simply stops loading.
+       *
+       * Reading one past the cap turns that into something observable: the
+       * view keeps working on the first LIST_CAP rows and the logs say the
+       * table has outgrown a full-list read. Silent truncation would be the
+       * worse of the three outcomes, which is why it is logged rather than
+       * just sliced.
+       */
+      const rows = await ctx.db.query(t).take(LIST_CAP + 1);
+      if (rows.length > LIST_CAP) {
+        console.warn(
+          `[${table}] exceeded ${LIST_CAP} rows on a full-list read; showing the first ${LIST_CAP}. ` +
+          `This view needs pagination or a filtered query.`,
+        );
+        return rows.slice(0, LIST_CAP);
+      }
+      return rows;
     },
   });
 

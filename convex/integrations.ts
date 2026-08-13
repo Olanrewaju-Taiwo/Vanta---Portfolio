@@ -14,6 +14,7 @@
 
 import { internalMutation } from "./_generated/server";
 import { v } from "convex/values";
+import { LIST_CAP } from "./lib_crud";
 
 /**
  * File an externally-submitted idea into the Pipeline at Sourcing.
@@ -52,7 +53,7 @@ export const ingestIdea = internalMutation({
     }
     // … then a case-insensitive sweep as a fallback
     if (!existing) {
-      const all = await ctx.db.query("portfolio").collect();
+      const all = await ctx.db.query("portfolio").take(LIST_CAP);
       existing = all.find((p) => (p.name || "").toLowerCase().trim() === name.toLowerCase()) ?? null;
     }
 

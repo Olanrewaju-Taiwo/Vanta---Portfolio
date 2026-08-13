@@ -1,13 +1,26 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
-import { emitEvent, requireAuth, stripNulls } from "./lib_crud";
+import { emitEvent, requireAuth, stripNulls, LIST_CAP } from "./lib_crud";
 import { requireEditor } from "./authz";
 
+/**
+ * The whole portfolio.
+ *
+ * Bounded for the same reason as the generated lists: past Convex's per-query
+ * document limit this would throw rather than slow down, and the portfolio is
+ * the table most likely to get there first. The cap is a tripwire that logs,
+ * not a limit anyone should meet — at that size this view wants pagination.
+ */
 export const list = query({
   args: {},
   handler: async (ctx) => {
     await requireAuth(ctx);
-    return await ctx.db.query("portfolio").collect();
+    const rows = await ctx.db.query("portfolio").take(LIST_CAP + 1);
+    if (rows.length > LIST_CAP) {
+      console.warn(`[portfolio] exceeded ${LIST_CAP} rows on a full-list read; showing the first ${LIST_CAP}.`);
+      return rows.slice(0, LIST_CAP);
+    }
+    return rows;
   },
 });
 

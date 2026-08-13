@@ -14,7 +14,7 @@
 import { query, mutation, internalMutation } from "./_generated/server";
 import { v } from "convex/values";
 import { Id, Doc } from "./_generated/dataModel";
-import { requireAuth, emitEvent } from "./lib_crud";
+import { requireAuth, emitEvent, LIST_CAP } from "./lib_crud";
 import { requireEditor } from "./authz";
 import { upsertContactByEmail } from "./contacts";
 import { parseAddresses } from "./emailIngest";
@@ -399,7 +399,7 @@ export const routeToIdea = mutation({
     let venture =
       (await ctx.db.query("portfolio").withIndex("by_name", (q) => q.eq("name", name)).first()) ?? null;
     if (!venture) {
-      const all = await ctx.db.query("portfolio").collect();
+      const all = await ctx.db.query("portfolio").take(LIST_CAP);
       venture = all.find((p) => (p.name || "").toLowerCase().trim() === name.toLowerCase()) ?? null;
     }
 
