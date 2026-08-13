@@ -682,15 +682,27 @@ export default defineSchema({
     eventType: v.optional(v.string()),
     entity:    v.optional(v.string()),
     entityId:  v.optional(v.string()),
-    read:      v.optional(v.boolean()),
     /**
-     * Readers who have cleared this broadcast.
+     * Read state for a *direct* notification, which has exactly one reader.
      *
-     * A broadcast is one row shared by the whole team, so clearing it cannot
-     * mean deleting it — that would wipe it from colleagues who have not seen
-     * it yet. Dismissal is recorded per reader and filtered on read instead.
-     * Direct notifications belong to one person and are simply deleted.
+     * Meaningless on a broadcast — see readBy.
      */
+    read:      v.optional(v.boolean()),
+
+    /**
+     * Per-reader state for broadcasts.
+     *
+     * A broadcast is one row shared by the whole team, so neither reading nor
+     * clearing it can be stored as a single flag: patching `read: true` marked
+     * it read for everybody the moment one person opened the bell, and
+     * deleting it would take it from colleagues who had not seen it at all.
+     * Both are recorded per reader and resolved when the inbox is read.
+     *
+     * Direct notifications belong to one person and keep using `read` plus an
+     * outright delete, because for them the row and the reader are the same
+     * thing.
+     */
+    readBy:      v.optional(v.array(v.string())),
     dismissedBy: v.optional(v.array(v.string())),
     ts:        v.number(),
   })
