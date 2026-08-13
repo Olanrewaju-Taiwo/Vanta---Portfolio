@@ -58,6 +58,7 @@ const AssessmentHub       = React.lazy(() => import("./components/AssessmentHub.
 const FinancialSummary    = React.lazy(() => import("./components/FinancialSummary.jsx"));
 const FundsView           = React.lazy(() => import("./components/FundsView.jsx"));
 const InfoRoomView        = React.lazy(() => import("./components/InfoRoomView.jsx"));
+const DeveloperView        = React.lazy(() => import("./components/DeveloperView.jsx"));
 const RiskRadar           = React.lazy(() => import("./components/RiskRadar.jsx"));
 const MonthlyReport       = React.lazy(() => import("./components/MonthlyReport.jsx"));
 const TeamAccess          = React.lazy(() => import("./components/TeamAccess.jsx"));
@@ -97,6 +98,7 @@ const VIEW_LABELS = {
   financials:  "Financials",
   funds:       "Funds",
   inforoom:    "Info Room",
+  developer:   "Developer",
   risk:        "Risk Radar",
   report:      "Monthly Report",
   research:    "Company Research",
@@ -273,6 +275,7 @@ export default function App() {
     "/financials":  "financials",
     "/funds":       "funds",
     "/info-room":   "inforoom",
+    "/developer":   "developer",
     "/risk":        "risk",
     "/report":      "report",
     "/research":    "research",
@@ -970,6 +973,10 @@ export default function App() {
             portfolio={portfolio} isAdmin={isAdmin} isEditor={isEditor} onUpdate={handleUpdateIdea}
             dark={dark}
           />
+        );
+      case "developer":
+        return (
+          <DeveloperView isSuperAdmin={isSuperAdmin} />
         );
       case "inforoom":
         return (

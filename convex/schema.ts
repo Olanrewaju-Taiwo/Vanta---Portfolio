@@ -566,6 +566,64 @@ export default defineSchema({
       filterFields: ["status", "category", "fromEmail"],
     }),
 
+  // ── Developer surface ───────────────────────────────────────────────────────
+
+  /**
+   * Keys issued to systems that call Vanta from outside.
+   *
+   * Only the SHA-256 hash is stored. The plaintext is returned once, at
+   * creation, and is then unrecoverable — which is the point: a key store that
+   * can show you the key is a key store that can leak every key. Losing one
+   * costs a rotation; leaking the table would cost all of them.
+   *
+   * `prefix` is the first few visible characters, kept in clear so a key can be
+   * identified in a list and matched against a log line without ever holding
+   * the secret.
+   */
+  apiKeys: defineTable({
+    name:      v.string(),
+    hash:      v.string(),
+    prefix:    v.string(),
+    scopes:    v.array(v.string()),        // "read" | "write"
+    createdBy: v.optional(v.string()),
+    createdAt: v.number(),
+    lastUsedAt: v.optional(v.number()),
+    useCount:  v.optional(v.number()),
+    expiresAt: v.optional(v.number()),
+    revokedAt: v.optional(v.number()),
+    revokedBy: v.optional(v.string()),
+    note:      v.optional(v.string()),
+  })
+    .index("by_hash",    ["hash"])
+    .index("by_created", ["createdAt"]),
+
+  /**
+   * Every inbound call to a webhook or the public API.
+   *
+   * Exists because the failure of an integration is almost always invisible
+   * from inside the app: a webhook that stopped firing and a webhook nobody
+   * triggered look identical. This is the difference between "is it broken?"
+   * and knowing.
+   *
+   * Rejected calls are logged too — an endpoint being probed is exactly what
+   * you want to see — but the log is swept on a retention window, since an
+   * unauthenticated endpoint that writes a row per request is a way to fill a
+   * database from outside.
+   */
+  webhookDeliveries: defineTable({
+    route:      v.string(),                // "monday" | "email" | "api"
+    path:       v.optional(v.string()),
+    status:     v.number(),
+    ok:         v.boolean(),
+    outcome:    v.optional(v.string()),    // "created" | "duplicate" | "unauthorized" | …
+    detail:     v.optional(v.string()),
+    keyPrefix:  v.optional(v.string()),    // which API key, when there was one
+    receivedAt: v.number(),
+    durationMs: v.optional(v.number()),
+  })
+    .index("by_received", ["receivedAt"])
+    .index("by_route",    ["route", "receivedAt"]),
+
   // ── Event-driven core ───────────────────────────────────────────────────────
   // Every mutation across the platform emits an event: nothing happens silently.
   // Downstream consumers (notifications, automations, AI, search, reporting)

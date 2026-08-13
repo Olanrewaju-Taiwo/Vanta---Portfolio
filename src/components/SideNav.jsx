@@ -83,6 +83,7 @@ const NAV_SECTIONS = (isAdmin, isSuperAdmin) => [
       { id: "fields",      icon: "tune",                 label: "Custom Fields" },
       { id: "config",      icon: "settings",             label: "Display Settings" },
       { id: "activity",    icon: "monitoring",           label: "Activity" },
+      ...(isSuperAdmin ? [{ id: "developer", icon: "code", label: "Developer" }] : []),
     ],
   }] : []),
 ];

@@ -47,6 +47,98 @@ function secretsMatch(supplied: string, expected: string): boolean {
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 const MAX_ATTACHMENTS = 20;
 
+/** Record what arrived, so a broken integration is visible from inside the app. */
+async function record(
+  ctx: any,
+  d: { route: string; path?: string; status: number; outcome?: string; detail?: string; keyPrefix?: string; startedAt: number },
+) {
+  try {
+    await ctx.runMutation(internal.developer.logDelivery, {
+      route: d.route, path: d.path,
+      status: d.status, ok: d.status < 400,
+      outcome: d.outcome, detail: d.detail, keyPrefix: d.keyPrefix,
+      durationMs: Date.now() - d.startedAt,
+    });
+  } catch {
+    // Logging must never be the reason a delivery fails. A webhook that 500s
+    // because the audit write failed would make the sender retry a message
+    // that was already accepted.
+  }
+}
+
+const sha256Hex = async (input: string) => {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+};
+
+/**
+ * Authenticate a public API request.
+ *
+ * The presented key is hashed and looked up by hash, so nothing stored is ever
+ * a usable credential. Returns a discriminated result rather than throwing, so
+ * the caller can log the rejection with its reason — an expired key and a
+ * forged one are different operational facts.
+ */
+async function authenticateApiKey(ctx: any, req: Request, needed: "read" | "write") {
+  const raw = req.headers.get("authorization") ?? "";
+  const token = raw.replace(/^Bearer\s+/i, "").trim();
+  if (!token.startsWith("vnt_")) return { ok: false as const, status: 401, reason: "missing or malformed key" };
+
+  const row = await ctx.runQuery(internal.developer.resolveKey, { hash: await sha256Hex(token) });
+  if (!row) return { ok: false as const, status: 401, reason: "unknown key" };
+  if (!row.valid) return { ok: false as const, status: 401, reason: row.reason, keyPrefix: row.prefix };
+  if (!row.scopes.includes(needed)) {
+    return { ok: false as const, status: 403, reason: `key lacks ${needed} scope`, keyPrefix: row.prefix };
+  }
+
+  await ctx.runMutation(internal.developer.touchKey, { id: row._id });
+  return { ok: true as const, keyPrefix: row.prefix, scopes: row.scopes };
+}
+
+/**
+ * A fault in the request, not in us.
+ *
+ * Without this every rejection collapsed into a 500 reading "request failed",
+ * which tells an integrator debugging their payload nothing and tells their
+ * retry logic the wrong thing entirely — a 5xx invites a retry, and a request
+ * missing a required field will fail identically forever.
+ */
+class BadRequest extends Error {}
+
+/** Register an endpoint on the public API. */
+function apiRoute(path: string, scope: "read" | "write", handle: (ctx: any, req: Request) => Promise<unknown>) {
+  http.route({
+    path,
+    method: scope === "read" ? "GET" : "POST",
+    handler: httpAction(async (ctx, req) => {
+      const startedAt = Date.now();
+      const auth = await authenticateApiKey(ctx, req, scope);
+      if (!auth.ok) {
+        await record(ctx, { route: "api", path, status: auth.status, outcome: "unauthorized", detail: auth.reason, keyPrefix: auth.keyPrefix, startedAt });
+        return json({ error: auth.reason }, auth.status);
+      }
+      try {
+        const body = await handle(ctx, req);
+        await record(ctx, { route: "api", path, status: 200, outcome: "ok", keyPrefix: auth.keyPrefix, startedAt });
+        return json(body);
+      } catch (err: any) {
+        const message = String(err?.message ?? err);
+        // A client error names what was wrong with the request — that is the
+        // whole use of it. A server error stays generic, because its message
+        // describes our internals and the caller can do nothing with it.
+        const client = err instanceof BadRequest;
+        const status = client ? 400 : 500;
+        await record(ctx, {
+          route: "api", path, status,
+          outcome: client ? "bad_request" : "error",
+          detail: message, keyPrefix: auth.keyPrefix, startedAt,
+        });
+        return json({ error: client ? message : "request failed" }, status);
+      }
+    }),
+  });
+}
+
 /**
  * POST /integrations/monday?secret=…
  *
@@ -73,11 +165,15 @@ http.route({
   path: "/integrations/monday",
   method: "POST",
   handler: httpAction(async (ctx, req) => {
+    const startedAt = Date.now();
     const expected = process.env.MONDAY_WEBHOOK_SECRET;
     const supplied = req.headers.get("x-vanta-secret")
       ?? new URL(req.url).searchParams.get("secret")
       ?? "";
-    if (!expected || !secretsMatch(supplied, expected)) return json({ error: "unauthorized" }, 401);
+    if (!expected || !secretsMatch(supplied, expected)) {
+      await record(ctx, { route: "monday", status: 401, outcome: "unauthorized", startedAt });
+      return json({ error: "unauthorized" }, 401);
+    }
 
     let body: any;
     try { body = await req.json(); } catch { return json({ error: "invalid JSON" }, 400); }
@@ -255,6 +351,11 @@ http.route({
       url:     itemUrl,
     });
 
+    await record(ctx, {
+      route: "monday", status: 200,
+      outcome: (result as any)?.status ?? "ok",
+      detail: name, startedAt,
+    });
     return json({ ok: true, mapped, ...result });
   }),
 });
@@ -285,12 +386,16 @@ http.route({
   path: "/integrations/email",
   method: "POST",
   handler: httpAction(async (ctx, req) => {
+    const startedAt = Date.now();
     const expected = process.env.EMAIL_INGEST_SECRET;
     if (!expected) return json({ error: "ingest not configured" }, 503);
 
     const url = new URL(req.url);
     const supplied = req.headers.get("x-vanta-secret") ?? url.searchParams.get("secret") ?? "";
-    if (!secretsMatch(supplied, expected)) return json({ error: "unauthorized" }, 401);
+    if (!secretsMatch(supplied, expected)) {
+      await record(ctx, { route: "email", status: 401, outcome: "unauthorized", startedAt });
+      return json({ error: "unauthorized" }, 401);
+    }
 
     const contentType = req.headers.get("content-type") ?? "";
     let f: Record<string, string> = {};
@@ -433,6 +538,7 @@ http.route({
         attachments: attachments.length ? attachments : undefined,
         source,
       });
+      await record(ctx, { route: "email", status: 200, outcome: (result as any)?.status ?? "ok", detail: f.subject || undefined, startedAt });
       return json({ ...result, destination: "info-room" });
     }
 
@@ -450,8 +556,52 @@ http.route({
       source,
     });
 
+    await record(ctx, { route: "email", status: 200, outcome: "crm", detail: f.subject || undefined, startedAt });
     return json({ ...result, destination: "crm" });
   }),
+});
+
+// ── Public API v1 ────────────────────────────────────────────────────────────
+/*
+ * Read endpoints return explicit field lists rather than whole documents, so a
+ * column added later is not published by accident. Limits are clamped
+ * server-side: a key holder should not be able to ask for the whole database
+ * in one call.
+ */
+
+apiRoute("/api/v1/portfolio", "read", async (ctx, req) => {
+  const limit = Number(new URL(req.url).searchParams.get("limit")) || 200;
+  const items = await ctx.runQuery(internal.developer.apiPortfolio, { limit });
+  return { object: "list", count: items.length, items };
+});
+
+apiRoute("/api/v1/contacts", "read", async (ctx, req) => {
+  const limit = Number(new URL(req.url).searchParams.get("limit")) || 200;
+  const items = await ctx.runQuery(internal.developer.apiContacts, { limit });
+  return { object: "list", count: items.length, items };
+});
+
+apiRoute("/api/v1/ideas", "write", async (ctx, req) => {
+  const body = await req.json().catch(() => null);
+  if (!body) throw new BadRequest("Body must be valid JSON.");
+  if (!body.name || typeof body.name !== "string" || !body.name.trim()) {
+    throw new BadRequest("A 'name' field is required and must be a non-empty string.");
+  }
+  // Routed through the same ingest the Monday webhook uses, so an idea arriving
+  // by API is deduplicated and placed by exactly the same rules. A second path
+  // into the pipeline would eventually mean a second set of rules.
+  const result = await ctx.runMutation(internal.integrations.ingestIdea, {
+    name: String(body.name).trim(),
+    fields: {
+      description:    body.description ?? undefined,
+      problem:        body.problem ?? undefined,
+      solution:       body.solution ?? undefined,
+      sector:         body.sector ?? undefined,
+      targetCustomer: body.targetCustomer ?? undefined,
+    },
+    source: "api",
+  });
+  return result;
 });
 
 export default http;
