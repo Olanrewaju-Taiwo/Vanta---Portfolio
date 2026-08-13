@@ -488,7 +488,11 @@ export default defineSchema({
     sourceMessageId: v.optional(v.id("inboxMessages")),
   })
     .index("by_category", ["category"])
-    .index("by_venture",  ["venture"]),
+    .index("by_venture",  ["venture"])
+    // Deleting an Info Room message has to find what was already filed from it.
+    // Without this it was a full scan of every document in the system, which
+    // grows precisely as the feature gets used.
+    .index("by_sourceMessage", ["sourceMessageId"]),
 
   // ── Info Room ───────────────────────────────────────────────────────────────
   /**

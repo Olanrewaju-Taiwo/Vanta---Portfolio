@@ -501,7 +501,7 @@ export const remove = mutation({
     // message must not pull a filed pitch deck out from under a venture.
     const filed = await ctx.db
       .query("documents")
-      .filter((q) => q.eq(q.field("sourceMessageId"), args.id))
+      .withIndex("by_sourceMessage", (q) => q.eq("sourceMessageId", args.id))
       .collect();
     const keep = new Set(filed.map((d) => d.fileId).filter(Boolean) as string[]);
 
