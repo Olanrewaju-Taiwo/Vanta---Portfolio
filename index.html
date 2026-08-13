@@ -83,9 +83,19 @@
          risk rating or destructive action needs a colour that isn't the
          brand accent. One definition here beats the same hex typed by hand
          in twenty components, which is how it drifts. */
-      --danger:#E24B4A;   --dangerBg:rgba(226,75,74,0.10);   --dangerBorder:rgba(226,75,74,0.26);
-      --success:#1D9E75;  --successBg:rgba(29,158,117,0.10); --successBorder:rgba(29,158,117,0.26);
-      --warning:#BA7517;  --warningBg:rgba(186,117,23,0.11); --warningBorder:rgba(186,117,23,0.26);
+      /* Light-theme semantics are darker than their dark-theme twins, and that
+         is deliberate rather than a drift.
+
+         The original values were shared across both themes, which meant they
+         were tuned against the dark surface and merely inherited by the light
+         one. Measured on white they came in at 3.4:1 (success), 3.7 (warning)
+         and 3.9 (danger) — all below the 4.5:1 body-text floor, so a status
+         label in light mode was washed out at exactly the sizes these are used
+         at, 10–12px. Darkened until each clears 4.5:1 against the lightest
+         surface it ever sits on, which is the card. */
+      --danger:#BC3E3E;   --dangerBg:rgba(188,62,62,0.10);    --dangerBorder:rgba(188,62,62,0.26);
+      --success:#167859;  --successBg:rgba(22,120,89,0.10);   --successBorder:rgba(22,120,89,0.26);
+      --warning:#965F13;  --warningBg:rgba(150,95,19,0.11);   --warningBorder:rgba(150,95,19,0.26);
 
       /* Inputs */
       --inputBg:#FFFFFF;
@@ -135,7 +145,10 @@
       --accentGlow:none;
       --accentGlowLg:none;
 
-      --danger:#E24B4A;   --dangerBg:rgba(226,75,74,0.15);   --dangerBorder:rgba(226,75,74,0.32);
+      /* Dark-theme semantics. Only danger needed moving: at #E24B4A it read
+         4.28:1 on the card, just under the body-text floor, so it is lifted
+         rather than left to fail by a margin nobody would notice by eye. */
+      --danger:#E45958;   --dangerBg:rgba(228,89,88,0.15);   --dangerBorder:rgba(228,89,88,0.32);
       --success:#1D9E75;  --successBg:rgba(29,158,117,0.15); --successBorder:rgba(29,158,117,0.32);
       --warning:#BA7517;  --warningBg:rgba(186,117,23,0.17); --warningBorder:rgba(186,117,23,0.34);
 

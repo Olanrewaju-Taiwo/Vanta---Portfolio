@@ -4,12 +4,36 @@ import { IS, btn } from "../styles.js";
 import ImportButton from "./ui/ImportButton.jsx";
 import { RecordForm } from "./RecordManager.jsx";
 
+/**
+ * Lanes carry a semantic tone rather than a literal colour.
+ *
+ * Two things were wrong with the literals. They were light-theme values
+ * hardcoded into a themed app — a peach lane and a white card do not move when
+ * the theme does, which is what made these tiles white-on-white. And three of
+ * the four lanes were the same orange, so a board whose entire purpose is to
+ * separate outcomes rendered "Passed", "Declined" and "Awaiting review"
+ * identically.
+ *
+ * Reserved is deliberately neutral rather than a fifth hue: it is a holding
+ * state, not a verdict, and reading as quieter than the decided lanes is
+ * correct. It also keeps the palette to the three semantic colours the design
+ * system already defines, instead of introducing an off-brand violet.
+ */
 const LANES = [
-  { key: "awaiting review", label: "Awaiting review", color: "#F97316", bg: "#FFF4ED", icon: "schedule" },
-  { key: "passed", label: "Passed", color: "#F97316", bg: "#FFF4ED", icon: "check_circle" },
-  { key: "reserved", label: "Reserved", color: "#7C6FDC", bg: "#FFF4ED", icon: "bookmark" },
-  { key: "declined", label: "Declined", color: "#F97316", bg: "#FFF4ED", icon: "cancel" },
+  { key: "awaiting review", label: "Awaiting review", tone: "warning", icon: "schedule" },
+  { key: "passed",          label: "Passed",          tone: "success", icon: "check_circle" },
+  { key: "reserved",        label: "Reserved",        tone: "neutral", icon: "bookmark" },
+  { key: "declined",        label: "Declined",        tone: "danger",  icon: "cancel" },
 ];
+
+/** Theme-aware tone lookup. Every value resolves through a token, so both themes follow. */
+const TONE = {
+  warning: { fg: "var(--warning)",    bg: "var(--warningBg)", border: "var(--warningBorder)" },
+  success: { fg: "var(--success)",    bg: "var(--successBg)", border: "var(--successBorder)" },
+  danger:  { fg: "var(--danger)",     bg: "var(--dangerBg)",  border: "var(--dangerBorder)" },
+  neutral: { fg: "var(--textMuted)",  bg: "var(--bgSub)",     border: "var(--cardBorder)" },
+};
+const toneOf = (lane) => TONE[lane.tone] ?? TONE.neutral;
 
 function Icon({ name, size = 18, style }) {
   return <span className="material-symbols-outlined" style={{ fontSize: size, ...style }}>{name}</span>;
@@ -25,6 +49,7 @@ function normaliseResult(item) {
 
 function IdeaTile({ idea, lane, selected, onSelect }) {
   const [hover, setHover] = useState(false);
+  const tone = toneOf(lane);
   const summary = idea.valueProposition || idea.description || "No summary has been recorded yet.";
   return (
     <button
@@ -34,16 +59,20 @@ function IdeaTile({ idea, lane, selected, onSelect }) {
       onMouseLeave={() => setHover(false)}
       style={{
         textAlign: "left", width: "100%", cursor: "pointer", fontFamily: "inherit",
-        background: selected ? "var(--card)" : hover ? "var(--card)" : "rgba(255,255,255,.64)",
-        border: `1px solid ${selected ? lane.color : "var(--cardBorder)"}`,
+        // Was rgba(255,255,255,.64) at rest — a hardcoded near-white card
+        // carrying var(--text) as its type. In dark mode that is off-white ink
+        // on an off-white tile, which is why these were invisible.
+        background: "var(--card)",
         borderRadius: 12, padding: "14px 14px 13px", color: "var(--text)",
-        boxShadow: selected || hover ? "var(--cardShadowSm)" : "none",
+        boxShadow: selected ? "var(--cardShadow)" : hover ? "var(--cardShadowSm)" : "none",
+        outline: selected ? `2px solid ${tone.fg}` : "none",
+        outlineOffset: -2,
         transform: hover ? "translateY(-2px)" : "translateY(0)", transition: "all .16s ease",
       }}
     >
       <div style={{ display: "flex", gap: 8, alignItems: "flex-start", justifyContent: "space-between" }}>
         <span style={{ fontSize: 13.5, lineHeight: 1.35, fontWeight: 800 }}>{idea.name || "Untitled idea"}</span>
-        <span style={{ width: 8, height: 8, marginTop: 5, flexShrink: 0, borderRadius: "50%", background: lane.color }} />
+        <span style={{ width: 8, height: 8, marginTop: 5, flexShrink: 0, borderRadius: "50%", background: toneOf(lane).fg }} />
       </div>
       <div style={{ fontSize: 11, color: "var(--textDim)", marginTop: 5, minHeight: 16 }}>
         {idea.sector || "Uncategorised"}
@@ -55,7 +84,7 @@ function IdeaTile({ idea, lane, selected, onSelect }) {
         <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--textMuted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {idea.lead || "Unassigned"}
         </span>
-        {idea.assessmentScore != null && <span style={{ fontSize: 10.5, fontWeight: 800, color: lane.color }}>{idea.assessmentScore}/5</span>}
+        {idea.assessmentScore != null && <span style={{ fontSize: 10.5, fontWeight: 800, color: toneOf(lane).fg }}>{idea.assessmentScore}/5</span>}
       </div>
     </button>
   );
@@ -126,12 +155,12 @@ export default function BankView({
 
       <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 12, marginBottom: 20 }}>
         {LANES.map((lane) => (
-          <div key={lane.key} style={{ background: lane.bg, border: `1px solid ${lane.color}22`, borderRadius: 14, padding: "13px 15px" }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", color: lane.color }}>
+          <div key={lane.key} style={{ background: toneOf(lane).bg, borderRadius: 14, padding: "13px 15px" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", color: toneOf(lane).fg }}>
               <Icon name={lane.icon} size={18} />
               <span style={{ fontSize: 22, fontWeight: 900 }}>{counts[lane.key]}</span>
             </div>
-            <div style={{ color: lane.color, marginTop: 7, fontSize: 11, fontWeight: 800, letterSpacing: ".55px", textTransform: "uppercase" }}>{lane.label}</div>
+            <div style={{ color: toneOf(lane).fg, marginTop: 7, fontSize: 11, fontWeight: 800, letterSpacing: ".55px", textTransform: "uppercase" }}>{lane.label}</div>
           </div>
         ))}
       </section>
@@ -156,10 +185,10 @@ export default function BankView({
           {LANES.map((lane) => {
             const ideas = filtered.filter((idea) => normaliseResult(idea) === lane.key);
             return (
-              <div key={lane.key} style={{ background: lane.bg, borderRadius: 16, padding: 12, border: `1px solid ${lane.color}18`, minHeight: 180 }}>
+              <div key={lane.key} style={{ background: toneOf(lane).bg, borderRadius: 16, padding: 12, minHeight: 180 }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "3px 3px 12px" }}>
-                  <span style={{ color: lane.color, fontSize: 12, fontWeight: 900 }}>{lane.label}</span>
-                  <span style={{ color: lane.color, fontSize: 11, fontWeight: 800 }}>{ideas.length}</span>
+                  <span style={{ color: toneOf(lane).fg, fontSize: 12, fontWeight: 900 }}>{lane.label}</span>
+                  <span style={{ color: toneOf(lane).fg, fontSize: 11, fontWeight: 800 }}>{ideas.length}</span>
                 </div>
                 <div style={{ display: "grid", gap: 10 }}>
                   {ideas.map((idea) => <IdeaTile key={idea.id} idea={idea} lane={lane} selected={selectedIdea?.id === idea.id} onSelect={setSelected} />)}

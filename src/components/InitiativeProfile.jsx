@@ -53,7 +53,14 @@ export default function InitiativeProfile({
 
   // Stage navigation
   const sourceMeta = STAGE_META[idea.stage] || STAGE_META["Sunsetted"];
-  const m          = { ...sourceMeta, color: "var(--accent)", lightBg: "#FFF4ED", lightText: "var(--accent)", darkBg: "#1D1B18", darkText: "#F97316" };
+  // Neutral tints rather than the light-theme peach, and matched pairs on both
+  // sides: the previous mix of a literal background with a tokenised
+  // foreground meant the two stopped agreeing as soon as the theme moved.
+  const m          = {
+    ...sourceMeta, color: "var(--accent)",
+    lightBg: "#EFEDE8", lightText: "#3F3D3A",
+    darkBg:  "#26241F", darkText:  "#CAC6C2",
+  };
   const idx        = STAGES.indexOf(idea.stage);
   const nextStage  = idx >= 0 && idx < STAGES.length - 1 ? STAGES[idx + 1] : null;
   const prevStage  = idx > 0 ? STAGES[idx - 1] : null;

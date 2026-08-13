@@ -1404,10 +1404,14 @@ Reply ONLY with valid JSON (no markdown):
         {totalIdeas > 0 && (
           <div style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2,1fr)" : "repeat(4,1fr)", gap: 10, marginBottom: 20 }}>
             {[
-              { label: "Ideas Assessed", value: totalIdeas,  color: "var(--text)",   bg: "var(--card)" },
-              { label: "Passed",         value: passed,      color: "#F97316",       bg: "#FFF4ED" },
-              { label: "Reserved",       value: reserved,    color: "#F97316",       bg: "#FFF4ED" },
-              { label: "Declined",       value: declined,    color: "#F97316",       bg: "#FFF4ED" },
+              // Tokens, not literals: #FFF4ED is a light-theme peach that does
+              // not move with the theme, and three identical oranges made
+              // passed, reserved and declined indistinguishable at a glance —
+              // which is the only thing this row exists to convey.
+              { label: "Ideas Assessed", value: totalIdeas,  color: "var(--text)",      bg: "var(--card)" },
+              { label: "Passed",         value: passed,      color: "var(--success)",   bg: "var(--successBg)" },
+              { label: "Reserved",       value: reserved,    color: "var(--textMuted)", bg: "var(--bgSub)" },
+              { label: "Declined",       value: declined,    color: "var(--danger)",    bg: "var(--dangerBg)" },
             ].map(({ label, value, color, bg }) => (
               <div key={label} style={{ background: bg, border: "1px solid var(--cardBorder)", borderRadius: 10, padding: "14px 16px", textAlign: "center" }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color, letterSpacing: "0.5px", textTransform: "uppercase", marginBottom: 4 }}>{label}</div>

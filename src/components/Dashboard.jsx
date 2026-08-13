@@ -32,15 +32,34 @@ const G = "#F97316";
 
 // The operational dashboard uses the core monochrome brand system. The
 // presentation-specific colours remain available to Single View only.
-const STAGE_META = Object.fromEntries(STAGES.map((stage, index) => [stage, {
-  ...EXEC_STAGE_META[stage], color: index === 0 ? "#1D1B18" : O,
-  lightBg: "#FFF4ED", lightText: O, darkBg: "#1D1B18", darkText: O,
+/**
+ * Stages are a sequence, not a verdict, so they stay monochrome — attention on
+ * this screen belongs to RAG, which is a judgement. Values are literal hex
+ * because several call sites append an alpha suffix (meta.color + "16"), which
+ * a var() breaks.
+ *
+ * The first stage used to be #1D1B18 — near-black, and therefore invisible
+ * against the dark surface. Grey reads on both.
+ */
+const STAGE_META = Object.fromEntries(STAGES.map((stage) => [stage, {
+  ...EXEC_STAGE_META[stage], color: O,
+  lightBg: "#EFEDE8", lightText: "#3F3D3A",
+  darkBg: "#26241F",  darkText: "#CAC6C2",
 }]));
-const RAG_META = Object.fromEntries(Object.entries(EXEC_RAG_META).map(([key, value]) => [key, {
-  ...value, dot: O, lightBg: "#FFF4ED", lightText: O, darkBg: "#1D1B18", darkText: O,
-}]));
+
+/**
+ * RAG keeps its canonical red, amber and green.
+ *
+ * This override previously flattened all three to one grey, which made the
+ * single most scannable signal in the portfolio — is this venture in trouble —
+ * indistinguishable from the two states that are not. A status named after its
+ * colours cannot be monochrome; de-colouring it is not restraint, it is
+ * deleting the information.
+ */
+const RAG_META = EXEC_RAG_META;
+
 const PIPELINE_PHASE_META = Object.fromEntries(Object.entries(EXEC_PIPELINE_PHASE_META).map(([key, value]) => [key, {
-  ...value, color: O, bg: "#FFF4ED", text: O,
+  ...value, color: O, bg: "var(--bgSub)", text: O,
 }]));
 
 /** Material Symbols icon shorthand. */
@@ -175,11 +194,29 @@ function IdeaCard({ idea, meta, idx, total, onSelect, isSunset }) {
             <span style={{ color: "var(--textMuted)", fontWeight: 400, fontSize: 12 }}> — {tag}</span>
           )}
         </div>
-        <div style={{
-          width: 9, height: 9, borderRadius: "50%",
-          background: r.dot, flexShrink: 0, marginTop: 3,
-          boxShadow: `0 0 6px ${r.dot}88`,
-        }}/>
+        {/*
+          Colour is not the only carrier here, and it cannot be.
+
+          Simulated against red-blindness, the amber and red dots separate by a
+          CIE76 deltaE of 8 — effectively the same dot. For roughly one man in
+          twelve, a venture in trouble and a venture merely worth watching
+          looked identical on this card, and unlike the RAG badge elsewhere in
+          the app there is no word next to it to fall back on.
+
+          Retuning the hue does not fix it: one colour has to stay legible on
+          both white and near-black, and that constraint forces mid-tones that
+          converge again under simulation. So the status is named instead —
+          which is what WCAG 1.4.1 asks for anyway.
+        */}
+        <div
+          title={`RAG: ${idea.rag ?? "not set"}`}
+          aria-label={`RAG status ${idea.rag ?? "not set"}`}
+          style={{
+            width: 9, height: 9, borderRadius: "50%",
+            background: r.dot, flexShrink: 0, marginTop: 3,
+            boxShadow: `0 0 6px ${r.dot}88`,
+          }}
+        />
       </div>
 
       {/* Phase + lead tags */}
