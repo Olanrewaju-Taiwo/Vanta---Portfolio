@@ -58,9 +58,30 @@ const STAGE_META = Object.fromEntries(STAGES.map((stage) => [stage, {
  */
 const RAG_META = EXEC_RAG_META;
 
-const PIPELINE_PHASE_META = Object.fromEntries(Object.entries(EXEC_PIPELINE_PHASE_META).map(([key, value]) => [key, {
-  ...value, color: O, bg: "var(--bgSub)", text: O,
-}]));
+/**
+ * Phase keeps its canonical colours, like RAG. The previous override flattened
+ * every phase to the same grey, which is what made these chips read as ash.
+ */
+const PIPELINE_PHASE_META = EXEC_PIPELINE_PHASE_META;
+
+/**
+ * How a phase chip is coloured.
+ *
+ * The four bank phases carry a verdict and keep their semantic colour. Every
+ * other phase — the operating states a live venture moves through — takes the
+ * brand accent, which is what a phase chip is: an identity marker, not a
+ * judgement.
+ *
+ * --brandDark rather than --brand, and that distinction matters. #F97316 on
+ * white measures 2.80:1, well under the text floor, so the brand orange is a
+ * fill colour and not a type colour. --brandDark is already defined per theme
+ * — deeper on light, lighter on dark — and clears 5.18 and 7.44 respectively.
+ */
+function phaseChip(phase) {
+  const known = PIPELINE_PHASE_META[phase];
+  if (known) return { fg: known.text, bg: known.bg };
+  return { fg: "var(--brandDark)", bg: "rgba(249,115,22,0.12)" };
+}
 
 /** Material Symbols icon shorthand. */
 function MIcon({ name, size = 20, style }) {
@@ -224,11 +245,9 @@ function IdeaCard({ idea, meta, idx, total, onSelect, isSunset }) {
         {idea.phase && (
           <span style={{
             fontSize: 10, fontWeight: 700,
-            background: "var(--inputBg)",
-            border: "1px solid var(--inputBorder)",
-            color: "var(--textMuted)",
+            background: phaseChip(idea.phase).bg,
+            color: phaseChip(idea.phase).fg,
             padding: "2px 8px", borderRadius: 20,
-            backdropFilter: "blur(4px)",
           }}>
             {idea.phase}
           </span>

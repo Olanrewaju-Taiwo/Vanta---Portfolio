@@ -25,6 +25,11 @@
 
     /* ── LIGHT MODE — Warm Paper · Soft Ambient UI ──────────────────────────── */
     :root,[data-theme="light"]{
+      /* Tells the browser which chrome to paint for native controls — the
+         select popup, date picker, checkbox, scrollbar. Without it every one
+         of those renders in light chrome regardless of theme. */
+      color-scheme: light;
+
       /* Base surfaces */
       --bg:#F6F5F2;
       --bgSub:#EFEDE8;
@@ -113,6 +118,8 @@
 
     /* ── DARK MODE — Warm Charcoal · Soft Glow ──────────────────────────────── */
     [data-theme="dark"]{
+      color-scheme: dark;
+
       --bg:#121110;
       --bgSub:#181715;
       --card:#1E1D1B;
@@ -178,6 +185,25 @@
     input,select,textarea,button{
       font-family:'Lato',sans-serif;
       font-size:15px;
+    }
+
+    /* A select's dropdown is painted by the OS, outside the page. It cannot
+       use --inputBg, which is translucent in dark mode, so it fell back to a
+       system-white popup while still inheriting the field's near-white text —
+       an open filter menu was white on white. Options need an explicitly
+       opaque pair of their own. */
+    select option,
+    select optgroup{
+      background-color:var(--card);
+      color:var(--text);
+    }
+
+    /* Same failure, different control: a placeholder inheriting the field's
+       colour is invisible at low opacity on a dark surface. */
+    input::placeholder,
+    textarea::placeholder{
+      color:var(--textDim);
+      opacity:1;
     }
 
     /* Smooth theme transitions */

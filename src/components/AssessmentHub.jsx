@@ -85,11 +85,16 @@ const ASSESS_CRITERIA = [
  * @returns {{ grade: string, label: string, color: string }}
  */
 function getGrade(score) {
-  if (score >= 86) return { grade: "A*", label: "Outstanding",     color: "#F97316" };
-  if (score >= 76) return { grade: "A",  label: "Excellent",       color: "#F97316" };
-  if (score >= 66) return { grade: "B",  label: "Good",            color: "#F97316" };
-  if (score >= 57) return { grade: "C",  label: "Average",         color: "#F97316" };
-  return               { grade: "D",  label: "Below Threshold", color: "#F97316" };
+  // Every grade used to be the same orange, so a scoring scale whose entire
+  // job is to rank rendered A* and D identically. Colour now tracks the
+  // outcome the score leads to: pass, hold, decline. Tokens rather than
+  // literals so both themes follow, and because the brand orange measures
+  // 2.80:1 on white — a fill colour, not a type colour.
+  if (score >= 86) return { grade: "A*", label: "Outstanding",     color: "var(--success)" };
+  if (score >= 76) return { grade: "A",  label: "Excellent",       color: "var(--success)" };
+  if (score >= 66) return { grade: "B",  label: "Good",            color: "var(--warning)" };
+  if (score >= 57) return { grade: "C",  label: "Average",         color: "var(--warning)" };
+  return               { grade: "D",  label: "Below Threshold", color: "var(--danger)" };
 }
 
 // ── EXCEL PARSER ───────────────────────────────────────────────────────────────
@@ -1429,9 +1434,9 @@ Reply ONLY with valid JSON (no markdown):
         {totalIdeas > 0 && (
           <div style={{ fontSize: 11, color: "var(--textMuted)", marginBottom: 16, display: "flex", gap: 14, flexWrap: "wrap" }}>
             <span>Grade key:</span>
-            <span style={{ color: "#F97316" }}>A* ≥86, A ≥76 → <strong>Passed</strong></span>
-            <span style={{ color: "#F97316" }}>B ≥66, C ≥57 → <strong>Reserved</strong></span>
-            <span style={{ color: "#F97316" }}>D &lt;57 → <strong>Declined</strong></span>
+            <span style={{ color: "var(--success)" }}>A* ≥86, A ≥76 → <strong>Passed</strong></span>
+            <span style={{ color: "var(--warning)" }}>B ≥66, C ≥57 → <strong>Reserved</strong></span>
+            <span style={{ color: "var(--danger)" }}>D &lt;57 → <strong>Declined</strong></span>
           </div>
         )}
 

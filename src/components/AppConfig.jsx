@@ -277,7 +277,7 @@ export default function AppConfig() {
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           {saved && (
-            <span style={{ fontSize: 12, color: "#F97316", fontWeight: 600 }}>✓ Saved</span>
+            <span style={{ fontSize: 12, color: "var(--success)", fontWeight: 600 }}>✓ Saved</span>
           )}
           <button
             onClick={handleReset}
