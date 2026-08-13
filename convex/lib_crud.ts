@@ -171,6 +171,7 @@ function displayName(rec: AnyRecord): string | undefined {
  * even before any automation rules are configured.
  */
 const NOTIFY_DEFAULTS: Record<string, string> = {
+  "idea.submitted":        "New idea submitted",
   "venture.created":       "New venture added",
   "venture.stage_changed": "Venture moved stage",
   "ic_memo.submitted":     "IC memo submitted",
@@ -179,7 +180,65 @@ const NOTIFY_DEFAULTS: Record<string, string> = {
   "capital_call.created":  "New capital call",
   "commitment.created":    "New LP commitment",
   "lp_report.created":     "LP report created",
+  "inbox.received":        "New mail in the Info Room",
 };
+
+/**
+ * Every event a rule can be built on, described for the Automations screen.
+ *
+ * Declared here rather than in the UI because this file is what emits them:
+ * a catalogue kept anywhere else drifts the moment someone adds an emitEvent
+ * call, and a list of triggers that omits half the triggers is worse than no
+ * list — it reads as complete.
+ *
+ * `sample` is what the placeholders resolve to, so a rule author can see what
+ * their template will actually produce before saving it.
+ */
+export const EVENT_CATALOGUE: Array<{
+  type: string; label: string; group: string; description: string;
+}> = [
+  { type: "idea.submitted", label: "Idea submitted", group: "Intake",
+    description: "An idea arrives from the Monday form or the public API and lands in the Idea Bank awaiting assessment." },
+  { type: "inbox.received", label: "Mail received", group: "Intake",
+    description: "A message reaches the Info Room, including anything with attachments." },
+  { type: "idea.created", label: "Idea created", group: "Intake",
+    description: "An idea is routed out of the Info Room into the pipeline or bank." },
+
+  { type: "venture.created", label: "Venture added", group: "Portfolio",
+    description: "A new initiative is created in the portfolio." },
+  { type: "venture.stage_changed", label: "Stage changed", group: "Portfolio",
+    description: "An initiative moves between Idea, Pretotype, MVP or Venture." },
+  { type: "venture.updated", label: "Venture updated", group: "Portfolio",
+    description: "Any field on an initiative changes." },
+
+  { type: "ic_memo.submitted", label: "IC memo submitted", group: "Investment Committee",
+    description: "A memo is put to the committee." },
+  { type: "ic_memo.vote_cast", label: "IC vote cast", group: "Investment Committee",
+    description: "A committee member records a vote." },
+  { type: "ic_memo.decided", label: "IC decision", group: "Investment Committee",
+    description: "The committee reaches a decision on a memo." },
+
+  { type: "capital_call.created", label: "Capital call issued", group: "Funds & LPs",
+    description: "A capital call is raised against a fund." },
+  { type: "commitment.created", label: "LP commitment recorded", group: "Funds & LPs",
+    description: "A new commitment is added." },
+  { type: "lp_report.created", label: "LP report created", group: "Funds & LPs",
+    description: "A report is drafted for investors." },
+  { type: "fund.created", label: "Fund created", group: "Funds & LPs",
+    description: "A new fund entity is set up." },
+
+  { type: "contact.created", label: "Contact added", group: "Relationships",
+    description: "Someone is added to the contact book, including from the Info Room." },
+  { type: "decision.created", label: "Decision logged", group: "Governance",
+    description: "A decision is recorded." },
+  { type: "apikey.created", label: "API key created", group: "Security",
+    description: "A developer key is issued." },
+  { type: "apikey.revoked", label: "API key revoked", group: "Security",
+    description: "A developer key is withdrawn." },
+
+  { type: "*", label: "Any event", group: "Catch-all",
+    description: "Fires on everything. Useful for an audit feed; noisy as an email rule." },
+];
 
 /** Fill {{type}} / {{entityName}} / {{actor}} placeholders in a template. */
 function fillTemplate(tpl: string, evt: Record<string, unknown>): string {

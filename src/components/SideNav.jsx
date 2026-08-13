@@ -257,7 +257,10 @@ function NotificationBell({ iconBtn }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const items = useQuery(api.notifications.listMine, { limit: 20 }) ?? [];
-  const markReadMut = useMutation(api.notifications.markRead);
+  const markReadMut    = useMutation(api.notifications.markRead);
+  const markAllReadMut = useMutation(api.notifications.markAllRead);
+  const dismissMut     = useMutation(api.notifications.dismiss);
+  const clearAllMut    = useMutation(api.notifications.clearAll);
   const unread = items.filter((n) => !n.read).length;
 
   useEffect(() => {
@@ -290,26 +293,49 @@ function NotificationBell({ iconBtn }) {
         }}>
           <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--cardBorder)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <span style={{ fontSize: 13, fontWeight: 800 }}>Notifications</span>
-            {unread > 0 && (
-              <button onClick={guard("Mark notifications read", async () => {
-                        for (const n of items.filter((x) => !x.read)) await markReadMut({ id: n._id });
-                      })}
-                      style={{ background: "transparent", border: "none", color: O, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
-                Mark all read
-              </button>
-            )}
+            <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+              {unread > 0 && (
+                <button onClick={guard("Mark notifications read", () => markAllReadMut({}))}
+                        style={{ background: "transparent", border: "none", color: O, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+                  Mark all read
+                </button>
+              )}
+              {items.length > 0 && (
+                // Clears the ones already read rather than everything. The
+                // destructive reading of "clear all" would take unread items
+                // with it, which is how a notification nobody saw disappears.
+                <button onClick={guard("Clear notifications", () => clearAllMut({ readOnly: true }), "Read notifications cleared")}
+                        style={{ background: "transparent", border: "none", color: "var(--textMuted)", fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}
+                        title="Removes notifications you have already read. Unread ones stay.">
+                  Clear read
+                </button>
+              )}
+            </div>
           </div>
           {items.length === 0 ? (
             <div style={{ padding: "22px 16px", fontSize: 12.5, color: "var(--textDim)", textAlign: "center" }}>
               No notifications yet — they appear when ventures move stage, IC decides, capital is called…
             </div>
           ) : items.map((n) => (
-            <div key={n._id} onClick={() => { if (!n.read) guard("Mark notification read", () => markReadMut({ id: n._id }))(); }}
-                 style={{ padding: "11px 16px", borderBottom: "1px solid var(--cardBorder)", cursor: "pointer", background: n.read ? "transparent" : "var(--accentBg)" }}>
-              <div style={{ fontSize: 12.5, fontWeight: n.read ? 600 : 800, lineHeight: 1.45 }}>{n.title}</div>
-              <div style={{ fontSize: 11, color: "var(--textMuted)", marginTop: 2 }}>
-                {n.body ? `${n.body} · ` : ""}{new Date(n.ts).toLocaleString()}
+            <div key={n._id}
+                 onClick={() => { if (!n.read) guard("Mark notification read", () => markReadMut({ id: n._id }))(); }}
+                 style={{ padding: "11px 16px", borderBottom: "1px solid var(--cardBorder)", cursor: "pointer", background: n.read ? "transparent" : "var(--accentBg)", display: "flex", gap: 10, alignItems: "flex-start" }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 12.5, fontWeight: n.read ? 600 : 800, lineHeight: 1.45 }}>{n.title}</div>
+                <div style={{ fontSize: 11, color: "var(--textMuted)", marginTop: 2 }}>
+                  {n.body ? `${n.body} · ` : ""}{new Date(n.ts).toLocaleString()}
+                </div>
               </div>
+              {/* Dismiss one. stopPropagation so clearing a notification does
+                  not also fire the row's mark-as-read. */}
+              <button
+                aria-label="Dismiss this notification"
+                title="Dismiss"
+                onClick={(e) => { e.stopPropagation(); guard("Dismiss notification", () => dismissMut({ id: n._id }))(); }}
+                style={{ background: "transparent", border: "none", cursor: "pointer", color: "var(--textDim)", fontSize: 15, lineHeight: 1, padding: "2px 4px", fontFamily: "inherit", flexShrink: 0 }}
+              >
+                ×
+              </button>
             </div>
           ))}
         </div>

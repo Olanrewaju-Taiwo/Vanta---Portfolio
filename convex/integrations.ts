@@ -19,7 +19,7 @@
 
 import { internalMutation } from "./_generated/server";
 import { v } from "convex/values";
-import { LIST_CAP } from "./lib_crud";
+import { LIST_CAP, emitEvent } from "./lib_crud";
 
 /**
  * File an externally-submitted idea into the Pipeline at Sourcing.
@@ -122,6 +122,33 @@ export const ingestIdea = internalMutation({
       event:  "integration",
       detail: `New idea received into the Idea Bank, awaiting assessment: ${name}`,
       ts:     Date.now(),
+    });
+
+    /**
+     * Announce the arrival on the event bus.
+     *
+     * This was writing only to the activity log, which nothing subscribes to —
+     * so no automation could fire and no notification could be sent when a
+     * submission landed. A row appearing silently in the bank is the same as a
+     * submission nobody was told about.
+     *
+     * `actor` is passed explicitly because a webhook has no signed-in user and
+     * emitEvent will not invent one.
+     */
+    await emitEvent(ctx, {
+      type: "idea.submitted",
+      entity: "portfolio",
+      entityId: id,
+      entityName: name,
+      actor: `${args.source}.integration`,
+      payload: {
+        source: args.source,
+        submitterName:  args.fields?.submitterName,
+        submitterEmail: args.fields?.submitterEmail,
+        ideaNode:       args.fields?.ideaNode,
+        sector:         args.fields?.sector,
+        url:            args.url,
+      },
     });
 
     return { status: "created", id };

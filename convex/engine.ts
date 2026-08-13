@@ -16,6 +16,7 @@ import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { requireAuth } from "./lib_crud";
 import { sendEmail } from "./emailProvider";
+import { renderEmail, renderText, escapeHtml } from "./emailTemplate";
 
 export const getEmail = internalQuery({
   args: { id: v.id("emailQueue") },
@@ -71,11 +72,41 @@ export const deliver = internalAction({
         return;
       }
 
+      /**
+       * Automation mail goes through the same shell as every other Vanta
+       * email.
+       *
+       * It used to be sent as `text` only — no HTML, no letterhead — so an
+       * automated notice arrived as a bare paragraph while an invitation from
+       * the same system arrived branded. To anyone receiving both, that reads
+       * as two different senders, and the unbranded one reads as suspect.
+       *
+       * A rule's body is written as plain text with newlines, so paragraphs
+       * are split on blank lines and escaped rather than passed through as
+       * HTML — a rule author is writing a message, not markup, and treating
+       * their apostrophes and angle brackets as tags would mangle them.
+       */
+      const paragraphs = String(email.body || "")
+        .split(/\n{2,}/)
+        .map((p) => p.trim())
+        .filter(Boolean);
+
+      const content = {
+        preheader: (paragraphs[0] ?? email.subject ?? "Vanta notification").slice(0, 140),
+        title:     email.subject || "Vanta notification",
+        heading:   email.subject || "Vanta notification",
+        lead:      paragraphs.length ? paragraphs.map(escapeHtml) : [escapeHtml(email.subject || "")],
+        footnotes: email.eventType
+          ? [`Sent by a Vanta automation on ${escapeHtml(email.eventType)}.`]
+          : ["Sent by a Vanta automation."],
+      };
+
       const result = await sendEmail({
         to: email.to,
         cc: email.cc || undefined,
         subject: email.subject || "Vanta notification",
-        text: email.body || "",
+        html: renderEmail(content),
+        text: renderText(content),
       });
 
       if (result.ok) {

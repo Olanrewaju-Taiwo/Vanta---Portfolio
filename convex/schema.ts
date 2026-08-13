@@ -683,6 +683,15 @@ export default defineSchema({
     entity:    v.optional(v.string()),
     entityId:  v.optional(v.string()),
     read:      v.optional(v.boolean()),
+    /**
+     * Readers who have cleared this broadcast.
+     *
+     * A broadcast is one row shared by the whole team, so clearing it cannot
+     * mean deleting it — that would wipe it from colleagues who have not seen
+     * it yet. Dismissal is recorded per reader and filtered on read instead.
+     * Direct notifications belong to one person and are simply deleted.
+     */
+    dismissedBy: v.optional(v.array(v.string())),
     ts:        v.number(),
   })
     .index("by_recipient", ["recipient", "ts"])

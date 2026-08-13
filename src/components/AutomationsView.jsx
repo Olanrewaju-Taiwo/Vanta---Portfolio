@@ -18,17 +18,61 @@ import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { card, lbl, btn, IS } from "../styles.js";
 
-const KNOWN_EVENTS = [
-  "*",
-  "venture.created", "venture.updated", "venture.stage_changed", "venture.deleted",
-  "diligence.created", "diligence.updated",
-  "ic_memo.created", "ic_memo.submitted", "ic_memo.vote_cast", "ic_memo.decided",
-  "decision.created", "decision.updated", "action.created", "action.updated",
-  "investor.created", "investor.updated", "engagement.created",
-  "fundraising_round.created", "commitment.created",
-  "capital_call.created", "capital_call.updated", "lp_report.created",
-  "document.created", "service.created",
+/**
+ * Every trigger a rule can be built on, grouped and described.
+ *
+ * This was a flat list of bare event strings, and it was missing the two that
+ * matter most day to day — idea.submitted and inbox.received — so there was no
+ * way to be told when a submission or an email actually arrived. A picker that
+ * silently omits triggers is worse than none: it reads as the complete set.
+ *
+ * Mirrors EVENT_CATALOGUE in convex/lib_crud.ts. Kept as its own copy because
+ * that module imports the Convex server runtime and cannot be pulled into the
+ * browser bundle; if you add an event there, add it here.
+ */
+const EVENT_GROUPS = [
+  { group: "Intake", events: [
+    { type: "idea.submitted", label: "Idea submitted", desc: "An idea arrives from the Monday form or the API and lands in the Idea Bank awaiting assessment." },
+    { type: "inbox.received", label: "Mail received", desc: "A message reaches the Info Room, attachments included." },
+    { type: "idea.created", label: "Idea created", desc: "An idea is routed out of the Info Room into the pipeline or bank." },
+  ]},
+  { group: "Portfolio", events: [
+    { type: "venture.created", label: "Venture added", desc: "A new initiative is created." },
+    { type: "venture.stage_changed", label: "Stage changed", desc: "An initiative moves between Idea, Pretotype, MVP or Venture." },
+    { type: "venture.updated", label: "Venture updated", desc: "Any field on an initiative changes. Noisy as an email rule." },
+    { type: "venture.deleted", label: "Venture removed", desc: "An initiative is deleted." },
+  ]},
+  { group: "Assessment & IC", events: [
+    { type: "diligence.created", label: "Diligence item added", desc: "A due-diligence record is created." },
+    { type: "ic_memo.submitted", label: "IC memo submitted", desc: "A memo is put to the committee." },
+    { type: "ic_memo.vote_cast", label: "IC vote cast", desc: "A committee member records a vote." },
+    { type: "ic_memo.decided", label: "IC decision", desc: "The committee reaches a decision." },
+    { type: "decision.created", label: "Decision logged", desc: "A decision is recorded." },
+    { type: "action.created", label: "Action created", desc: "An action item is raised." },
+  ]},
+  { group: "Funds & LPs", events: [
+    { type: "fund.created", label: "Fund created", desc: "A new fund entity is set up." },
+    { type: "capital_call.created", label: "Capital call issued", desc: "A call is raised against a fund." },
+    { type: "commitment.created", label: "LP commitment recorded", desc: "A new commitment is added." },
+    { type: "lp_report.created", label: "LP report created", desc: "A report is drafted for investors." },
+    { type: "investor.created", label: "Investor added", desc: "A new investor record." },
+  ]},
+  { group: "Relationships", events: [
+    { type: "contact.created", label: "Contact added", desc: "Someone joins the contact book, including from the Info Room." },
+    { type: "engagement.created", label: "Engagement logged", desc: "A meeting or touchpoint is recorded." },
+  ]},
+  { group: "Security", events: [
+    { type: "apikey.created", label: "API key created", desc: "A developer key is issued." },
+    { type: "apikey.revoked", label: "API key revoked", desc: "A developer key is withdrawn." },
+  ]},
+  { group: "Catch-all", events: [
+    { type: "*", label: "Any event", desc: "Fires on everything. Useful as an audit feed; very noisy as email." },
+  ]},
 ];
+
+const EVENT_BY_TYPE = Object.fromEntries(
+  EVENT_GROUPS.flatMap((g) => g.events.map((e) => [e.type, e])),
+);
 
 const CHANNELS = [
   { id: "inapp",   label: "In-app notification" },
@@ -79,10 +123,22 @@ export default function AutomationsView() {
               <input style={IS} placeholder="e.g. Notify MD on IC decisions" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
             </div>
             <div>
-              <div style={{ ...lbl, marginBottom: 4 }}>Trigger event ( * = all )</div>
+              <div style={{ ...lbl, marginBottom: 4 }}>Trigger event</div>
               <select style={IS} value={draft.eventType} onChange={(e) => setDraft({ ...draft, eventType: e.target.value })}>
-                {KNOWN_EVENTS.map((t) => <option key={t}>{t}</option>)}
+                {EVENT_GROUPS.map((g) => (
+                  <optgroup key={g.group} label={g.group}>
+                    {g.events.map((e) => <option key={e.type} value={e.type}>{e.label}</option>)}
+                  </optgroup>
+                ))}
               </select>
+              {/* What the trigger actually means, in place. A rule author
+                  choosing between "Venture updated" and "Stage changed" cannot
+                  tell them apart from the identifier alone. */}
+              {EVENT_BY_TYPE[draft.eventType] && (
+                <div style={{ fontSize: 11.5, color: "var(--textMuted)", marginTop: 5, lineHeight: 1.55 }}>
+                  {EVENT_BY_TYPE[draft.eventType].desc}
+                </div>
+              )}
             </div>
             <div>
               <div style={{ ...lbl, marginBottom: 4 }}>Channel</div>
