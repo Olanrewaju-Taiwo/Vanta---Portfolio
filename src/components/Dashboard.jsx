@@ -111,21 +111,17 @@ const STAGE_ICONS = {
 };
 
 // ── STAT CARD ──────────────────────────────────────────────────────────────────
-function StatCard({ label, value, sub, accentColor, clickable, onClick, dark }) {
+function StatCard({ label, value, sub, accentColor, dark }) {
   const [hov, setHov] = useState(false);
   return (
     <div
-      onClick={clickable ? onClick : undefined}
       onMouseEnter={() => setHov(true)}
       onMouseLeave={() => setHov(false)}
       style={{
         background: "var(--card)",
         borderRadius: 14,
         padding: "14px 16px",
-        cursor: clickable ? "pointer" : "default",
-        boxShadow: hov
-          ? "var(--cardShadowHover)" + (clickable ? ", 0 4px 20px rgba(249,115,22,0.12)" : "")
-          : "var(--cardShadow)",
+        boxShadow: hov ? "var(--cardShadowHover)" : "var(--cardShadow)",
         transform: hov ? "translateY(-2px)" : "translateY(0)",
         transition: "all 0.2s cubic-bezier(0.34,1.56,0.64,1)",
         position: "relative",
@@ -151,11 +147,6 @@ function StatCard({ label, value, sub, accentColor, clickable, onClick, dark }) 
           {accentColor && <span style={{ width: 6, height: 6, borderRadius: "50%", background: accentColor, flexShrink: 0 }} />}
           {label}
         </span>
-        {clickable && (
-          <span style={{ fontSize: 9, color: O, opacity: hov ? 1 : 0.6, transition: "opacity 0.15s" }}>
-            Manage →
-          </span>
-        )}
       </div>
       <div style={{
         fontSize: 22, fontWeight: 900, color: accentColor || "var(--text)",
@@ -771,38 +762,31 @@ export default function Dashboard({
       {/* ── Stat cards ── */}
       <div style={{
         display: "grid",
-        gridTemplateColumns: isMobile ? "repeat(2,1fr)" : "repeat(6,minmax(0,1fr))",
+        gridTemplateColumns: isMobile ? "repeat(2,1fr)" : "repeat(5,minmax(0,1fr))",
         gap: 10, marginBottom: 16,
       }}>
         {[
           /*
-           * Three counts that were previously blurred into one another.
+           * Total initiatives is the assessed book — everything that has been
+           * through assessment and gone to IC, which is the set Single View
+           * presents. The sub-line names the stages so the scope is on the
+           * card rather than assumed.
            *
-           * Portfolio entries is everything on the books, assessed or not, so
-           * the headline number does not quietly exclude the bank. With IC is
-           * the assessed book — Idea, Pretotype, MVP and the ventures — which
-           * is the set Single View presents. Idea Bank is what has not been
-           * through assessment yet.
-           *
-           * The old labels called the assessed book "Total Initiatives", which
-           * made the bank invisible in the total and overstated how much had
-           * actually been reviewed.
+           * The Idea Bank keeps its own count beside it, so what has not been
+           * assessed is visible without being folded into the headline.
            */
-          ["Portfolio Entries",  portfolio.length + bankList.length, "Portfolio and Idea Bank", "var(--accent)", true],
-          ["With IC",            portfolio.length, "Idea → Pretotype → MVP → Venture", "var(--accent)", false],
-          ["Idea Bank",          bankList.length,  "Awaiting assessment",             "var(--accent)", false],
-          ["Ventures",           ventureCount,     "Built & invested",               "#F97316",       false],
-          ["Capital Deployed",   fmt(totalDep),    "Lifetime total",                 O,               false],
-          ["Capital Pipeline",   fmt(totalNeed),   "Target raise",                   "var(--accent)",   false],
-        ].map(([label, value, sub, color, clickable]) => (
+          ["Total Initiatives",  portfolio.length, "At IC · Idea → Pretotype → MVP → Venture", "var(--accent)"],
+          ["Idea Bank",          bankList.length,  "Awaiting assessment",            "var(--accent)"],
+          ["Ventures",           ventureCount,     "Built & invested",               "#F97316"],
+          ["Capital Deployed",   fmt(totalDep),    "Lifetime total",                 O],
+          ["Capital Pipeline",   fmt(totalNeed),   "Target raise",                   "var(--accent)"],
+        ].map(([label, value, sub, color]) => (
           <StatCard
             key={label}
             label={label}
             value={value}
             sub={sub}
             accentColor={color}
-            clickable={clickable}
-            onClick={() => setShowManager(true)}
             dark={dark}
           />
         ))}
