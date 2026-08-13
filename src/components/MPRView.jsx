@@ -19,6 +19,7 @@ import { api } from "../../convex/_generated/api";
 import { STAGES, STAGE_META, RAG_META } from "../constants.js";
 import { fmt } from "../utils.js";
 import { DEFAULT_STAGE_CONFIG, DEFAULT_PHASE_CONFIG } from "../../convex/appConfig";
+import { RagDot, ragTone } from "./ui/Rag.jsx";
 
 // Neutral by default: orange is reserved for the wordmark, the loading
 // indicator and the active/pressed state. A hex rather than a token because
@@ -95,16 +96,15 @@ function SVStatCard({ label, value, color }) {
 
 // ── RAG PILL ───────────────────────────────────────────────────────────────────
 function RagPill({ rag }) {
-  const r = RAG_META[rag] || RAG_META["Amber"];
   return (
     <span style={{
       display: "inline-flex", alignItems: "center", gap: 5,
-      background: r.dot + "16", color: r.dot,
+      background: ragTone(rag)?.bg ?? "var(--bgSub)", color: ragTone(rag)?.fg ?? "var(--textMuted)",
       padding: "3px 10px", borderRadius: 20,
       fontSize: 10, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.6px",
       flexShrink: 0,
     }}>
-      <span style={{ width: 6, height: 6, borderRadius: "50%", background: r.dot }} />
+      <RagDot rag={rag} size={13} />
       {rag || "Amber"}
     </span>
   );
@@ -269,7 +269,7 @@ function CompactCard({ idea, color, cfg, isExp, onClick }) {
           {(idea.fullName || idea.name || "Untitled initiative").trim()}
         </div>
         {cfg.fields.rag && (
-          <span style={{ width: 8, height: 8, borderRadius: "50%", background: r.dot, flexShrink: 0, marginTop: 3 }} />
+          <RagDot rag={idea.rag} size={15} style={{ marginTop: 2 }} />
         )}
       </div>
 
@@ -403,10 +403,7 @@ function StatusPill({ rag }) {
       background: "var(--card)", border: "1px solid var(--inputBorder)",
       borderRadius: 999, padding: "7px 16px", flexShrink: 0,
     }}>
-      <span style={{
-        width: 10, height: 10, borderRadius: "50%",
-        background: r.dot, boxShadow: `0 0 8px ${r.dot}88`,
-      }} />
+      <RagDot rag={rag} size={15} />
       <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--text)" }}>
         {RAG_STATUS[rag] || "Watch"}
       </span>
@@ -506,11 +503,7 @@ function RailItem({ idea, color, active, onClick }) {
               : (idea.lead || idea.phase || "—")}
           </div>
         </div>
-        <span style={{
-          width: 9, height: 9, borderRadius: "50%", flexShrink: 0,
-          background: r.dot,
-          boxShadow: active ? `0 0 8px ${r.dot}` : "none",
-        }} />
+        <RagDot rag={idea.rag} size={15} />
       </div>
     </div>
   );

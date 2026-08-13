@@ -158,7 +158,14 @@ export default defineSchema({
     daysInStage:      v.optional(v.number()),
 
     // Submission metadata (for ideas submitted via Intake)
+    // Name and contact are held separately. They used to be concatenated into
+    // submitterName as "Ada Obi (ada@x.com)", which reads fine and is useless
+    // for anything else — you cannot filter on it, mail from it, or match it
+    // to a contact record without parsing a display string back apart.
     submitterName:    v.optional(v.string()),
+    submitterEmail:   v.optional(v.string()),
+    submitterPhone:   v.optional(v.string()),
+    submitterTeam:    v.optional(v.string()),
     submissionType:   v.optional(v.string()),
     ideaNode:         v.optional(v.string()),
 

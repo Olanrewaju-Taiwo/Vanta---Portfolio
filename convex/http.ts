@@ -243,7 +243,7 @@ http.route({
 
         if (item) {
           if (item.name) name = String(item.name).trim() || name;
-          let submitter = "", email = "", teamEmail = "", statusText = "";
+          let submitter = "", email = "", teamEmail = "", phone = "", statusText = "";
           const extras: string[] = [];
           const files: string[]  = [];
 
@@ -269,9 +269,16 @@ http.route({
             else if (/monetize/.test(title))                         fields.expectedRevenue = text;
             else if (/categorize/.test(title))                       fields.sector = text;
             else if (/idea node/.test(title))                        fields.ideaNode = text;
-            else if (/^your name|^idea owner/.test(title))           submitter = text;
-            else if (/^your email|^official email/.test(title))      email = text;
-            else if (/team.*email|email/.test(title))                teamEmail = text;
+            // Unanchored, and widened. These were /^your name/ and
+            // /^your email/, which only matched a title *starting* with those
+            // words — so "What is your name?", "Full name" and "Name of idea
+            // owner" all missed and fell through to free text, which is why
+            // submissions were arriving with no owner on them. A form label is
+            // a sentence as often as it is a field name.
+            else if (/\b(your|full|contact|submitter|owner)('s)?\s*name\b|idea owner|submitted by|name of (the )?(idea )?owner/.test(title)) submitter = text;
+            else if (/team.*e-?mail|e-?mail.*team|group e-?mail/.test(title)) teamEmail = text;
+            else if (/e-?mail/.test(title))                          email = text;
+            else if (/phone|mobile|contact number|telephone|whatsapp/.test(title)) phone = text;
             // Assessment already done on the Monday side is evidence, not noise:
             // it was previously discarded, so a scored idea arrived unscored.
             else if (/assessment score/.test(title))                 fields.assessmentScore = Number(text) || undefined;
@@ -284,10 +291,17 @@ http.route({
             else                                                     extras.push(`${raw}: ${text}`);
           }
 
-          const contact = email || teamEmail;
-          if (submitter || contact) {
-            fields.submitterName = submitter + (contact ? `${submitter ? " " : ""}(${contact})` : "");
-          }
+          // Separate fields, not one display string. A concatenated
+          // "Ada Obi (ada@x.com)" reads fine and is useless for anything else:
+          // it cannot be filtered on, mailed from, or matched to a contact
+          // record without parsing the label back apart.
+          if (submitter) fields.submitterName  = submitter;
+          if (email)     fields.submitterEmail = email;
+          if (teamEmail) fields.submitterTeam  = teamEmail;
+          if (phone)     fields.submitterPhone = phone;
+          // Fall back to the team address when no personal one was given, so a
+          // submission is never left with no way to reply to it.
+          if (!fields.submitterEmail && teamEmail) fields.submitterEmail = teamEmail;
 
           // A Monday status of Passed/Declined is a decision someone already
           // made; carrying it over stops the same idea being re-triaged.

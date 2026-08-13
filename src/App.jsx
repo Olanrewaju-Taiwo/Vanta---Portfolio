@@ -958,7 +958,7 @@ export default function App() {
           />
         );
       case "intake":
-        return <Intake onAdd={handleAddIdea} />;
+        return <Intake />;
       case "assess":
         return (
           <AssessmentHub

@@ -13,6 +13,7 @@ import { STAGES, STAGE_META as EXEC_STAGE_META, RAG_META as EXEC_RAG_META, PIPEL
 import { fmt } from "../utils.js";
 import { card, btn } from "../styles.js";
 import { confirmDialog } from "./ui/DialogHost.jsx";
+import { RagDot, ragTone } from "./ui/Rag.jsx";
 
 // Neutral by default: orange is reserved for the wordmark, the loading
 // indicator and the active/pressed state. A hex rather than a token because
@@ -229,15 +230,7 @@ function IdeaCard({ idea, meta, idx, total, onSelect, isSunset }) {
           converge again under simulation. So the status is named instead —
           which is what WCAG 1.4.1 asks for anyway.
         */}
-        <div
-          title={`RAG: ${idea.rag ?? "not set"}`}
-          aria-label={`RAG status ${idea.rag ?? "not set"}`}
-          style={{
-            width: 9, height: 9, borderRadius: "50%",
-            background: r.dot, flexShrink: 0, marginTop: 3,
-            boxShadow: `0 0 6px ${r.dot}88`,
-          }}
-        />
+        <RagDot rag={idea.rag} size={16} style={{ marginTop: 2 }} />
       </div>
 
       {/* Phase + lead tags */}
@@ -385,11 +378,11 @@ function Spotlight({ stories, onSelect }) {
             }}>{meta.short}</span>
             <span style={{
               display: "inline-flex", alignItems: "center", gap: 4,
-              fontSize: 10, fontWeight: 800, color: r.dot, background: r.dot + "16",
+              fontSize: 10, fontWeight: 800, color: ragTone(idea.rag)?.fg ?? "var(--textMuted)", background: ragTone(idea.rag)?.bg ?? "var(--bgSub)",
               borderRadius: 20, padding: "2px 9px", textTransform: "uppercase",
             }}>
-              <span style={{ width: 6, height: 6, borderRadius: "50%", background: r.dot }} />
-              {idea.rag || "Amber"}
+              <RagDot rag={idea.rag} size={13} />
+
             </span>
             {idea.lead && <span style={{ fontSize: 11, color: "var(--textDim)" }}>{idea.lead}</span>}
           </div>
@@ -782,9 +775,22 @@ export default function Dashboard({
         gap: 10, marginBottom: 16,
       }}>
         {[
-          ["Total Initiatives",  portfolio.length, `All stages`,                    "var(--accent)", true],
-          ["Active Initiatives", active.length,    `${portfolio.length - active.length} sunsetted`, "var(--accent)",  false],
-          ["Idea Bank",          bankList.length,  `${bankList.length} in pipeline`, "var(--accent)",   false],
+          /*
+           * Three counts that were previously blurred into one another.
+           *
+           * Portfolio entries is everything on the books, assessed or not, so
+           * the headline number does not quietly exclude the bank. With IC is
+           * the assessed book — Idea, Pretotype, MVP and the ventures — which
+           * is the set Single View presents. Idea Bank is what has not been
+           * through assessment yet.
+           *
+           * The old labels called the assessed book "Total Initiatives", which
+           * made the bank invisible in the total and overstated how much had
+           * actually been reviewed.
+           */
+          ["Portfolio Entries",  portfolio.length + bankList.length, "Portfolio and Idea Bank", "var(--accent)", true],
+          ["With IC",            portfolio.length, "Idea → Pretotype → MVP → Venture", "var(--accent)", false],
+          ["Idea Bank",          bankList.length,  "Awaiting assessment",             "var(--accent)", false],
           ["Ventures",           ventureCount,     "Built & invested",               "#F97316",       false],
           ["Capital Deployed",   fmt(totalDep),    "Lifetime total",                 O,               false],
           ["Capital Pipeline",   fmt(totalNeed),   "Target raise",                   "var(--accent)",   false],

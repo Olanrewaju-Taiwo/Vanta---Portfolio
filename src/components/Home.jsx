@@ -216,7 +216,7 @@ export default function Home({
   })).filter((x) => x.count > 0);
 
   const smallCards = [
-    { id: "bank_view",   icon: "lightbulb",   label: "Idea Bank",       desc: `${bank.length} concepts in the pipeline`,                 color: "#F97316", badge: 0 },
+    { id: "bank_view",   icon: "lightbulb",   label: "Idea Bank",       desc: `${bank.length} venture ideas awaiting assessment`,                 color: "#F97316", badge: 0 },
     { id: "assess",      icon: "fact_check",  label: "Assessment",      desc: "Score and evaluate pending ideas",                        color: O,         badge: pendingAssess },
     { id: "financials",  icon: "account_balance_wallet", label: "Financials", desc: `${totalDeployed ? fmt(totalDeployed) : "—"} deployed to date`, color: "#F97316", badge: 0 },
     { id: "mpr",         icon: "grid_view",   label: "Single View",     desc: "Boardroom presentation mode",                             color: "#F97316", badge: 0 },
@@ -304,7 +304,7 @@ export default function Home({
           gap: 16, marginBottom: 24,
         }}>
           <KpiTile
-            label="Total Initiatives" icon="cases" value={portfolio.length}
+            label="With IC" icon="cases" value={portfolio.length}
             spark="M0 20 Q 10 10, 20 15 T 40 5 T 60 2"
             onClick={() => onNav("dashboard")} delay={40}
           />
