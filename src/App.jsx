@@ -417,6 +417,20 @@ export default function App() {
     })
     .map((p) => ({ ...p, id: p._id }));
 
+  /**
+   * Everything a person could be asked to assess, whichever tab it sits in.
+   *
+   * Assessment is the step that decides which side of the line something
+   * belongs on, so it cannot be scoped to one side of that line. It used to be
+   * handed `portfolio`, which excludes the bank — harmless while submissions
+   * landed in the portfolio, and the moment they started landing in the bank
+   * it hid the entire inbound queue. The queue filters on assessmentStatus
+   * itself; its input just has to be the whole book.
+   */
+  const assessable = (cvxPortfolio ?? [])
+    .filter((p) => p.portfolioTab !== "hidden")
+    .map((p) => ({ ...p, id: p._id }));
+
   // ── Supporting data — all relational, all in Convex ───────────────────────
   const cvxDecisions    = useQuery(api.decisions.list);
   const cvxActions      = useQuery(api.actions.list);
@@ -962,7 +976,7 @@ export default function App() {
       case "assess":
         return (
           <AssessmentHub
-            portfolio={portfolio}
+            portfolio={assessable}
             onUpdateIdea={handleUpdateIdea}
             dark={dark} isMobile={isMobile} isAdmin={isAdmin}
           />

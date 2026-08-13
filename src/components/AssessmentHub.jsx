@@ -177,6 +177,25 @@ function parseIdeaExcel(file) {
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
+/**
+ * What passing an assessment does to an idea's placement.
+ *
+ * Passing is the decision that moves something from the Idea Bank into the
+ * portfolio at stage Idea — that is the whole point of the gate. Reserved and
+ * declined stay in the bank carrying their result, which is what makes the
+ * bank a record of decisions rather than a bin.
+ *
+ * The phase is cleared rather than set to "Passed", because "passed" is itself
+ * one of the bank phases: writing it would classify the idea straight back
+ * into the bank and undo the promotion. An empty phase asserts nothing, which
+ * is honest for something that has just entered the portfolio and has no
+ * operating status yet.
+ */
+function promotionFor(result) {
+  if (result !== "passed") return {};
+  return { portfolioTab: "active", stage: "Idea", phase: "" };
+}
+
 export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile, isAdmin }) {
   // ── Sub-view navigation ────────────────────────────────────────────────────
   const [subView, setSubView] = useState("queue");
@@ -849,7 +868,8 @@ Reply ONLY with valid JSON (no markdown):
                           const sc = overrideScore === "" ? null : Number(overrideScore);
                           if (onUpdateIdea) await onUpdateIdea(
                             idea._id ?? idea.id,
-                            { assessmentStatus: "assessed", assessmentScore: sc, assessmentResult: overrideResult },
+                            { assessmentStatus: "assessed", assessmentScore: sc, assessmentResult: overrideResult,
+                              ...promotionFor(overrideResult) },
                             "assessmentStatus", idea.assessmentStatus, "assessed"
                           );
                           setMarkingAssessed(null);
