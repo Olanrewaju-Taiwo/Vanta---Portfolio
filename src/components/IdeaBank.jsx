@@ -51,7 +51,6 @@ export default function IdeaBank({ bank, isAdmin, onRevive }) {
         style={{
           ...cardSm, marginBottom: 18,
           background: "var(--accentBg)",
-          border: "1px solid var(--accent)30",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
@@ -84,7 +83,7 @@ export default function IdeaBank({ bank, isAdmin, onRevive }) {
       {/* ── Idea cards grid ── */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(280px,1fr))", gap: 14 }}>
         {filtered.map((b) => (
-          <div key={b.id} style={{ ...card, borderLeft: "3px solid var(--cardBorder)" }}>
+          <div key={b.id} style={{ ...card }}>
             {/* The name is the card's anchor and was rendering in the same
                 muted grey as everything under it, which is what made these
                 unreadable on the dark surface — body copy needs --text, and

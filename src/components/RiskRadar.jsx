@@ -147,7 +147,6 @@ export default function RiskRadar({ portfolio, decisions, actions, onOpenVenture
             title={f.name ? `Open ${f.name}` : undefined}
             style={{
               ...cardSm,
-              borderLeft: `3px solid ${sevColor[f.sev]}`,
               display: "flex",
               alignItems: "flex-start",
               gap: 14,

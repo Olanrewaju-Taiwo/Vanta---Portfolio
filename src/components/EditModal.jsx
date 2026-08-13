@@ -283,7 +283,6 @@ export default function EditModal({ idea, dark, isMobile, onSave, onClose }) {
         style={{
           width: panelW, maxWidth: "100vw", height: "100vh",
           overflowY: "auto", background: "var(--card)",
-          borderLeft: "1px solid var(--cardBorder)",
           display: "flex", flexDirection: "column",
         }}
       >

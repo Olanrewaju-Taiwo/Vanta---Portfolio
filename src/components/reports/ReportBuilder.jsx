@@ -475,8 +475,7 @@ export default function ReportBuilder({ reportId, onBack, isMobile, dark }) {
           that silently loses a risk disclosure is worse than one that runs long. */}
       {omitted && omitted.length > 0 && (
         <div style={{
-          ...card, marginBottom: 14, padding: "12px 16px",
-          borderLeft: "3px solid var(--warning)", background: "var(--warningBg)",
+          ...card, marginBottom: 14, padding: "12px 16px", background: "var(--warningBg)",
         }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
             <div style={{ fontSize: 13, fontWeight: 700, color: "var(--warning)" }}>Left out of the one-pager</div>

@@ -101,7 +101,6 @@ function OnePager({ company, onBack, onReview, onDelete, isSuperAdmin }) {
       {/* Status banner — a draft must never be mistaken for a checked document. */}
       <div style={{
         ...card, marginBottom: 16, padding: "12px 16px",
-        borderLeft: `3px solid ${reviewed ? "var(--success)" : "var(--warning)"}`,
         background: reviewed ? "var(--successBg)" : "var(--warningBg)",
       }}>
         <div style={{ fontSize: 13, fontWeight: 700, color: reviewed ? "var(--success)" : "var(--warning)" }}>
@@ -135,7 +134,7 @@ function OnePager({ company, onBack, onReview, onDelete, isSuperAdmin }) {
       </div>
 
       {p.found === false && (
-        <div style={{ ...card, marginBottom: 14, borderLeft: "3px solid var(--danger)" }}>
+        <div style={{ ...card, marginBottom: 14 }}>
           <div style={{ fontSize: 14, fontWeight: 700, color: "var(--danger)" }}>Company could not be identified</div>
           <div style={{ fontSize: 13, color: "var(--textMuted)", marginTop: 4, lineHeight: 1.6 }}>
             Public sources did not turn up a clear match. Try the exact legal name or a website URL.

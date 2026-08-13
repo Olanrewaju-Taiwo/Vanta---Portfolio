@@ -137,7 +137,6 @@ export default function AiAsk({ onNav }) {
         <div
           style={{
             ...card, marginBottom: 16,
-            borderLeft: "3px solid var(--accent)",
           }}
         >
           <div

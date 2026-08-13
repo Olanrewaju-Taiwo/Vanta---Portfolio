@@ -472,8 +472,7 @@ Content:\n${content.slice(0, 5000)}`;
         {Object.keys(errors).length > 0 && (
           <div
             style={{
-              padding: "10px 14px", background: "var(--accentBg)",
-              border: "1px solid var(--accent)40", borderRadius: 8, marginBottom: 16,
+              padding: "10px 14px", background: "var(--accentBg)", borderRadius: 8, marginBottom: 16,
               fontSize: 13, color: "var(--accent)",
             }}
           >

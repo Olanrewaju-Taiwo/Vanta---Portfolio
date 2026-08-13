@@ -179,7 +179,7 @@ export default function InitiativeProfile({
           {canEdit && onMoveToBank && (
             <button
               onClick={() => onMoveToBank(idea)}
-              style={{ ...btn(false), fontSize: 13, color: "var(--accent)", border: "1px solid var(--accent)40" }}
+              style={{ ...btn(false), fontSize: 13, color: "var(--accent)" }}
             >
               Move to Bank
             </button>
@@ -197,7 +197,7 @@ export default function InitiativeProfile({
             <button
               onClick={sendToTriumAssess}
               disabled={sending}
-              style={{ ...btn(false), fontSize: 13, color: "var(--accent)", border: "1px solid var(--accent)40" }}
+              style={{ ...btn(false), fontSize: 13, color: "var(--accent)" }}
             >
               {sending ? "Sending…" : "Send to Assessment ↗"}
             </button>
@@ -239,7 +239,7 @@ export default function InitiativeProfile({
         <div
           style={{
             ...card, marginBottom: 18,
-            background: "var(--accentBg)", border: "1px solid var(--accent)40",
+            background: "var(--accentBg)",
           }}
         >
           <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 6, color: "var(--accent)" }}>
@@ -267,7 +267,7 @@ export default function InitiativeProfile({
         <div
           style={{
             ...card, marginBottom: 18,
-            background: "var(--accentBg)", border: "1px solid var(--accent)40",
+            background: "var(--accentBg)",
           }}
         >
           <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 6, color: "var(--accent)" }}>

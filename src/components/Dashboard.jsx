@@ -82,7 +82,6 @@ function StatCard({ label, value, sub, accentColor, clickable, onClick, dark }) 
         borderRadius: 14,
         padding: "14px 16px",
         cursor: clickable ? "pointer" : "default",
-        border: `1px solid ${hov && clickable ? "rgba(249,115,22,0.30)" : "transparent"}`,
         boxShadow: hov
           ? "var(--cardShadowHover)" + (clickable ? ", 0 4px 20px rgba(249,115,22,0.12)" : "")
           : "var(--cardShadow)",
@@ -150,7 +149,6 @@ function IdeaCard({ idea, meta, idx, total, onSelect, isSunset }) {
         borderBottom: idx < total - 1 ? "1px solid var(--cardBorder)" : "none",
         cursor: "pointer",
         opacity: sunset ? 0.45 : 1,
-        borderLeft: `3px solid ${hov ? meta.color : meta.color + "88"}`,
         background: hov ? "var(--glassCardBg)" : "var(--card)",
         backdropFilter: hov ? "blur(8px)" : "none",
         WebkitBackdropFilter: hov ? "blur(8px)" : "none",

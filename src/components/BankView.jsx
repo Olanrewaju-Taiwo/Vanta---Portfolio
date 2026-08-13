@@ -174,7 +174,7 @@ export default function BankView({
       {selectedIdea && (
         <>
           <div onClick={closeDetail} style={{ position: "fixed", inset: 0, background: "rgba(15,12,8,0.42)", backdropFilter: "blur(2px)", WebkitBackdropFilter: "blur(2px)", zIndex: 400, animation: "bankFade .2s ease" }} />
-          <aside role="dialog" aria-modal="true" style={{ position: "fixed", top: 0, right: 0, bottom: 0, width: "min(560px,100vw)", background: "var(--card)", borderLeft: "1px solid var(--cardBorder)", boxShadow: "-24px 0 60px rgba(0,0,0,0.28)", zIndex: 401, display: "flex", flexDirection: "column", animation: "bankSlide .3s cubic-bezier(0.22,1,0.36,1)" }}>
+          <aside role="dialog" aria-modal="true" style={{ position: "fixed", top: 0, right: 0, bottom: 0, width: "min(560px,100vw)", background: "var(--card)", boxShadow: "-24px 0 60px rgba(0,0,0,0.28)", zIndex: 401, display: "flex", flexDirection: "column", animation: "bankSlide .3s cubic-bezier(0.22,1,0.36,1)" }}>
             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, padding: "20px 24px", borderBottom: "1px solid var(--cardBorder)", flexShrink: 0 }}>
               <div>
                 <div style={{ fontSize: 11, fontWeight: 800, color: "var(--accent)", letterSpacing: ".8px", textTransform: "uppercase", marginBottom: 5 }}>Idea brief</div>

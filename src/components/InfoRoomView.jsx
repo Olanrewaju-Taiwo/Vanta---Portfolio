@@ -384,8 +384,7 @@ function FeedHealth({ lastReceivedAt, total }) {
 
   return (
     <div style={{
-      ...card, marginBottom: 14, padding: "13px 16px",
-      borderLeft: "3px solid #F97316", fontSize: 13, lineHeight: 1.65,
+      ...card, marginBottom: 14, padding: "13px 16px", fontSize: 13, lineHeight: 1.65,
     }}>
       <div style={{ fontWeight: 700, marginBottom: 3 }}>
         {never ? "No mail has reached the Info Room yet" : "Nothing has arrived in over four days"}
@@ -489,13 +488,16 @@ export default function InfoRoomView({ isEditor = false, portfolio = [], isMobil
               <div key={m._id} onClick={() => open(m)}
                    style={{
                      padding: "13px 16px", cursor: "pointer",
-                     borderLeft: `3px solid ${active ? "#F97316" : "transparent"}`,
                      background: active ? "var(--accentBg)" : "transparent",
                    }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "baseline" }}>
+                  {/* Selection is carried by the sender turning orange, not by
+                      an edge. The tinted background alone is too quiet to be
+                      the only cue for which row is open. */}
                   <div style={{
                     fontSize: 13, fontWeight: m.status === "new" ? 800 : 600,
-                    color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                    color: active ? "#F97316" : "var(--text)",
+                    overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
                   }}>
                     {m.fromName || m.fromEmail}
                   </div>

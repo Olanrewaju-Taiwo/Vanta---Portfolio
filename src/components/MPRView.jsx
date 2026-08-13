@@ -254,7 +254,6 @@ function CompactCard({ idea, color, cfg, isExp, onClick }) {
       onMouseLeave={() => setHov(false)}
       style={{
         borderBottom: "1px solid var(--cardBorder)",
-        borderLeft: `3px solid ${hov ? color : color + "88"}`,
         padding: "11px 13px",
         cursor: "pointer",
         opacity: sun ? 0.45 : 1,

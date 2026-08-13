@@ -39,8 +39,6 @@ export default function ToastHost() {
             key={t.id}
             style={{
               background: "var(--card)",
-              border: `1px solid ${tone.border}`,
-              borderLeft: `3px solid ${tone.border}`,
               borderRadius: 12,
               boxShadow: "var(--cardShadowHover)",
               padding: "13px 14px",

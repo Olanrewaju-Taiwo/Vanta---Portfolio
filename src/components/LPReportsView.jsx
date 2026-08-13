@@ -88,7 +88,6 @@ function UpdateDetail({ id, onBack, onCompose, isSuperAdmin, dark }) {
 
       <div style={{
         ...card, marginBottom: 14, padding: "12px 16px",
-        borderLeft: `3px solid ${reviewed ? "var(--success)" : "var(--warning)"}`,
         background: reviewed ? "var(--successBg)" : "var(--warningBg)",
       }}>
         <div style={{ fontSize: 13, fontWeight: 700, color: reviewed ? "var(--success)" : "var(--warning)" }}>
@@ -110,7 +109,7 @@ function UpdateDetail({ id, onBack, onCompose, isSuperAdmin, dark }) {
       </div>
 
       {(e.flags ?? []).length > 0 && (
-        <div style={{ ...card, marginBottom: 14, borderLeft: "3px solid var(--danger)" }}>
+        <div style={{ ...card, marginBottom: 14 }}>
           <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 8, color: "var(--danger)" }}>Worth questioning</div>
           {e.flags.map((f, i) => (
             <div key={i} style={{ padding: "6px 0", borderBottom: "1px solid var(--cardBorder)" }}>
@@ -447,7 +446,6 @@ export default function LPReportsView({ isMobile, isEditor = false, isSuperAdmin
           {isEditor && (
             <div style={{
               ...card, marginBottom: 14, padding: "13px 16px",
-              borderLeft: `3px solid ${defaultTemplate ? "var(--success)" : "var(--accent)"}`,
             }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
                 <div style={{ minWidth: 0, flex: 1 }}>

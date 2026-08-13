@@ -1148,7 +1148,7 @@ Reply ONLY with valid JSON (no markdown):
 
                   {/* Inline guide questions */}
                   {guideOpen && (
-                    <div style={{ background: "var(--inputBg)", borderRadius: 8, padding: "10px 14px", marginBottom: 12, borderLeft: "3px solid var(--accent)" }}>
+                    <div style={{ background: "var(--inputBg)", borderRadius: 8, padding: "10px 14px", marginBottom: 12 }}>
                       <div style={{ fontSize: 11, fontWeight: 700, color: "var(--textMuted)", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: 8 }}>Scoring considerations</div>
                       <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 6 }}>
                         {c.guide.map((pt, j) => (

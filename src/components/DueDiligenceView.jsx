@@ -247,7 +247,7 @@ export default function DueDiligenceView({ portfolio, diligence, isEditor, onAdd
           The point of diligence is deciding whether a venture can advance, so
           that verdict belongs here rather than being re-derived in Pipeline. */}
       {gate && rows.length > 0 && (
-        <div style={{ ...card, marginBottom: 18, borderLeft: `3px solid ${gate.ready ? "var(--success)" : "var(--accent)"}` }}>
+        <div style={{ ...card, marginBottom: 18 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
             <div>
               <div style={{ fontSize: 15, fontWeight: 800 }}>

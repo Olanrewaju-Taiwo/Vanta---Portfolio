@@ -149,7 +149,7 @@ export default function EngagementTracker({
 
       {/* ── Log new engagement form ── */}
       {addingNew && isAdmin && (
-        <div style={{ ...card, marginBottom: 16, border: "1px solid var(--accent)40" }}>
+        <div style={{ ...card, marginBottom: 16 }}>
           <div style={{ fontWeight: 700, marginBottom: 14, fontSize: 15 }}>Log New Engagement</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 12 }}>
             {[
@@ -240,7 +240,6 @@ export default function EngagementTracker({
               key={e.id}
               style={{
                 ...card,
-                borderLeft: `3px solid ${statusColor[e.status] || "var(--cardBorder)"}`,
                 opacity: e.status === "Completed" ? 0.75 : 1,
               }}
             >

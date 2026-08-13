@@ -367,7 +367,7 @@ export default function PipelineView({
       </div>
 
       {showRules && (
-        <div style={{ ...card, padding: "14px 18px", marginBottom: 16, borderLeft: "3px solid var(--danger)" }}>
+        <div style={{ ...card, padding: "14px 18px", marginBottom: 16 }}>
           <div style={{ ...lbl, marginBottom: 6 }}>Formal kill rules — mandatory wind-down triggers</div>
           {EVO_KILL_RULES.map((r, i) => (
             <div key={i} style={{ fontSize: 13, color: "var(--textMuted)", lineHeight: 1.6 }}>• {r}</div>

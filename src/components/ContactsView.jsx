@@ -236,7 +236,6 @@ export default function ContactsView({ isMobile, isEditor = false, focusId, onFo
             <div style={{
               marginTop: 18, padding: "12px 16px", borderRadius: 10,
               background: isOverdue ? "var(--dangerBg)" : "var(--inputBg)",
-              borderLeft: `3px solid ${isOverdue ? "var(--danger)" : "var(--accent)"}`,
               display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap",
             }}>
               <div style={{ fontSize: 13.5 }}>

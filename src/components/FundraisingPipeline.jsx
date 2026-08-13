@@ -130,7 +130,7 @@ export default function FundraisingPipeline({
 
       {/* ── Add new round form ── */}
       {addingNew && isAdmin && (
-        <div style={{ ...card, marginBottom: 16, border: "1px solid var(--accent)40" }}>
+        <div style={{ ...card, marginBottom: 16 }}>
           <div style={{ fontWeight: 700, marginBottom: 14, fontSize: 15 }}>New Funding Round</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 12 }}>
             {[

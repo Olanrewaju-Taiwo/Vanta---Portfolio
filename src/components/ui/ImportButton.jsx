@@ -71,7 +71,6 @@ export default function ImportButton({ tab, onImport, label }) {
           fontSize: 12,
           padding: "6px 14px",
           color: "var(--accent)",
-          border: "1px solid var(--accent)40",
         }}
       >
         {loading ? "Loading…" : `↻ ${label || "Refresh from Sheet"}`}
