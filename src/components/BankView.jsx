@@ -68,10 +68,22 @@ function IdeaTile({ idea, lane, selected, onSelect }) {
         outline: selected ? `2px solid ${tone.fg}` : "none",
         outlineOffset: -2,
         transform: hover ? "translateY(-2px)" : "translateY(0)", transition: "all .16s ease",
+        // A grid item defaults to min-width:auto, meaning it refuses to shrink
+        // below the widest unbreakable thing inside it. One long title was
+        // therefore forcing the whole tile wider than its lane, and the lane's
+        // overflow:hidden was slicing the text off mid-word.
+        minWidth: 0, maxWidth: "100%", overflow: "hidden",
       }}
     >
-      <div style={{ display: "flex", gap: 8, alignItems: "flex-start", justifyContent: "space-between" }}>
-        <span style={{ fontSize: 13.5, lineHeight: 1.35, fontWeight: 800 }}>{idea.name || "Untitled idea"}</span>
+      <div style={{ display: "flex", gap: 8, alignItems: "flex-start", justifyContent: "space-between", minWidth: 0 }}>
+        <span style={{
+          fontSize: 13.5, lineHeight: 1.35, fontWeight: 800, minWidth: 0,
+          // Two lines, then ellipsis. Titles here run to "Colllect Wise —
+          // AI-driven consumer debt negotiation platform", which needs to wrap
+          // rather than be cut, but not at the cost of ragged tile heights.
+          display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
+          overflow: "hidden", overflowWrap: "anywhere",
+        }}>{idea.name || "Untitled idea"}</span>
         <span style={{ width: 8, height: 8, marginTop: 5, flexShrink: 0, borderRadius: "50%", background: toneOf(lane).fg }} />
       </div>
       <div style={{ fontSize: 11, color: "var(--textDim)", marginTop: 5, minHeight: 16 }}>
@@ -91,7 +103,7 @@ function IdeaTile({ idea, lane, selected, onSelect }) {
           {idea.ideaNode}
         </div>
       )}
-      <p style={{ fontSize: 11.5, lineHeight: 1.5, color: "var(--textMuted)", margin: "10px 0 12px", display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+      <p style={{ fontSize: 11.5, lineHeight: 1.5, color: "var(--textMuted)", margin: "10px 0 12px", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", overflowWrap: "anywhere", minWidth: 0 }}>
         {summary}
       </p>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, borderTop: "1px solid var(--cardBorder)", paddingTop: 10 }}>
@@ -211,11 +223,27 @@ export default function BankView({
           No ideas match these filters.
         </div>
       ) : (
-        <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: 16, alignItems: "start" }}>
+        /*
+         * auto-fill, not auto-fit.
+         *
+         * auto-fit collapses tracks that have no content, so on a narrow
+         * screen the four lanes were squeezed into whatever fitted rather than
+         * dropping to fewer columns cleanly. auto-fill keeps the track sizing
+         * honest, and the wider floor stops a lane getting so narrow that a
+         * two-word title needs three lines.
+         */
+        <section style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))",
+          gap: 16, alignItems: "start",
+        }}>
           {LANES.map((lane) => {
             const ideas = filtered.filter((idea) => normaliseResult(idea) === lane.key);
             return (
-              <div key={lane.key} style={{ background: toneOf(lane).bg, borderRadius: 16, padding: 12, minHeight: 180 }}>
+              // minWidth:0 for the same reason as the tile: without it the
+              // lane inherits the widest thing inside it as a floor and the
+              // 1fr track stops meaning anything.
+              <div key={lane.key} style={{ background: toneOf(lane).bg, borderRadius: 16, padding: 12, minHeight: 180, minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "3px 3px 12px" }}>
                   <span style={{ color: toneOf(lane).fg, fontSize: 12, fontWeight: 900 }}>{lane.label}</span>
                   <span style={{ color: toneOf(lane).fg, fontSize: 11, fontWeight: 800 }}>{ideas.length}</span>
