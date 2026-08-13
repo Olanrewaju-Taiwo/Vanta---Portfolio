@@ -356,8 +356,25 @@ http.route({
     const triageAddresses = (process.env.INFO_ROOM_ADDRESSES ?? "info@")
       .split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 
-    const envelope = `${f.to ?? ""} ${f.cc ?? ""}`.toLowerCase();
-    const matched = triageAddresses.find((addr) => envelope.includes(addr));
+    /*
+     * Match against the SMTP envelope as well as the headers.
+     *
+     * An Exchange mail flow rule delivers by BCC, and a BCC recipient by
+     * definition does not appear in any header. The To: header usually still
+     * reads info@ for mail sent there directly, but not for a message that
+     * reached the mailbox as a BCC or through a distribution list — those
+     * would miss the Info Room and fall through to the CRM path, which is the
+     * failure this feature exists to prevent. Inbound Parse sends the real
+     * RCPT TO in `envelope`, so that is the authoritative field.
+     */
+    let envelopeTo = "";
+    try {
+      const env = f.envelope ? JSON.parse(f.envelope) : null;
+      if (env) envelopeTo = [env.to ?? [], env.from ?? ""].flat().join(" ");
+    } catch { /* malformed envelope is not a reason to drop the message */ }
+
+    const recipients = `${f.to ?? ""} ${f.cc ?? ""} ${envelopeTo}`.toLowerCase();
+    const matched = triageAddresses.find((addr) => recipients.includes(addr));
 
     // Attachments are the other trigger. A deck posted to a named mailbox is
     // still a submission, and the CRM path has nowhere to put a file.

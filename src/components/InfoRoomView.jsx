@@ -349,6 +349,56 @@ function MessageDetail({ id, ventures, isEditor, onGone }) {
   );
 }
 
+// ── Feed health ──────────────────────────────────────────────────────────────
+
+/**
+ * Whether mail is still arriving.
+ *
+ * Delivery rests on a mail flow rule in Exchange, and a rule fails by going
+ * quiet — no error, no bounce, just an inbox that stops filling. Without this
+ * strip, "nothing new today" and "the feed broke a fortnight ago" look
+ * identical, and the second one only gets noticed when someone asks why their
+ * submission was ignored.
+ *
+ * The thresholds are deliberately loose. A shared inbox can legitimately be
+ * quiet over a weekend, so this reports a fact and raises its voice slowly
+ * rather than crying wolf at the first idle day.
+ */
+function FeedHealth({ lastReceivedAt, total }) {
+  if (total === undefined) return null;
+
+  const hours = lastReceivedAt ? (Date.now() - lastReceivedAt) / 3600000 : null;
+  const stale = hours !== null && hours > 96;
+  const never = !lastReceivedAt;
+
+  if (!never && !stale) {
+    return (
+      <div style={{ fontSize: 12, color: "var(--textMuted)", marginBottom: 14 }}>
+        Last message received{" "}
+        {hours < 1 ? "under an hour ago"
+          : hours < 24 ? `${Math.round(hours)} hours ago`
+          : `${Math.round(hours / 24)} days ago`}.
+      </div>
+    );
+  }
+
+  return (
+    <div style={{
+      ...card, marginBottom: 14, padding: "13px 16px",
+      borderLeft: "3px solid #F97316", fontSize: 13, lineHeight: 1.65,
+    }}>
+      <div style={{ fontWeight: 700, marginBottom: 3 }}>
+        {never ? "No mail has reached the Info Room yet" : "Nothing has arrived in over four days"}
+      </div>
+      <div style={{ color: "var(--textMuted)" }}>
+        {never
+          ? "Mail reaches Vanta through an Exchange mail flow rule on info@trium.ng. Until that rule is in place this room stays empty — it is not a fault in the app."
+          : "That may just be a quiet spell. If it looks wrong, check the Exchange mail flow rule on info@trium.ng is still enabled — a rule that stops forwarding does so silently."}
+      </div>
+    </div>
+  );
+}
+
 // ── View ─────────────────────────────────────────────────────────────────────
 
 export default function InfoRoomView({ isEditor = false, portfolio = [], isMobile = false }) {
@@ -384,9 +434,11 @@ export default function InfoRoomView({ isEditor = false, portfolio = [], isMobil
   return (
     <div>
       <div style={{ fontSize: 26, fontWeight: 700, marginBottom: 4 }}>Info Room</div>
-      <div style={{ fontSize: 14, color: "var(--textMuted)", marginBottom: 18 }}>
+      <div style={{ fontSize: 14, color: "var(--textMuted)", marginBottom: 14 }}>
         Everything sent to the shared inbox, held for triage. Nothing is filed until you decide where it goes.
       </div>
+
+      <FeedHealth lastReceivedAt={counts.lastReceivedAt} total={counts.total} />
 
       <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap", alignItems: "center" }}>
         {STATUSES.map((s) => (

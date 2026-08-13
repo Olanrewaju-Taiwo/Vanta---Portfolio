@@ -223,8 +223,20 @@ export const counts = query({
     await requireAuth(ctx);
     const all = await ctx.db.query("inboxMessages").withIndex("by_received").take(2000);
     const by = (s: string) => all.filter((r) => r.status === s).length;
+
+    /*
+     * When mail last arrived.
+     *
+     * Delivery depends on a mail flow rule in Exchange, and the failure mode
+     * of a rule is silence — it stops and the inbox simply looks quiet. An
+     * empty queue and a broken pipe are indistinguishable without this, so
+     * the last arrival is surfaced rather than left to be inferred.
+     */
+    const lastReceivedAt = all.reduce((m, r) => Math.max(m, r.receivedAt ?? 0), 0) || null;
+
     return {
       total: all.length,
+      lastReceivedAt,
       new: by("new"),
       read: by("read"),
       actioned: by("actioned"),
