@@ -102,7 +102,12 @@ export const pushEntry = action({
      */
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Your session has expired. Sign in again.");
-    const role = await ctx.runQuery(api.userRoles.getCurrentRole, {});
+
+    // getCurrentRole returns the userRoles *document*, not a role string —
+    // comparing the record to "admin" was never true, so every caller was
+    // refused regardless of their actual rights.
+    const roleRow: { role?: string } | null = await ctx.runQuery(api.userRoles.getCurrentRole, {});
+    const role = roleRow?.role;
     if (role !== "admin" && role !== "superAdmin") {
       throw new Error("You need admin rights to send an idea to Monday.");
     }
