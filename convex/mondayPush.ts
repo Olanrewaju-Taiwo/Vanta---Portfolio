@@ -15,8 +15,7 @@
  */
 import { action, internalMutation } from "./_generated/server";
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
-import { requireEditor } from "./authz";
+import { internal, api } from "./_generated/api";
 
 const API = "https://api.monday.com/v2";
 
@@ -83,7 +82,20 @@ export const pushEntry = action({
     entry:   v.any(),
   },
   handler: async (ctx, args): Promise<{ itemId: string; url: string | null; filled: string[]; skipped: string[] }> => {
-    await requireEditor(ctx);
+    /**
+     * Authorisation via a query, not requireEditor.
+     *
+     * requireEditor reads userRoles through ctx.db, and an action has no
+     * database handle — calling it here threw before a single line of the push
+     * ran, which is what surfaced as a bare "Server Error". Actions check
+     * permissions by running a query that does have db access.
+     */
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Your session has expired. Sign in again.");
+    const role = await ctx.runQuery(api.userRoles.getCurrentRole, {});
+    if (role !== "admin" && role !== "superAdmin") {
+      throw new Error("You need admin rights to send an idea to Monday.");
+    }
 
     const token = process.env.MONDAY_API_TOKEN;
     if (!token) throw new Error("Monday is not connected. Set MONDAY_API_TOKEN on the deployment first.");

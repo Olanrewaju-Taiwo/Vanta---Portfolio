@@ -45,6 +45,34 @@ export const list = query({
  * Deduped on name like every other intake path, so re-uploading a deck
  * enriches the existing record rather than creating a twin.
  */
+/**
+ * Intake field names that differ from the portfolio's.
+ *
+ * The upload form and the old assessQueue table grew their own vocabulary —
+ * `monetization`, `submitter`, `additional` — while the portfolio calls the
+ * same things `expectedRevenue`, `submitterName` and `additionalContext`.
+ * Convex validates on insert, so an unmapped name is not silently dropped: the
+ * whole write is rejected. Renaming here keeps that failure impossible rather
+ * than relying on every caller to remember.
+ */
+const INTAKE_FIELD_ALIASES: Record<string, string> = {
+  monetization: "expectedRevenue",
+  submitter:    "submitterName",
+  additional:   "additionalContext",
+  monetisation: "expectedRevenue",
+};
+
+export function normaliseIntakeFields(fields: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(fields ?? {})) {
+    if (val === undefined || val === null || val === "") continue;
+    const mapped = INTAKE_FIELD_ALIASES[key] ?? key;
+    // A real value already under the correct name wins over an alias.
+    if (out[mapped] === undefined) out[mapped] = val;
+  }
+  return out;
+}
+
 export const addFromIntake = mutation({
   args: {
     name:        v.string(),
@@ -68,7 +96,7 @@ export const addFromIntake = mutation({
       existing = all.find((p) => (p.name || "").toLowerCase().trim() === name.toLowerCase()) ?? null;
     }
 
-    const clean = stripNulls(args.fields ?? {});
+    const clean = normaliseIntakeFields(args.fields ?? {});
     const file = stripNulls({
       sourceFileId: args.sourceFileId,
       sourceFileName: args.sourceFileName,

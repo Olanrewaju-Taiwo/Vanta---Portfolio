@@ -756,7 +756,7 @@ Reply ONLY with valid JSON (no markdown):
         added++;
       }
       notifyDialog({ title: "Upload complete", message: `${added} idea${added > 1 ? "s" : ""} added to the assessment queue.`, tone: "success" });
-    } catch (e) { notifyDialog({ title: "Upload failed", message: e.message, tone: "danger" }); }
+    } catch (e) { notifyDialog({ title: "Upload failed", message: friendlyError(e), tone: "danger" }); }
     e.target.value = "";
   };
 
@@ -862,7 +862,7 @@ Reply ONLY with valid JSON (no markdown):
         body: JSON.stringify({ base64, mimeType: file.type, filename: file.name }),
       });
       const data = await res.json();
-      if (data.error) { notifyDialog({ title: "Could not read the document", message: data.error, tone: "danger" }); return; }
+      if (data.error) { notifyDialog({ title: "Could not read the document", message: friendlyError(data.error), tone: "danger" }); return; }
       const f = data.fields || {};
       setManual({
         name:             f.name             || file.name.replace(/\.[^.]+$/, ""),
@@ -878,7 +878,7 @@ Reply ONLY with valid JSON (no markdown):
       });
       setShowManual(true);
     } catch (err) {
-      notifyDialog({ title: "Could not read the document", message: err.message, tone: "danger" });
+      notifyDialog({ title: "Could not read the document", message: friendlyError(err), tone: "danger" });
     } finally {
       setFileUploading(false);
     }

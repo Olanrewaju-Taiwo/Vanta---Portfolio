@@ -61,7 +61,28 @@ export function friendlyError(err) {
 
   // Pull the message out of Convex's wrapper.
   const inner = raw.match(/Uncaught (?:Error|ConvexError):\s*([^\n]+)/)?.[1] ?? raw.split("\n")[0];
-  const clean = inner.replace(/\s+at\s+\w+.*$/, "").replace(/\[Request ID:[^\]]*\]\s*/, "").trim();
+  const clean = inner
+    .replace(/\s+at\s+\w+.*$/, "")
+    .replace(/\[Request ID:[^\]]*\]\s*/, "")
+    // Convex prefixes failures with the function that threw, e.g.
+    // "[CONVEX A(mondayPush:pushEntry)] Server Error". That names our
+    // internals and tells the reader nothing they can act on.
+    .replace(/\[CONVEX [A-Z]?\([^)]*\)\]\s*/gi, "")
+    .replace(/^Server Error\s*/i, "")
+    .trim();
+
+  /**
+   * A failure with no message of its own.
+   *
+   * Once the Convex wrapper is stripped, an unhandled server-side exception
+   * leaves either nothing or the bare words "Server Error" — which is the
+   * worst thing to show someone: it reads as the product being broken rather
+   * than one action having failed, and offers no way forward. The real detail
+   * is in the Convex logs, where it is useful; here it only causes alarm.
+   */
+  if (!clean || /^server error$/i.test(clean) || /^\[?CONVEX/i.test(clean)) {
+    return "That didn't go through. Nothing was changed — please try again in a moment.";
+  }
 
   if (/super admin only/i.test(clean)) return "Only a super admin can delete records.";
   if (/editor only/i.test(clean))      return "You need edit rights to make this change.";
