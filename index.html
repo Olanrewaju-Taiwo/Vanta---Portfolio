@@ -187,6 +187,20 @@
       font-size:15px;
     }
 
+    /* Material Symbols works by ligature: the element contains the literal
+       word "dashboard" and the font draws an icon over it. Until that font
+       arrives the browser has nothing to substitute, so it renders the word —
+       turning the navigation into a column of scattered lowercase labels on a
+       slow connection, which is what users were seeing.
+
+       display=block on the font request gives a short block period and then
+       gives up and shows the text; on a bad network that window is exceeded
+       routinely. Hiding the glyph until the font is confirmed loaded keeps the
+       layout's shape — the box still occupies its space — and fills it in when
+       ready, rather than showing a wrong thing first. */
+    .material-symbols-outlined{ visibility:hidden }
+    html.icons-ready .material-symbols-outlined{ visibility:visible }
+
     /* A select's dropdown is painted by the OS, outside the page. It cannot
        use --inputBg, which is translucent in dark mode, so it fell back to a
        system-white popup while still inheriting the field's near-white text —
@@ -436,6 +450,29 @@
       @page{margin:16mm}
     }
   </style>
+  <script>
+    /**
+     * Reveal icons once the Material Symbols font is actually usable.
+     *
+     * The CSS above hides the glyph spans so their ligature names never show
+     * as text. This is what turns them back on, and it is deliberately
+     * generous about failing open: if the Font Loading API is missing, the
+     * request fails, or the network simply never delivers, the class is added
+     * anyway. Icons drawn as words are ugly; icons that are invisible forever
+     * are a broken navigation, so the timeout is the safety net that keeps the
+     * worse outcome impossible.
+     */
+    (function () {
+      var reveal = function () { document.documentElement.classList.add("icons-ready"); };
+      if (document.fonts && document.fonts.load) {
+        document.fonts.load('24px "Material Symbols Outlined"').then(reveal).catch(reveal);
+        // Never leave the nav iconless because a font host is slow or blocked.
+        setTimeout(reveal, 6000);
+      } else {
+        reveal();
+      }
+    })();
+  </script>
 </head>
 <body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body>
 </html>

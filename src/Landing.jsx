@@ -241,13 +241,21 @@ export default function Landing() {
         The form now takes the remaining height and centres in it, so the one
         thing anyone comes here to do sits where the eye lands.
       */}
+      {/*
+        Centred with auto margins, not justify-content.
+        `justify-content: center` on a scrolling flex container clips the
+        overflow at *both* ends and makes the clipped part unreachable — which
+        is exactly why the line under the sign-in button was cut off on a
+        phone. An auto margin centres while there is room and collapses to zero
+        when there is not, so the content stays scrollable to its last pixel.
+      */}
       <section style={{
-        position:"relative", zIndex:10, width:"100%", maxWidth:440,
-        margin:"0 auto", padding: isMobile ? "20px" : "24px",
-        flex:1, minHeight:0,
-        display:"flex", flexDirection:"column", justifyContent:"center",
-        overflowY:"auto",
+        position:"relative", zIndex:10, width:"100%",
+        flex:1, minHeight:0, overflowY:"auto",
+        display:"flex", flexDirection:"column",
+        padding: isMobile ? "16px 18px 24px" : "24px",
       }}>
+        <div style={{ width:"100%", maxWidth:440, margin:"auto" }}>
 
         <div style={{ background:"#111111", border:"1px solid rgba(255,255,255,0.07)", borderRadius:20, overflow:"hidden", boxShadow:"0 32px 80px rgba(0,0,0,0.6), 0 0 0 1px rgba(249,115,22,0.04)" }}>
 
@@ -434,9 +442,10 @@ export default function Landing() {
           </div>
         </div>
 
-        <p style={{ fontSize:11, color:"rgba(255,255,255,0.18)", marginTop:18, textAlign:"center", letterSpacing:0.3 }}>
-          Access restricted to authorised Trium team members only
-        </p>
+          <p style={{ fontSize:11, color:"rgba(255,255,255,0.28)", margin:"18px 0 0", textAlign:"center", letterSpacing:0.3 }}>
+            Access restricted to authorised Trium team members only
+          </p>
+        </div>
       </section>
 
 
