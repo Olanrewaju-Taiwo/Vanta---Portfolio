@@ -337,6 +337,7 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   const clearAllAssessments  = useMutation(api.assessments.clearAll);
   const addToQueueMut        = useMutation(api.assessQueue.add);
   const uploadUrlMut         = useMutation(api.assessQueue.generateUploadUrl);
+  const addFromIntakeMut     = useMutation(api.portfolio.addFromIntake);
   const pushToMondayAct      = useAction(api.mondayPush.pushEntry);
   const removeFromQueueMut   = useMutation(api.assessQueue.remove);
 
@@ -394,6 +395,9 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   const [fileUploading, setFileUploading] = useState(false);
   const [pendingFile,  setPendingFile]  = useState(null);
   const [pushingId,    setPushingId]    = useState(null);
+  const [origination,  setOrigination]  = useState("External");
+  const [methodFor,    setMethodFor]    = useState(null);
+  const [customOrigination, setCustomOrigination] = useState("");
 
   // ── Derived queue ──────────────────────────────────────────────────────────
   // Portfolio ideas that haven't been fully assessed
@@ -430,6 +434,21 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
    * Built from what is actually in the queue rather than a fixed list, so a
    * new node appears the moment one submits.
    */
+  /**
+   * Channels already in use, plus the ones worth offering from the start.
+   *
+   * Read from the portfolio rather than hardcoded so the list reflects how
+   * ideas have actually been arriving, and a channel someone adds once is
+   * there for everyone next time.
+   */
+  const originationOptions = useMemo(() => {
+    const seen = new Set(
+      portfolio.map((p) => (p.origination || "").trim()).filter(Boolean),
+    );
+    for (const d of ["External", "Trium Internal", "Ecosystem Referral", "Partner", "Inbound Email"]) seen.add(d);
+    return [...seen].sort((a, b) => (a === "External" ? -1 : b === "External" ? 1 : a.localeCompare(b)));
+  }, [portfolio]);
+
   const queueNodes = useMemo(
     () => ["All", ...new Set(baseQueue.map((q) => (q.ideaNode || "").trim()).filter(Boolean))].sort(
       (a, b) => (a === "All" ? -1 : b === "All" ? 1 : a.localeCompare(b)),
@@ -744,14 +763,37 @@ Reply ONLY with valid JSON (no markdown):
   // ── Add manual idea ────────────────────────────────────────────────────────
   const addManual = async () => {
     if (!manual.name.trim()) return;
-    // The uploaded document travels with the entry it was parsed from. Blank
-    // fields are saved blank — an unanswered question is a fact about the
-    // submission, and inventing filler would be worse than leaving the gap.
-    await addToQueueMut({ item: { ...manual, ...(pendingFile ?? {}) } });
-    setManual({ name: "", sector: "", submitter: "", description: "", problem: "",
-      solution: "", targetCustomer: "", goToMarket: "", monetization: "", similarSolutions: "" });
-    setPendingFile(null);
-    setShowManual(false);
+    const { name, ...fields } = manual;
+    try {
+      /**
+       * Filed into the Idea Bank, not a separate queue table.
+       *
+       * Uploads used to go to `assessQueue`, which the Idea Bank does not
+       * read — so an uploaded deck showed up in the assessment queue and
+       * nowhere else. Same destination as a Monday submission now, so an idea
+       * behaves the same way whichever door it came through.
+       *
+       * The document travels with it. Blank fields save blank: an unanswered
+       * question is a fact about the submission, and filler would be worse
+       * than the gap.
+       */
+      await addFromIntakeMut({
+        name: name.trim(),
+        fields,
+        origination: origination === "__custom" ? customOrigination.trim() : origination,
+        sourceFileId:   pendingFile?.fileId,
+        sourceFileName: pendingFile?.fileName,
+        sourceFileType: pendingFile?.fileType,
+      });
+      toastSuccess("Added to the Idea Bank", "Awaiting assessment, and in the assessment queue.");
+      setManual({ name: "", sector: "", submitter: "", description: "", problem: "",
+        solution: "", targetCustomer: "", goToMarket: "", monetization: "", similarSolutions: "" });
+      setPendingFile(null);
+      setCustomOrigination("");
+      setShowManual(false);
+    } catch (err) {
+      toastError("Could not add the idea", friendlyError(err));
+    }
   };
 
   /** Push a queued entry onto the Monday board. */
@@ -950,6 +992,30 @@ Reply ONLY with valid JSON (no markdown):
               </div>
             ))}
           </div>
+          {/*
+            Origination channel — where the idea came from, which is a
+            different question from which idea node owns it. Options are drawn
+            from the channels already in the portfolio so the vocabulary stays
+            consistent, with a free-text escape for one that does not exist
+            yet. Defaults to External, which is what an upload usually is.
+          */}
+          <div style={{ marginTop: 14, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 12 }}>
+            <div>
+              <div style={lbl}>Origination channel</div>
+              <select style={IS} value={origination} onChange={(e) => setOrigination(e.target.value)}>
+                {originationOptions.map((o) => <option key={o} value={o}>{o}</option>)}
+                <option value="__custom">Add a new channel…</option>
+              </select>
+            </div>
+            {origination === "__custom" && (
+              <div>
+                <div style={lbl}>New channel name</div>
+                <input style={IS} value={customOrigination} onChange={(e) => setCustomOrigination(e.target.value)}
+                       placeholder="e.g. Accelerator referral" />
+              </div>
+            )}
+          </div>
+
           {/* Confirms the document is being kept, and says plainly that gaps
               are allowed — the parser rarely fills every field, and leaving
               one blank is a legitimate answer rather than an unfinished form. */}
@@ -1178,12 +1244,37 @@ Reply ONLY with valid JSON (no markdown):
                   )
                 )}
 
-                <button onClick={() => startManualAssess(idea)} style={{ ...btn(false), fontSize: 13, border: "1px solid var(--cardBorder)" }}>
-                  Manual →
-                </button>
-                <button onClick={() => startAssess(idea)} style={{ ...btn(true), fontSize: 13 }}>
-                  AI + Human →
-                </button>
+                {/*
+                  One action, method chosen after.
+
+                  Two buttons made the row ask "which method?" before it asked
+                  "assess this?" — a reviewer scanning the queue is deciding
+                  what to work on, not how, and the method only matters once
+                  they have picked something. Expanding in place also puts the
+                  choice next to the idea it applies to.
+                */}
+                {methodFor === idea.id ? (
+                  <>
+                    <button onClick={() => { setMethodFor(null); startManualAssess(idea); }}
+                            style={{ ...btn(false), fontSize: 12.5 }}
+                            title="Score it yourself against the criteria.">
+                      Score manually
+                    </button>
+                    <button onClick={() => { setMethodFor(null); startAssess(idea); }}
+                            style={{ ...btn(true), fontSize: 12.5 }}
+                            title="Claude pre-scores from the idea's detail, then you review and adjust every criterion.">
+                      AI-assisted
+                    </button>
+                    <button onClick={() => setMethodFor(null)}
+                            style={{ ...btn(false, false, true), fontSize: 12.5 }}>
+                      Cancel
+                    </button>
+                  </>
+                ) : (
+                  <button onClick={() => setMethodFor(idea.id)} style={{ ...btn(true), fontSize: 13 }}>
+                    Assess →
+                  </button>
+                )}
               </div>
             </div>
           ))}

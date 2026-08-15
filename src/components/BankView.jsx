@@ -348,6 +348,7 @@ export default function BankView({
               padding: "14px 16px", borderRadius: 12, background: "var(--bgSub)", marginBottom: 18,
             }}>
               <Detail label="Idea node" value={selectedIdea.ideaNode} accent />
+              <Detail label="Origination" value={selectedIdea.origination} />
               <Detail label="Submitted by" value={selectedIdea.submitterName} />
               <Detail label="Email" value={selectedIdea.submitterEmail} />
               <Detail label="Team / group email" value={selectedIdea.submitterTeam} />
@@ -374,6 +375,28 @@ export default function BankView({
             <Detail label="Current evidence / milestones" value={selectedIdea.milestones} />
             <Detail label="Regulatory consideration" value={selectedIdea.regulatoryFlag} />
           </div>}
+
+          {/* The document this idea was parsed from, held in Convex storage.
+              The extraction is a reading of it; being able to open the source
+              is what makes the reading checkable. */}
+          {selectedIdea.sourceFileUrl && (
+            <div style={{ marginTop: 18, paddingTop: 18, borderTop: "1px solid var(--cardBorder)" }}>
+              <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: ".8px", textTransform: "uppercase", color: "var(--textDim)", marginBottom: 8 }}>
+                Source document
+              </div>
+              <a href={selectedIdea.sourceFileUrl} target="_blank" rel="noreferrer"
+                 style={{
+                   display: "inline-flex", alignItems: "center", gap: 9, padding: "9px 12px",
+                   borderRadius: 9, background: "var(--inputBg)", color: "var(--text)",
+                   textDecoration: "none", fontSize: 12.5,
+                 }}>
+                <Icon name={/\.pdf$/i.test(selectedIdea.sourceFileName || "") ? "picture_as_pdf"
+                  : /\.(pptx?|key)$/i.test(selectedIdea.sourceFileName || "") ? "slideshow" : "description"}
+                  size={17} style={{ color: "#F97316" }} />
+                {selectedIdea.sourceFileName || "Open the source document"}
+              </a>
+            </div>
+          )}
 
           {/* Files from the submission form. Openable, which is the whole
               point — these used to be URLs inside a paragraph of notes. */}

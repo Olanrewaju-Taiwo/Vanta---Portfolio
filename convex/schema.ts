@@ -210,6 +210,10 @@ export default defineSchema({
     // flattened into the notes blob, which is where they used to go — a URL
     // inside a paragraph of free text is not a link anyone can click.
     attachmentUrls:   v.optional(v.array(v.string())),
+    /** The deck or document an uploaded idea was parsed from, in Convex storage. */
+    sourceFileId:     v.optional(v.id("_storage")),
+    sourceFileName:   v.optional(v.string()),
+    sourceFileType:   v.optional(v.string()),
     submissionType:   v.optional(v.string()),
     ideaNode:         v.optional(v.string()),
 

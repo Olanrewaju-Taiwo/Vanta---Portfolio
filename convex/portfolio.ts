@@ -15,12 +15,101 @@ export const list = query({
   args: {},
   handler: async (ctx) => {
     await requireAuth(ctx);
-    const rows = await ctx.db.query("portfolio").take(LIST_CAP + 1);
+    let rows = await ctx.db.query("portfolio").take(LIST_CAP + 1);
     if (rows.length > LIST_CAP) {
       console.warn(`[portfolio] exceeded ${LIST_CAP} rows on a full-list read; showing the first ${LIST_CAP}.`);
-      return rows.slice(0, LIST_CAP);
+      rows = rows.slice(0, LIST_CAP);
     }
-    return rows;
+
+    // Signed URLs only for the rows that carry a file. Minting one per row
+    // would be a storage round trip for every initiative in the book to serve
+    // the handful that were uploaded from a document.
+    return await Promise.all(rows.map(async (r) => (
+      r.sourceFileId
+        ? { ...r, sourceFileUrl: await ctx.storage.getUrl(r.sourceFileId) }
+        : r
+    )));
+  },
+});
+
+/**
+ * File an idea that arrived by upload or by hand into the Idea Bank.
+ *
+ * The same destination the Monday webhook writes to, and deliberately so.
+ * Uploaded ideas used to go into `assessQueue`, a table the Idea Bank does not
+ * read — so an uploaded deck appeared in the assessment queue and nowhere
+ * else, and the bank was not the record of ideas it claims to be. One
+ * destination means one set of rules about where an idea sits and how it
+ * moves, whichever door it came through.
+ *
+ * Deduped on name like every other intake path, so re-uploading a deck
+ * enriches the existing record rather than creating a twin.
+ */
+export const addFromIntake = mutation({
+  args: {
+    name:        v.string(),
+    fields:      v.any(),
+    origination: v.optional(v.string()),
+    sourceFileId:   v.optional(v.id("_storage")),
+    sourceFileName: v.optional(v.string()),
+    sourceFileType: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await requireEditor(ctx);
+    const name = args.name.trim();
+    if (!name) throw new Error("An idea needs a name.");
+
+    let existing = await ctx.db
+      .query("portfolio")
+      .withIndex("by_name", (q) => q.eq("name", name))
+      .first();
+    if (!existing) {
+      const all = await ctx.db.query("portfolio").take(LIST_CAP);
+      existing = all.find((p) => (p.name || "").toLowerCase().trim() === name.toLowerCase()) ?? null;
+    }
+
+    const clean = stripNulls(args.fields ?? {});
+    const file = stripNulls({
+      sourceFileId: args.sourceFileId,
+      sourceFileName: args.sourceFileName,
+      sourceFileType: args.sourceFileType,
+    });
+
+    if (existing) {
+      // Fill blanks rather than overwrite — a reviewer's edits outrank a
+      // re-parse of the same document.
+      const patch: Record<string, unknown> = { ...file };
+      for (const [k, val] of Object.entries(clean)) {
+        if (val === "" || (existing as Record<string, unknown>)[k]) continue;
+        patch[k] = val;
+      }
+      if (Object.keys(patch).length) await ctx.db.patch(existing._id, patch);
+      return { status: "duplicate" as const, id: existing._id };
+    }
+
+    const id = await ctx.db.insert("portfolio", {
+      name,
+      ...clean,
+      ...file,
+      // Queued, not merely unassessed: an upload is somebody asking for this
+      // to be looked at, which is what puts it in the assessment queue.
+      assessmentStatus: "queued",
+      portfolioTab: "bank",
+      stage: "Idea",
+      phase: "Awaiting Review",
+      rag: "Amber",
+      origination: args.origination?.trim() || "External",
+      source: "external",
+      submissionType: "upload",
+      ingestedAt: Date.now(),
+    });
+
+    await emitEvent(ctx, {
+      type: "idea.submitted", entity: "portfolio", entityId: id, entityName: name,
+      payload: { source: "upload", origination: args.origination },
+    });
+
+    return { status: "created" as const, id };
   },
 });
 
