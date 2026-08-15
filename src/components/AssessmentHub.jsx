@@ -25,7 +25,7 @@
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import * as XLSX from "xlsx";
-import { useQuery, useMutation } from "convex/react";
+import { useQuery, useMutation, useAction } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { callClaude, parseJSON, authFetch } from "../utils.js";
 import { card, cardSm, IS, lbl, btn } from "../styles.js";
@@ -336,6 +336,8 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   const clearByIdeaMut       = useMutation(api.assessments.clearByIdea);
   const clearAllAssessments  = useMutation(api.assessments.clearAll);
   const addToQueueMut        = useMutation(api.assessQueue.add);
+  const uploadUrlMut         = useMutation(api.assessQueue.generateUploadUrl);
+  const pushToMondayAct      = useAction(api.mondayPush.pushEntry);
   const removeFromQueueMut   = useMutation(api.assessQueue.remove);
 
   const assessments       = cvxAssessments ?? [];
@@ -390,6 +392,8 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   const importRef = useRef();
   const fileRef   = useRef();
   const [fileUploading, setFileUploading] = useState(false);
+  const [pendingFile,  setPendingFile]  = useState(null);
+  const [pushingId,    setPushingId]    = useState(null);
 
   // ── Derived queue ──────────────────────────────────────────────────────────
   // Portfolio ideas that haven't been fully assessed
@@ -740,10 +744,30 @@ Reply ONLY with valid JSON (no markdown):
   // ── Add manual idea ────────────────────────────────────────────────────────
   const addManual = async () => {
     if (!manual.name.trim()) return;
-    await addToQueueMut({ item: { ...manual } });
+    // The uploaded document travels with the entry it was parsed from. Blank
+    // fields are saved blank — an unanswered question is a fact about the
+    // submission, and inventing filler would be worse than leaving the gap.
+    await addToQueueMut({ item: { ...manual, ...(pendingFile ?? {}) } });
     setManual({ name: "", sector: "", submitter: "", description: "", problem: "",
       solution: "", targetCustomer: "", goToMarket: "", monetization: "", similarSolutions: "" });
+    setPendingFile(null);
     setShowManual(false);
+  };
+
+  /** Push a queued entry onto the Monday board. */
+  const pushToMonday = async (entry) => {
+    setPushingId(entry._id);
+    try {
+      const res = await pushToMondayAct({ id: entry._id, entry });
+      const detail = [
+        res.filled.length ? `${res.filled.length} columns filled` : null,
+        res.skipped.length ? `${res.skipped.length} left blank` : null,
+      ].filter(Boolean).join(" · ");
+      toastSuccess("Sent to Monday", detail || "Item created on the board.");
+    } catch (err) {
+      toastError("Could not send to Monday", friendlyError(err));
+    }
+    setPushingId(null);
   };
 
   // ── File upload (PDF / DOCX / PPTX) → parse via Claude → prefill form ──────
@@ -771,6 +795,25 @@ Reply ONLY with valid JSON (no markdown):
         reader.onerror = () => reject(new Error("File read error"));
         reader.readAsDataURL(file);
       });
+
+      /**
+       * Keep the document, not just what was read out of it.
+       *
+       * The file used to be posted to the parser and then dropped, so the deck
+       * an assessment was based on existed nowhere afterwards. An extraction is
+       * a reading of a source, and a reading nobody can check against its
+       * source is not evidence. Stored before parsing, so a parser failure
+       * still leaves the file in hand.
+       */
+      const uploadUrl = await uploadUrlMut();
+      const stored = await fetch(uploadUrl, {
+        method: "POST",
+        headers: { "Content-Type": file.type || "application/octet-stream" },
+        body: file,
+      });
+      const { storageId } = await stored.json();
+      setPendingFile({ fileId: storageId, fileName: file.name, fileType: file.type, fileSize: file.size });
+
       const res = await authFetch("/api/parse-doc", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -907,9 +950,19 @@ Reply ONLY with valid JSON (no markdown):
               </div>
             ))}
           </div>
+          {/* Confirms the document is being kept, and says plainly that gaps
+              are allowed — the parser rarely fills every field, and leaving
+              one blank is a legitimate answer rather than an unfinished form. */}
+          <div style={{ marginTop: 14, fontSize: 12, color: "var(--textMuted)", lineHeight: 1.6 }}>
+            {pendingFile ? (
+              <>Attaching <strong style={{ color: "var(--text)" }}>{pendingFile.fileName}</strong> to this entry. </>
+            ) : null}
+            Anything the parser could not find is left for you to fill in, or to leave blank on purpose — only the
+            name is required.
+          </div>
           <button
             onClick={addManual} disabled={!manual.name.trim()}
-            style={{ ...btn(true), marginTop: 14, opacity: manual.name.trim() ? 1 : 0.5 }}
+            style={{ ...btn(true), marginTop: 12, opacity: manual.name.trim() ? 1 : 0.5 }}
           >
             Add to Queue
           </button>
@@ -1013,6 +1066,39 @@ Reply ONLY with valid JSON (no markdown):
               {/* Action buttons per queue item */}
               <div style={{ display: "flex", gap: 8, alignItems: "center", flexShrink: 0, flexWrap: "wrap" }}>
                 {/* Admin: remove any uploaded idea */}
+                {/* The document the entry was read from. Openable, because an
+                    extraction nobody can check against its source is not
+                    evidence — and this is the source. */}
+                {idea.fileUrl && (
+                  <a href={idea.fileUrl} target="_blank" rel="noreferrer"
+                     onClick={(e) => e.stopPropagation()}
+                     title={idea.fileName || "Source document"}
+                     style={{ ...btn(false), fontSize: 12, padding: "5px 12px", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    <span className="material-symbols-outlined" style={{ fontSize: 15, color: "#F97316" }}>
+                      {/\.pdf$/i.test(idea.fileName || "") ? "picture_as_pdf"
+                        : /\.(pptx?|key)$/i.test(idea.fileName || "") ? "slideshow" : "description"}
+                    </span>
+                    Source
+                  </a>
+                )}
+                {isAdmin && idea._source === "queue" && (
+                  idea.mondayUrl ? (
+                    <a href={idea.mondayUrl} target="_blank" rel="noreferrer"
+                       onClick={(e) => e.stopPropagation()}
+                       style={{ ...btn(false, false, true), fontSize: 12, padding: "5px 12px", textDecoration: "none" }}>
+                      On Monday ↗
+                    </a>
+                  ) : (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); pushToMonday(idea); }}
+                      disabled={pushingId === idea._id}
+                      style={{ ...btn(false), fontSize: 12, padding: "5px 12px", opacity: pushingId === idea._id ? 0.6 : 1 }}
+                      title="Create this idea on the Monday intake board. Fields left blank here stay blank there."
+                    >
+                      {pushingId === idea._id ? "Sending…" : "Send to Monday"}
+                    </button>
+                  )
+                )}
                 {isAdmin && idea._source === "queue" && (
                   <button
                     onClick={async () => {

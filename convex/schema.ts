@@ -89,6 +89,24 @@ export default defineSchema({
     additional:       v.optional(v.string()),
     valueProposition: v.optional(v.string()),
     assessmentStatus: v.optional(v.string()),
+
+    /**
+     * The document the entry was parsed from.
+     *
+     * It used to be read to base64, posted to the parser and then dropped, so
+     * the deck an assessment was based on existed nowhere afterwards. An
+     * extraction is a reading of a source, and a reading you cannot check
+     * against its source is not evidence — this is the source.
+     */
+    fileId:    v.optional(v.id("_storage")),
+    fileName:  v.optional(v.string()),
+    fileType:  v.optional(v.string()),
+    fileSize:  v.optional(v.number()),
+
+    /** Set once the entry has been pushed to the Monday board. */
+    mondayItemId:  v.optional(v.string()),
+    mondayUrl:     v.optional(v.string()),
+    mondaySyncedAt: v.optional(v.number()),
   }).index("by_name", ["name"]),
 
   appConfig: defineTable({

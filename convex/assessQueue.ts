@@ -11,7 +11,38 @@ export const list = query({
   args: {},
   handler: async (ctx) => {
     await requireAuth(ctx);
-    return await ctx.db.query("assessQueue").collect();
+    const rows = await ctx.db.query("assessQueue").collect();
+    // A signed URL is minted per read rather than stored, so a link cannot
+    // outlive the reader's access to the app.
+    return await Promise.all(rows.map(async (r) => ({
+      ...r,
+      fileUrl: r.fileId ? await ctx.storage.getUrl(r.fileId) : null,
+    })));
+  },
+});
+
+/** Upload target for the source document an entry is parsed from. */
+export const generateUploadUrl = mutation({
+  args: {},
+  handler: async (ctx) => {
+    await requireAuth(ctx);
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
+/** Attach or replace the source document on an existing queue entry. */
+export const attachFile = mutation({
+  args: {
+    id: v.id("assessQueue"),
+    fileId: v.id("_storage"),
+    fileName: v.string(),
+    fileType: v.optional(v.string()),
+    fileSize: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    await requireEditor(ctx);
+    const { id, ...file } = args;
+    await ctx.db.patch(id, file);
   },
 });
 

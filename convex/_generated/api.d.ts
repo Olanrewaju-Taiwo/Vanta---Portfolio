@@ -46,6 +46,7 @@ import type * as investors from "../investors.js";
 import type * as lib_crud from "../lib_crud.js";
 import type * as lpReporting from "../lpReporting.js";
 import type * as lpReports from "../lpReports.js";
+import type * as mondayPush from "../mondayPush.js";
 import type * as notifications from "../notifications.js";
 import type * as organizations from "../organizations.js";
 import type * as portfolio from "../portfolio.js";
@@ -103,6 +104,7 @@ declare const fullApi: ApiFromModules<{
   lib_crud: typeof lib_crud;
   lpReporting: typeof lpReporting;
   lpReports: typeof lpReports;
+  mondayPush: typeof mondayPush;
   notifications: typeof notifications;
   organizations: typeof organizations;
   portfolio: typeof portfolio;
