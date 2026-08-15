@@ -144,7 +144,7 @@ export default function Landing() {
   }
 
   const inputStyle = {
-    width:"100%", padding:"13px 16px",
+    width:"100%", padding:"11px 14px",
     background:"#1A1A1A", border:"1.5px solid rgba(255,255,255,0.08)",
     borderRadius:10, fontSize:15, color:"#fff",
     outline:"none", boxSizing:"border-box", fontFamily:"inherit",
@@ -153,14 +153,14 @@ export default function Landing() {
   const labelStyle = {
     display:"block", fontSize:10, fontWeight:700,
     color:"rgba(255,255,255,0.38)", letterSpacing:1.5,
-    textTransform:"uppercase", marginBottom:8,
+    textTransform:"uppercase", marginBottom:6,
   };
   const focusHandlers = {
     onFocus: e=>e.target.style.borderColor=O_BORDER,
     onBlur:  e=>e.target.style.borderColor="rgba(255,255,255,0.08)",
   };
   const submitBtnStyle = (disabled) => ({
-    marginTop:22, width:"100%", padding:"14px 24px",
+    marginTop:16, width:"100%", padding:"13px 24px",
     background: disabled ? "rgba(255,255,255,0.06)" : O,
     color: disabled ? "rgba(255,255,255,0.25)" : "#fff",
     border:"none", borderRadius:10, fontSize:14, fontWeight:700,
@@ -221,15 +221,25 @@ export default function Landing() {
       <div style={{ position:"fixed", bottom:-150, left:-150, width:450, height:450, borderRadius:"50%", background:"radial-gradient(circle, rgba(249,115,22,0.04) 0%, transparent 65%)", pointerEvents:"none", zIndex:0 }}/>
 
       {/* ── Nav ── */}
-      <nav style={{ position:"relative", zIndex:10, display:"flex", alignItems:"center", justifyContent:"space-between", padding: isMobile ? "20px 24px" : "24px 56px", borderBottom:"1px solid rgba(255,255,255,0.05)" }}>
+      {/*
+        The bar sits on its own solid ground rather than over the photograph.
+        Small type on a rotating image is legible against one frame and lost
+        against the next — the contrast changes underneath it every seven
+        seconds, and nothing you choose is right for all three. A flat surface
+        makes it a constant.
+
+        flexShrink:0 so the bars keep their height and the form takes the
+        remainder, rather than all three sharing the squeeze on a short screen.
+      */}
+      <nav style={{ position:"relative", zIndex:10, flexShrink:0, background:"#0B0B0B", display:"flex", alignItems:"center", justifyContent:"space-between", padding: isMobile ? "14px 20px" : "18px 56px", borderBottom:"1px solid rgba(255,255,255,0.07)" }}>
         <div style={{ display:"flex", alignItems:"center", gap:11 }}>
           <div style={{ width:34, height:34, background:O, borderRadius:8, display:"flex", alignItems:"center", justifyContent:"center", fontSize:15, fontWeight:900, color:"#fff", flexShrink:0 }}>V</div>
           <div>
             <div style={{ fontSize:16, fontWeight:900, letterSpacing:3, lineHeight:1 }}>VANTA</div>
-            <div style={{ fontSize:8, letterSpacing:2.5, color:"rgba(255,255,255,0.28)", textTransform:"uppercase", marginTop:2 }}>by Trium</div>
+            <div style={{ fontSize:8, letterSpacing:2.5, color:"rgba(255,255,255,0.45)", textTransform:"uppercase", marginTop:2 }}>by Trium</div>
           </div>
         </div>
-        <div style={{ fontSize:10, color:"rgba(255,255,255,0.22)", letterSpacing:1, textTransform:"uppercase" }}>Internal Platform</div>
+        <div style={{ fontSize:10, color:"rgba(255,255,255,0.42)", letterSpacing:1, textTransform:"uppercase" }}>Internal Platform</div>
       </nav>
 
       {/*
@@ -262,7 +272,10 @@ export default function Landing() {
           {/* Orange top accent bar */}
           <div style={{ height:3, background:`linear-gradient(to right, transparent, ${O}, transparent)` }}/>
 
-          <div style={{ padding: isMobile ? "32px 28px 36px" : "40px 40px 44px" }}>
+          /* Tighter than before. The card was sized for a page that scrolled; on
+             a phone in portrait those margins were the difference between
+             fitting and not. */
+          <div style={{ padding: isMobile ? "22px 20px 24px" : "32px 36px 34px" }}>
 
             <div style={{ marginBottom:28 }}>
               <h2 style={{ fontSize:20, fontWeight:800, color:"#fff", margin:"0 0 8px", letterSpacing:"-0.3px" }}>
@@ -450,12 +463,12 @@ export default function Landing() {
 
 
       {/* ── Footer ── */}
-      <footer style={{ position:"relative", zIndex:10, borderTop:"1px solid rgba(255,255,255,0.05)", padding: isMobile ? "20px 24px" : "20px 56px", display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:10 }}>
+      <footer style={{ position:"relative", zIndex:10, flexShrink:0, background:"#0B0B0B", borderTop:"1px solid rgba(255,255,255,0.07)", padding: isMobile ? "12px 20px" : "16px 56px", display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:10 }}>
         <div style={{ display:"flex", alignItems:"center", gap:9 }}>
           <div style={{ width:22, height:22, background:O, borderRadius:5, display:"flex", alignItems:"center", justifyContent:"center", fontSize:10, fontWeight:900 }}>V</div>
           <span style={{ fontSize:11, fontWeight:800, letterSpacing:2, color:"rgba(255,255,255,0.5)" }}>VANTA</span>
         </div>
-        <span style={{ fontSize:10, color:"rgba(255,255,255,0.18)", letterSpacing:0.3 }}>
+        <span style={{ fontSize:10, color:"rgba(255,255,255,0.38)", letterSpacing:0.3 }}>
           © {new Date().getFullYear()} Trium Limited · Confidential &amp; Proprietary
         </span>
       </footer>
