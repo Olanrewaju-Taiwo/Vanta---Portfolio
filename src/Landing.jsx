@@ -173,7 +173,26 @@ export default function Landing() {
   const disabledVerify  = loading || !code.trim() || !newPassword || !newConfirm;
 
   return (
-    <div style={{ minHeight:"100vh", background:"#080808", color:"#fff", fontFamily:"'Lato', sans-serif", overflowX:"hidden", position:"relative" }}>
+    /*
+     * One screen, never scrolled.
+     *
+     * 100dvh rather than 100vh: on mobile browsers the address bar is counted
+     * in vh, so a 100vh page is taller than what is actually visible and the
+     * sign-in card ends up pushed under the chrome. dvh tracks the real
+     * viewport as that bar shows and hides, with vh kept above it as the
+     * fallback for anything that does not know dvh.
+     *
+     * The column centres its content and the card itself scrolls if a short
+     * screen genuinely cannot fit it — the page stays fixed, the overflow is
+     * contained rather than denied. A form you cannot reach the bottom of is
+     * worse than one that scrolls internally.
+     */
+    <div style={{
+      height:"100vh", minHeight:"100dvh", maxHeight:"100dvh",
+      background:"#080808", color:"#fff", fontFamily:"'Lato', sans-serif",
+      overflow:"hidden", position:"relative",
+      display:"flex", flexDirection:"column",
+    }}>
 
       {/* ── Rotating background imagery ── */}
       <div style={{ position:"fixed", inset:0, zIndex:0, pointerEvents:"none", background:"#080808" }}>
@@ -187,7 +206,14 @@ export default function Landing() {
           }}/>
         ))}
         {/* Darkening overlay keeps foreground text legible */}
-        <div style={{ position:"absolute", inset:0, background:"linear-gradient(180deg, rgba(8,8,8,0.82) 0%, rgba(8,8,8,0.88) 50%, rgba(8,8,8,0.94) 100%)" }}/>
+        {/*
+          A much lighter scrim than before — it ran 0.82 to 0.94 opacity, which
+          left the photograph as a barely-visible texture.
+          The image is meant to be seen, so it is now 0.34 to 0.58, deepening
+          towards the bottom only as far as the sign-in card needs to stay
+          legible against it.
+        */}
+        <div style={{ position:"absolute", inset:0, background:"linear-gradient(180deg, rgba(8,8,8,0.34) 0%, rgba(8,8,8,0.44) 45%, rgba(8,8,8,0.58) 100%)" }}/>
       </div>
 
       {/* ── Decorative glows ── */}
@@ -206,45 +232,22 @@ export default function Landing() {
         <div style={{ fontSize:10, color:"rgba(255,255,255,0.22)", letterSpacing:1, textTransform:"uppercase" }}>Internal Platform</div>
       </nav>
 
-      {/* ── Hero ── */}
-      <section style={{ position:"relative", zIndex:10, maxWidth:780, margin:"0 auto", padding: isMobile ? "64px 24px 52px" : "96px 48px 72px", textAlign:"center" }}>
+      {/*
+        The hero — pill badge, headline, description and the three stat
+        columns — is gone. This is a sign-in page for a team that already knows
+        what Vanta is; the copy was selling the product to people who use it
+        daily, and it was also the reason the page had to scroll.
 
-        {/* Pill badge */}
-        <div style={{ display:"inline-flex", alignItems:"center", gap:8, background:O_DIM, border:`1px solid ${O_BORDER}`, borderRadius:20, padding:"6px 16px", marginBottom:32 }}>
-          <span style={{ width:6, height:6, borderRadius:"50%", background:O, display:"inline-block", flexShrink:0 }}/>
-          <span style={{ fontSize:10, color:O, fontWeight:700, letterSpacing:2, textTransform:"uppercase" }}>Venture operations · Trium Limited</span>
-        </div>
-
-        <h1 style={{ fontSize: isMobile ? 36 : 62, fontWeight:900, lineHeight:1.06, letterSpacing:"-1.5px", margin:"0 0 28px", color:"#fff" }}>
-          One operating view for<br/>
-          <span style={{ color:O }}>venture builders</span><br/>
-          and investment teams.
-        </h1>
-
-        <p style={{ fontSize: isMobile ? 15 : 17, lineHeight:1.85, color:"rgba(255,255,255,0.45)", maxWidth:540, margin:"0 auto 56px" }}>
-          Vanta brings incubation pipelines, portfolio performance, capital deployment and investment decisions into one trusted workspace for the Digital Incubation and Investment teams.
-        </p>
-
-        {/* Stats */}
-        <div style={{ display:"flex", justifyContent:"center", gap: isMobile ? 28 : 72, flexWrap:"wrap" }}>
-          {[["01","Shared portfolio view"], ["02","Decision-ready pipeline"], ["03","Capital visibility"]].map(([val, label]) => (
-            <div key={label} style={{ textAlign:"center" }}>
-              <div style={{ fontSize: isMobile ? 30 : 40, fontWeight:900, color:O, lineHeight:1, letterSpacing:"-1px" }}>{val}</div>
-              <div style={{ fontSize:10, color:"rgba(255,255,255,0.3)", marginTop:8, letterSpacing:1, textTransform:"uppercase" }}>{label}</div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ── Thin divider with centre dot ── */}
-      <div style={{ position:"relative", zIndex:10, display:"flex", alignItems:"center", justifyContent:"center", margin: isMobile ? "0 24px 48px" : "0 56px 56px" }}>
-        <div style={{ flex:1, height:1, background:"linear-gradient(to right, transparent, rgba(255,255,255,0.08), transparent)" }}/>
-        <div style={{ width:7, height:7, borderRadius:"50%", background:O, margin:"0 16px", flexShrink:0, boxShadow:`0 0 12px ${O}` }}/>
-        <div style={{ flex:1, height:1, background:"linear-gradient(to right, transparent, rgba(255,255,255,0.08), transparent)" }}/>
-      </div>
-
-      {/* ── Auth form ── */}
-      <section style={{ position:"relative", zIndex:10, maxWidth:440, margin:"0 auto", padding: isMobile ? "0 20px 80px" : "0 24px 100px" }}>
+        The form now takes the remaining height and centres in it, so the one
+        thing anyone comes here to do sits where the eye lands.
+      */}
+      <section style={{
+        position:"relative", zIndex:10, width:"100%", maxWidth:440,
+        margin:"0 auto", padding: isMobile ? "20px" : "24px",
+        flex:1, minHeight:0,
+        display:"flex", flexDirection:"column", justifyContent:"center",
+        overflowY:"auto",
+      }}>
 
         <div style={{ background:"#111111", border:"1px solid rgba(255,255,255,0.07)", borderRadius:20, overflow:"hidden", boxShadow:"0 32px 80px rgba(0,0,0,0.6), 0 0 0 1px rgba(249,115,22,0.04)" }}>
 
@@ -436,24 +439,6 @@ export default function Landing() {
         </p>
       </section>
 
-      {/* ── Capabilities strip ── */}
-      <section style={{ position:"relative", zIndex:10, borderTop:"1px solid rgba(255,255,255,0.05)", padding: isMobile ? "36px 24px" : "44px 56px" }}>
-        <div style={{ maxWidth:900, margin:"0 auto", display:"grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3, 1fr)", gap: isMobile ? 20 : 32 }}>
-          {[
-            ["◈", "Digital incubation", "Move ideas from intake through validation and stage-gate review with a clear evidence trail."],
-            ["◎", "Investment oversight", "See capital deployment, venture health, decisions and follow-ups in one executive view."],
-            ["◇", "Portfolio intelligence", "Give every review meeting a current, shared picture of priorities, risk and next action."],
-          ].map(([icon, title, desc]) => (
-            <div key={title} style={{ display:"flex", gap:14, alignItems:"flex-start" }}>
-              <div style={{ fontSize:18, color:O, flexShrink:0, lineHeight:1, marginTop:2 }}>{icon}</div>
-              <div>
-                <div style={{ fontSize:13, fontWeight:700, color:"#fff", marginBottom:6, letterSpacing:"-0.2px" }}>{title}</div>
-                <div style={{ fontSize:12, color:"rgba(255,255,255,0.35)", lineHeight:1.7 }}>{desc}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
 
       {/* ── Footer ── */}
       <footer style={{ position:"relative", zIndex:10, borderTop:"1px solid rgba(255,255,255,0.05)", padding: isMobile ? "20px 24px" : "20px 56px", display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:10 }}>
