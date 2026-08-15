@@ -798,9 +798,13 @@ Reply ONLY with valid JSON (no markdown):
 
   /** Push a queued entry onto the Monday board. */
   const pushToMonday = async (entry) => {
-    setPushingId(entry._id);
+    // Rows reach this list from two shapes: Convex docs carrying _id, and the
+    // App-normalised portfolio objects carrying id. Reading only _id left the
+    // button permanently disabled for the latter.
+    const id = entry._id ?? entry.id;
+    setPushingId(id);
     try {
-      const res = await pushToMondayAct({ id: entry._id, entry });
+      const res = await pushToMondayAct({ id, entry });
       const detail = [
         res.filled.length ? `${res.filled.length} columns filled` : null,
         res.skipped.length ? `${res.skipped.length} left blank` : null,
@@ -1135,21 +1139,32 @@ Reply ONLY with valid JSON (no markdown):
                 {/* The document the entry was read from. Openable, because an
                     extraction nobody can check against its source is not
                     evidence — and this is the source. */}
-                {idea.fileUrl && (
-                  <a href={idea.fileUrl} target="_blank" rel="noreferrer"
+                {(idea.sourceFileUrl || idea.fileUrl) && (
+                  <a href={idea.sourceFileUrl || idea.fileUrl} target="_blank" rel="noreferrer"
                      onClick={(e) => e.stopPropagation()}
-                     title={idea.fileName || "Source document"}
+                     title={idea.sourceFileName || idea.fileName || "Source document"}
                      style={{ ...btn(false), fontSize: 12, padding: "5px 12px", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}>
                     <span className="material-symbols-outlined" style={{ fontSize: 15, color: "#F97316" }}>
-                      {/\.pdf$/i.test(idea.fileName || "") ? "picture_as_pdf"
-                        : /\.(pptx?|key)$/i.test(idea.fileName || "") ? "slideshow" : "description"}
+                      {/.pdf$/i.test(idea.sourceFileName || idea.fileName || "") ? "picture_as_pdf"
+                        : /.(pptx?|key)$/i.test(idea.sourceFileName || idea.fileName || "") ? "slideshow" : "description"}
                     </span>
                     Source
                   </a>
                 )}
-                {isAdmin && idea._source === "queue" && (
-                  idea.mondayUrl ? (
-                    <a href={idea.mondayUrl} target="_blank" rel="noreferrer"
+                {/*
+                  Shown by whether the idea is already on the board, not by
+                  which table it came from.
+
+                  This used to test _source === "queue", which stopped matching
+                  anything the moment the standalone queue was migrated away —
+                  the button vanished for every idea. Whether an item exists on
+                  Monday is the actual question, and externalItemId answers it
+                  for ideas that arrived from the board and ones pushed to it
+                  alike.
+                */}
+                {isAdmin && (
+                  idea.externalItemId ? (
+                    <a href={idea.externalUrl || "#"} target="_blank" rel="noreferrer"
                        onClick={(e) => e.stopPropagation()}
                        style={{ ...btn(false, false, true), fontSize: 12, padding: "5px 12px", textDecoration: "none" }}>
                       On Monday ↗
@@ -1157,11 +1172,11 @@ Reply ONLY with valid JSON (no markdown):
                   ) : (
                     <button
                       onClick={(e) => { e.stopPropagation(); pushToMonday(idea); }}
-                      disabled={pushingId === idea._id}
-                      style={{ ...btn(false), fontSize: 12, padding: "5px 12px", opacity: pushingId === idea._id ? 0.6 : 1 }}
+                      disabled={pushingId === (idea._id ?? idea.id)}
+                      style={{ ...btn(false), fontSize: 12, padding: "5px 12px", opacity: pushingId === (idea._id ?? idea.id) ? 0.6 : 1 }}
                       title="Create this idea on the Monday intake board. Fields left blank here stay blank there."
                     >
-                      {pushingId === idea._id ? "Sending…" : "Send to Monday"}
+                      {pushingId === (idea._id ?? idea.id) ? "Sending…" : "Send to Monday"}
                     </button>
                   )
                 )}

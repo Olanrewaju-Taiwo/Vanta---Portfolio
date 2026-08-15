@@ -54,15 +54,25 @@ const COLUMN_MATCHERS: Array<{ field: string; patterns: string[] }> = [
 
 export const recordPush = internalMutation({
   args: {
-    id: v.id("assessQueue"),
+    id: v.id("portfolio"),
     mondayItemId: v.string(),
     mondayUrl: v.optional(v.string()),
+    boardId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    /**
+     * Recorded in the same fields a Monday-sourced idea already uses.
+     *
+     * An idea is either on the board or it is not, and which direction it
+     * travelled to get there does not change that fact. Storing the link
+     * separately would mean two ways to ask the same question, and the button
+     * would have to check both to avoid creating a duplicate item.
+     */
     await ctx.db.patch(args.id, {
-      mondayItemId: args.mondayItemId,
-      mondayUrl: args.mondayUrl,
-      mondaySyncedAt: Date.now(),
+      externalItemId: args.mondayItemId,
+      externalUrl: args.mondayUrl,
+      externalBoardId: args.boardId,
+      ingestedAt: Date.now(),
     });
   },
 });
@@ -77,7 +87,7 @@ export const recordPush = internalMutation({
  */
 export const pushEntry = action({
   args: {
-    id:      v.id("assessQueue"),
+    id:      v.id("portfolio"),
     boardId: v.optional(v.string()),
     entry:   v.any(),
   },
@@ -148,7 +158,7 @@ export const pushEntry = action({
 
     const url = `https://monday.com/boards/${boardId}/pulses/${itemId}`;
     await ctx.runMutation(internal.mondayPush.recordPush, {
-      id: args.id, mondayItemId: String(itemId), mondayUrl: url,
+      id: args.id, mondayItemId: String(itemId), mondayUrl: url, boardId: String(boardId),
     });
 
     return { itemId: String(itemId), url, filled, skipped };
