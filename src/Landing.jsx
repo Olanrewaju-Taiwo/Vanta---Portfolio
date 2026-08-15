@@ -16,8 +16,8 @@ const O = "#F97316";
 const O_DIM = "rgba(249,115,22,0.12)";
 const O_BORDER = "rgba(249,115,22,0.25)";
 
-// Rotating sign-in backdrop — served from /public, cross-fade every 7 s
-const SIGNIN_BGS = ["/signin-1.webp", "/signin-2.webp", "/signin-3.webp"];
+// Sign-in backdrop — a single still, served from /public.
+const SIGNIN_BG = "/signin-1.webp";
 
 // Invitation parameters arrive via the emailed link: /?invite=TOKEN&email=…
 // Read once at module evaluation so a re-render never loses them.
@@ -43,13 +43,6 @@ export default function Landing() {
   const [newPassword, setNewPassword] = useState("");
   const [newConfirm,  setNewConfirm]  = useState("");
   const [infoMsg,     setInfoMsg]     = useState("");
-
-  // Rotating background — advance every 7 s
-  const [bgIdx, setBgIdx] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => setBgIdx((i) => (i + 1) % SIGNIN_BGS.length), 7000);
-    return () => clearInterval(t);
-  }, []);
 
   // The create-password form only exists for invited users — sign-up without
   // an invitation token is rejected by the backend.
@@ -194,17 +187,21 @@ export default function Landing() {
       display:"flex", flexDirection:"column",
     }}>
 
-      {/* ── Rotating background imagery ── */}
+      {/*
+        One still image, not a carousel.
+
+        A backdrop that changes every seven seconds competes with the form for
+        attention on a screen where there is exactly one thing to do, and it
+        makes every foreground colour a compromise across three different
+        photographs. A single frame is a known quantity: the scrim, the type
+        and the header can all be tuned against it once and stay right.
+      */}
       <div style={{ position:"fixed", inset:0, zIndex:0, pointerEvents:"none", background:"#080808" }}>
-        {SIGNIN_BGS.map((src, i) => (
-          <div key={src} style={{
-            position:"absolute", inset:0,
-            backgroundImage:`url(${src})`,
-            backgroundSize:"cover", backgroundPosition:"center",
-            opacity: i === bgIdx ? 1 : 0,
-            transition:"opacity 1.6s ease-in-out",
-          }}/>
-        ))}
+        <div style={{
+          position:"absolute", inset:0,
+          backgroundImage:`url(${SIGNIN_BG})`,
+          backgroundSize:"cover", backgroundPosition:"center",
+        }}/>
         {/* Darkening overlay keeps foreground text legible */}
         {/*
           A much lighter scrim than before — it ran 0.82 to 0.94 opacity, which
@@ -231,7 +228,7 @@ export default function Landing() {
         flexShrink:0 so the bars keep their height and the form takes the
         remainder, rather than all three sharing the squeeze on a short screen.
       */}
-      <nav style={{ position:"relative", zIndex:10, flexShrink:0, background:"#0B0B0B", display:"flex", alignItems:"center", justifyContent:"space-between", padding: isMobile ? "14px 20px" : "18px 56px", borderBottom:"1px solid rgba(255,255,255,0.07)" }}>
+      <nav style={{ position:"relative", zIndex:10, flexShrink:0, background:"transparent", display:"flex", alignItems:"center", justifyContent:"space-between", padding: isMobile ? "14px 20px" : "18px 56px", borderBottom:"1px solid rgba(255,255,255,0.07)" }}>
         <div style={{ display:"flex", alignItems:"center", gap:11 }}>
           <div style={{ width:34, height:34, background:O, borderRadius:8, display:"flex", alignItems:"center", justifyContent:"center", fontSize:15, fontWeight:900, color:"#fff", flexShrink:0 }}>V</div>
           <div>
@@ -272,9 +269,9 @@ export default function Landing() {
           {/* Orange top accent bar */}
           <div style={{ height:3, background:`linear-gradient(to right, transparent, ${O}, transparent)` }}/>
 
-          /* Tighter than before. The card was sized for a page that scrolled; on
-             a phone in portrait those margins were the difference between
-             fitting and not. */
+          {/* Tighter than the original: the card was proportioned for a page
+              that scrolled, and on a phone in portrait those margins were the
+              difference between fitting and not. */}
           <div style={{ padding: isMobile ? "22px 20px 24px" : "32px 36px 34px" }}>
 
             <div style={{ marginBottom:28 }}>
