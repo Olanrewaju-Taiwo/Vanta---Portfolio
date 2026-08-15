@@ -805,11 +805,16 @@ Reply ONLY with valid JSON (no markdown):
     setPushingId(id);
     try {
       const res = await pushToMondayAct({ id, entry });
-      const detail = [
-        res.filled.length ? `${res.filled.length} columns filled` : null,
-        res.skipped.length ? `${res.skipped.length} left blank` : null,
-      ].filter(Boolean).join(" · ");
-      toastSuccess("Sent to Monday", detail || "Item created on the board.");
+      // Says which of the two happened. Reporting "columns filled" when the
+      // board refused the write would be the more comfortable message and the
+      // false one.
+      const detail = res.columnsWritten
+        ? [
+            res.filled.length ? `${res.filled.length} columns filled` : null,
+            res.skipped.length ? `${res.skipped.length} left blank` : null,
+          ].filter(Boolean).join(" · ") || "Item created on the board."
+        : "The board would not accept column writes from this account, so the detail was posted as an update on the item instead.";
+      toastSuccess("Sent to Monday", detail);
     } catch (err) {
       toastError("Could not send to Monday", friendlyError(err));
     }

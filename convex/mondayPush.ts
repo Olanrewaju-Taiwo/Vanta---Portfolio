@@ -91,7 +91,7 @@ export const pushEntry = action({
     boardId: v.optional(v.string()),
     entry:   v.any(),
   },
-  handler: async (ctx, args): Promise<{ itemId: string; url: string | null; filled: string[]; skipped: string[] }> => {
+  handler: async (ctx, args): Promise<{ itemId: string; url: string | null; filled: string[]; skipped: string[]; columnsWritten: boolean }> => {
     /**
      * Authorisation via a query, not requireEditor.
      *
@@ -152,13 +152,55 @@ export const pushEntry = action({
       filled.push(column.title);
     }
 
-    const created = await monday(token,
-      `mutation ($boardId: ID!, $name: String!, $vals: JSON!) {
-         create_item (board_id: $boardId, item_name: $name, column_values: $vals) { id }
-       }`,
-      { boardId: String(boardId), name, vals: JSON.stringify(values) });
+    /**
+     * Write the columns if we may; fall back to a note if we may not.
+     *
+     * On a form-responses board, the answer columns are owned by the form and
+     * Monday refuses column writes from an account that is not a board admin —
+     * create_item succeeds with a name alone and returns USER_UNAUTHORIZED the
+     * moment column_values is attached. That is a permission on their side, not
+     * something this can be coded around.
+     *
+     * Failing outright would mean the idea never reaches the board at all,
+     * which is the thing this exists to prevent. So the item is created either
+     * way and the detail is posted as an update on it — visible, attributable,
+     * and not silently lost — with the response saying plainly which happened
+     * so nobody believes columns were filled when they were not.
+     */
+    let itemId: string | undefined;
+    let columnsWritten = true;
 
-    const itemId = created?.create_item?.id;
+    try {
+      const created = await monday(token,
+        `mutation ($boardId: ID!, $name: String!, $vals: JSON!) {
+           create_item (board_id: $boardId, item_name: $name, column_values: $vals) { id }
+         }`,
+        { boardId: String(boardId), name, vals: JSON.stringify(values) });
+      itemId = created?.create_item?.id;
+    } catch (err: any) {
+      if (!/unauthorized/i.test(String(err?.message ?? ""))) throw err;
+      columnsWritten = false;
+
+      const created = await monday(token,
+        "mutation ($boardId: ID!, $name: String!) { create_item (board_id: $boardId, item_name: $name) { id } }",
+        { boardId: String(boardId), name });
+      itemId = created?.create_item?.id;
+
+      if (itemId && filled.length) {
+        const body = COLUMN_MATCHERS
+          .map(({ field }) => {
+            const raw = args.entry?.[field];
+            const text = raw === undefined || raw === null ? "" : String(raw).trim();
+            return text ? `${field}: ${text}` : null;
+          })
+          .filter(Boolean)
+          .join("\n\n");
+        await monday(token,
+          "mutation ($itemId: ID!, $body: String!) { create_update (item_id: $itemId, body: $body) { id } }",
+          { itemId: String(itemId), body: `Sent from Vanta.\n\n${body}` });
+      }
+    }
+
     if (!itemId) throw new Error("Monday accepted the request but returned no item id.");
 
     const url = `https://monday.com/boards/${boardId}/pulses/${itemId}`;
@@ -166,6 +208,6 @@ export const pushEntry = action({
       id: args.id, mondayItemId: String(itemId), mondayUrl: url, boardId: String(boardId),
     });
 
-    return { itemId: String(itemId), url, filled, skipped };
+    return { itemId: String(itemId), url, filled, skipped, columnsWritten };
   },
 });
