@@ -445,7 +445,10 @@ export default function App() {
    */
   const awaitingFromIntake = bank.filter((p) => {
     if (p.assessmentStatus === "assessed") return false;
-    if (p.assessmentStatus === "queued") return true;
+    // "awaiting" is the same state under an older name, written by the profile
+    // before the vocabulary was unified. Accepted so existing records still
+    // reach the queue without needing a migration first.
+    if (p.assessmentStatus === "queued" || p.assessmentStatus === "awaiting") return true;
     return (p.source === "external" || p.submissionType)
       && (!p.assessmentStatus || p.assessmentStatus === "not_assessed");
   });

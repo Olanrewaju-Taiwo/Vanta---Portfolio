@@ -32,7 +32,7 @@ import { STAGES, STAGE_META } from "../constants.js";
 import { fmt, authFetch } from "../utils.js";
 import { card, lbl, btn } from "../styles.js";
 import StageBadge from "./ui/StageBadge.jsx";
-import AssessmentBadge from "./ui/AssessmentBadge.jsx";
+import AssessmentBadge, { ASSESSMENT_OPTIONS } from "./ui/AssessmentBadge.jsx";
 import RatingDots from "./ui/RatingDots.jsx";
 import EditableCell from "./ui/EditableCell.jsx";
 
@@ -82,10 +82,14 @@ export default function InitiativeProfile({
     try {
       await onUpdate(
         ideaId,
-        { assessmentStatus: "awaiting" },
+        // "queued" is the word the Idea Bank and the assessment queue use.
+        // This path wrote "awaiting" instead — the same state under a second
+        // name, which is why an initiative sent from here did not read as
+        // queued anywhere else.
+        { assessmentStatus: "queued" },
         "assessmentStatus",
         idea.assessmentStatus,
-        "awaiting"
+        "queued"
       );
       setSendStatus({ err: "", ok: "✓ Queued for assessment — assessors will see it in the Assessment hub." });
     } catch (e) {
@@ -138,7 +142,7 @@ export default function InitiativeProfile({
             >
               {idea.phase || "—"}
             </span>
-            <AssessmentBadge status={idea.assessmentStatus} score={idea.assessmentScore} />
+            <AssessmentBadge status={idea.assessmentStatus} score={idea.assessmentScore} result={idea.assessmentResult} />
             {/* External idea badge */}
             {idea.source === "external" && (
               <span
@@ -200,7 +204,7 @@ export default function InitiativeProfile({
             </button>
           )}
           {/* Send to TriumAssess — hidden once already awaiting */}
-          {canEdit && idea.assessmentStatus !== "awaiting" && (
+          {canEdit && idea.assessmentStatus !== "queued" && idea.assessmentStatus !== "awaiting" && (
             <button
               onClick={sendToTriumAssess}
               disabled={sending}
@@ -519,6 +523,95 @@ export default function InitiativeProfile({
             </div>
           </div>
 
+          {/*
+            The submission itself.
+
+            Every field below was already on the record and rendered nowhere in
+            this view — the profile showed 21 of the 61 stored fields, and the
+            41 it dropped included the whole case for the initiative. The Idea
+            Bank drawer showed them; promoting an idea into the portfolio made
+            them vanish, so the record was thinnest exactly where investment
+            decisions get made.
+          */}
+          {(idea.problem || idea.solution || idea.valueProposition || idea.targetCustomer
+            || idea.goToMarket || idea.expectedRevenue || idea.similarSolutions || idea.valueDrivers) && (
+            <div style={card}>
+              <div style={{ fontWeight: 700, marginBottom: 12, fontSize: 16 }}>The case</div>
+              <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2,minmax(0,1fr))", gap: 16 }}>
+                {[
+                  ["Value proposition", idea.valueProposition],
+                  ["Problem",           idea.problem],
+                  ["Solution",          idea.solution],
+                  ["Target customer",   idea.targetCustomer],
+                  ["Go to market",      idea.goToMarket],
+                  ["How it monetises",  idea.expectedRevenue],
+                  ["Similar solutions", idea.similarSolutions],
+                  ["Value drivers",     idea.valueDrivers],
+                ].filter(([, v]) => v).map(([label, value]) => (
+                  <div key={label}>
+                    <span style={lbl}>{label}</span>
+                    <div style={{ fontSize: 13.5, lineHeight: 1.7, color: "var(--textMuted)", whiteSpace: "pre-wrap" }}>
+                      {value}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/*
+            Where it came from, and the document it came with.
+
+            Provenance was captured on ingest and shown only in the Idea Bank.
+            The source deck in particular was stored, had a signed URL minted
+            for it on every portfolio read, and was rendered by no view outside
+            the assessment queue — paid for on every query and unreachable.
+          */}
+          {(idea.submitterName || idea.submitterEmail || idea.ideaNode || idea.submitterTeam
+            || idea.sourceFileUrl || idea.externalUrl || idea.attachmentUrls?.length) && (
+            <div style={card}>
+              <div style={{ fontWeight: 700, marginBottom: 12, fontSize: 16 }}>Origin</div>
+              <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2,minmax(0,1fr))", gap: 14 }}>
+                {[
+                  ["Idea node",     idea.ideaNode],
+                  ["Submitted by",  idea.submitterName],
+                  ["Email",         idea.submitterEmail],
+                  ["Team email",    idea.submitterTeam],
+                  ["Phone",         idea.submitterPhone],
+                  ["Channel",       idea.submissionType],
+                ].filter(([, v]) => v).map(([label, value]) => (
+                  <div key={label}>
+                    <span style={lbl}>{label}</span>
+                    <div style={{ fontSize: 13.5, color: "var(--textMuted)", wordBreak: "break-word" }}>{value}</div>
+                  </div>
+                ))}
+              </div>
+
+              {(idea.sourceFileUrl || idea.externalUrl || idea.attachmentUrls?.length > 0) && (
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
+                  {idea.sourceFileUrl && (
+                    <a href={idea.sourceFileUrl} target="_blank" rel="noreferrer"
+                       style={{ ...btn(false), fontSize: 12.5, textDecoration: "none" }}>
+                      {idea.sourceFileName || "Source document"}
+                    </a>
+                  )}
+                  {(idea.attachmentUrls ?? []).map((url, i) => (
+                    <a key={url} href={url} target="_blank" rel="noreferrer"
+                       style={{ ...btn(false), fontSize: 12.5, textDecoration: "none" }}>
+                      Attachment {i + 1}
+                    </a>
+                  ))}
+                  {idea.externalUrl && (
+                    <a href={idea.externalUrl} target="_blank" rel="noreferrer"
+                       style={{ ...btn(false, false, true), fontSize: 12.5, textDecoration: "none" }}>
+                      On Monday ↗
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Assessment */}
           <div style={card}>
             <div style={{ fontWeight: 700, marginBottom: 12, fontSize: 16 }}>Assessment</div>
@@ -528,11 +621,11 @@ export default function InitiativeProfile({
                 <EditableCell
                   value={idea.assessmentStatus || "not_assessed"}
                   onChange={upd("assessmentStatus")}
-                  options={["not_assessed", "awaiting", "assessed"]}
+                  options={ASSESSMENT_OPTIONS.map((s) => s.value)}
                   isAdmin={isAdmin}
                 />
               ) : (
-                <AssessmentBadge status={idea.assessmentStatus} score={idea.assessmentScore} />
+                <AssessmentBadge status={idea.assessmentStatus} score={idea.assessmentScore} result={idea.assessmentResult} />
               )}
             </div>
             <div style={{ marginBottom: 12 }}>
