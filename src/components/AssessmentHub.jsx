@@ -330,7 +330,11 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   });
   const periodInfo        = useQuery(api.assessments.periods) ?? { years: [], byYear: {}, undated: 0, total: 0 };
   const importAssessments = useMutation(api.assessments.importBatch);
-  const cvxUsers          = useQuery(api.userRoles.list);
+  // userRoles.list is admin-only. Subscribing unconditionally made a viewer's
+  // subscription throw, which took the whole Assessment view down rather than
+  // degrading it — a viewer could not read the queue at all. It only feeds the
+  // assessor-name list, which a viewer has no use for, so it is skipped.
+  const cvxUsers          = useQuery(api.userRoles.list, isAdmin ? {} : "skip");
   const cvxQueueItems     = useQuery(api.assessQueue.list) ?? [];
   const saveAssessmentMut    = useMutation(api.assessments.save);
   const clearByIdeaMut       = useMutation(api.assessments.clearByIdea);
