@@ -102,6 +102,9 @@ export const ingestIdea = internalMutation({
        * and wrong for this one.
        */
       stage:            "Idea",
+      // Seeded alongside the stage: the Pipeline places records by evoStage,
+      // so a submission with only a stage string is invisible to it.
+      evoStage:         0,
       phase:            "Awaiting Review",
       portfolioTab:     "bank",
 

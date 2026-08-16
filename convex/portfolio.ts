@@ -1,7 +1,8 @@
-import { query, mutation } from "./_generated/server";
+import { query, mutation, internalMutation } from "./_generated/server";
 import { v } from "convex/values";
 import { emitEvent, requireAuth, stripNulls, LIST_CAP } from "./lib_crud";
 import { requireEditor } from "./authz";
+import { syncStageFields, EVO_TO_STAGE, STAGE_TO_EVO } from "./stagePosition";
 
 /**
  * The whole portfolio.
@@ -123,7 +124,10 @@ export const addFromIntake = mutation({
       // to be looked at, which is what puts it in the assessment queue.
       assessmentStatus: "queued",
       portfolioTab: "bank",
+      // Both halves set together: a bank item with a stage and no gate is
+      // invisible to the Pipeline, which places records by evoStage.
       stage: "Idea",
+      evoStage: 0,
       phase: "Awaiting Review",
       rag: "Amber",
       origination: args.origination?.trim() || "External",
@@ -138,6 +142,60 @@ export const addFromIntake = mutation({
     });
 
     return { status: "created" as const, id };
+  },
+});
+
+/**
+ * Bring every existing record's two position fields into agreement.
+ *
+ * Reports what it found before changing anything, because the interesting
+ * number is how far the two had drifted — a migration that only says "done"
+ * cannot tell you whether the bug mattered.
+ *
+ * Rules, in order:
+ *   - Sunsetted is left alone. It is a status, not a gate; giving it one would
+ *     resurrect a retired venture at Sourcing.
+ *   - Where evoStage exists, stage is rewritten from it. evoStage is the finer
+ *     field, so it wins.
+ *   - Where only stage exists, the lowest gate carrying that stage is seeded.
+ *     Understating progress is corrected by whoever moves the record on;
+ *     overstating it silently credits work nobody did.
+ */
+export const reconcileStages = internalMutation({
+  args: { dryRun: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    const rows = await ctx.db.query("portfolio").take(LIST_CAP);
+
+    const report = {
+      total: rows.length,
+      agreed: 0, mismatched: 0, seededGate: 0, sunsetted: 0, unplaceable: 0,
+      examples: [] as string[],
+    };
+
+    for (const p of rows) {
+      if (p.stage === "Sunsetted") { report.sunsetted++; continue; }
+
+      const hasEvo = typeof p.evoStage === "number"
+        && p.evoStage >= 0 && p.evoStage < EVO_TO_STAGE.length;
+
+      if (hasEvo) {
+        const derived = EVO_TO_STAGE[p.evoStage as number];
+        if (p.stage === derived) { report.agreed++; continue; }
+        report.mismatched++;
+        if (report.examples.length < 10) {
+          report.examples.push(`${p.name}: gate ${p.evoStage} says "${derived}", stage said "${p.stage ?? "—"}"`);
+        }
+        if (!args.dryRun) await ctx.db.patch(p._id, { stage: derived });
+        continue;
+      }
+
+      const seeded = STAGE_TO_EVO[p.stage ?? ""];
+      if (seeded === undefined) { report.unplaceable++; continue; }
+      report.seededGate++;
+      if (!args.dryRun) await ctx.db.patch(p._id, { evoStage: seeded });
+    }
+
+    return { ...report, applied: !args.dryRun };
   },
 });
 
@@ -166,7 +224,10 @@ export const update = mutation({
     await requireEditor(ctx); // viewers are read-only
     const { _id, id, ...fields } = args.fields;
     const existing = await ctx.db.get(args.id);
-    await ctx.db.patch(args.id, stripNulls(fields) as never);
+    // Both halves of the position are reconciled before the write, so a move
+    // recorded against one field can never leave the other stale.
+    const patch = syncStageFields(stripNulls(fields), existing);
+    await ctx.db.patch(args.id, patch as never);
     const changed = Object.keys(fields);
     // Stage-gate moves are first-class events; everything else is an update
     const isGateMove = changed.includes("evoStage") || changed.includes("stage");
