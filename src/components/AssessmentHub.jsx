@@ -400,6 +400,9 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   const [pendingFile,  setPendingFile]  = useState(null);
   const [pushingId,    setPushingId]    = useState(null);
   const [origination,  setOrigination]  = useState("External");
+  // Which row is peeked open. Null on arrival, and reset when the queue is
+  // re-entered, so the list never opens itself.
+  const [peeking,      setPeeking]      = useState(null);
   const [methodFor,    setMethodFor]    = useState(null);
   const [customOrigination, setCustomOrigination] = useState("");
 
@@ -489,6 +492,9 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
    * without the flag, so picking one moves straight into the form.
    */
   const openEntryPage = (idea) => {
+    // Collapse any peeked row on the way out, so returning to the queue finds
+    // it as it was first shown rather than however it was left.
+    setPeeking(null);
     setAssessing({
       idea, chooseMethod: true, manualMode: false,
       assessorName: sessionAssessorName, assessorRole: "",
@@ -1146,30 +1152,53 @@ Reply ONLY with valid JSON (no markdown):
                   )}
                   {idea.stage && <StageBadge stage={idea.stage} dark={dark} />}
                 </div>
-                <div style={{ fontSize: 13, color: "var(--textMuted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {idea.description || idea.problem || "No description"}
-                </div>
-                {/* Node and submitter travel with the row. Deciding whether a
-                    submission is even ours to assess starts with where it came
-                    from, and that was captured but never shown. */}
-                <div style={{ display: "flex", gap: 8, marginTop: 5, flexWrap: "wrap", alignItems: "center" }}>
-                  {idea.ideaNode && (
-                    <span style={{
-                      fontSize: 10.5, fontWeight: 700, padding: "2px 8px", borderRadius: 20,
-                      background: "rgba(249,115,22,0.12)", color: "var(--brandDark)",
-                    }}>{idea.ideaNode}</span>
-                  )}
-                  {idea.sector && <span style={{ fontSize: 12, color: "var(--textDim)" }}>{idea.sector}</span>}
-                  {(idea.submitterName || idea.lead || idea.submitter) && (
-                    <span style={{ fontSize: 12, color: "var(--textDim)" }}
-                          title={idea.submitterEmail || undefined}>
-                      · {idea.submitterName || idea.lead || idea.submitter}
-                    </span>
-                  )}
-                  {idea.submitterEmail && (
-                    <span style={{ fontSize: 12, color: "var(--textDim)" }}>· {idea.submitterEmail}</span>
-                  )}
-                </div>
+                {/*
+                  Collapsed by default.
+
+                  Every row was rendering its description, node, sector,
+                  submitter and email whether or not anyone had asked, so a
+                  queue of forty entries arrived pre-expanded and scanning it
+                  meant scrolling past detail nobody had requested. A queue is
+                  for choosing what to work on; the detail belongs on the
+                  entry's own page, and this toggle is only for a quick look
+                  without leaving the list.
+                */}
+                <button
+                  onClick={(e) => { e.stopPropagation(); setPeeking(peeking === idea.id ? null : idea.id); }}
+                  style={{
+                    background: "transparent", border: "none", padding: 0, cursor: "pointer",
+                    fontFamily: "inherit", fontSize: 12, color: "var(--textDim)",
+                    display: "inline-flex", alignItems: "center", gap: 5,
+                  }}
+                >
+                  <span style={{ fontSize: 10 }}>{peeking === idea.id ? "▾" : "▸"}</span>
+                  {peeking === idea.id ? "Hide detail" : "Show detail"}
+                </button>
+
+                {peeking === idea.id && (
+                  <div style={{ marginTop: 8 }}>
+                    <div style={{ fontSize: 13, color: "var(--textMuted)", lineHeight: 1.65 }}>
+                      {idea.description || idea.problem || "No description recorded."}
+                    </div>
+                    <div style={{ display: "flex", gap: 8, marginTop: 7, flexWrap: "wrap", alignItems: "center" }}>
+                      {idea.ideaNode && (
+                        <span style={{
+                          fontSize: 10.5, fontWeight: 700, padding: "2px 8px", borderRadius: 20,
+                          background: "rgba(249,115,22,0.12)", color: "var(--brandDark)",
+                        }}>{idea.ideaNode}</span>
+                      )}
+                      {idea.sector && <span style={{ fontSize: 12, color: "var(--textDim)" }}>{idea.sector}</span>}
+                      {(idea.submitterName || idea.lead || idea.submitter) && (
+                        <span style={{ fontSize: 12, color: "var(--textDim)" }}>
+                          · {idea.submitterName || idea.lead || idea.submitter}
+                        </span>
+                      )}
+                      {idea.submitterEmail && (
+                        <span style={{ fontSize: 12, color: "var(--textDim)" }}>· {idea.submitterEmail}</span>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Action buttons per queue item */}
