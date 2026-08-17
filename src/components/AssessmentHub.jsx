@@ -487,19 +487,23 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
    * "how will you score this?" before the idea had been read, and expanding a
    * row in place kept the reading squeezed into a list.
    *
-   * `chooseMethod` is what renderAssess keys on to show the briefing rather
-   * than the scoring form. Both method handlers below overwrite this object
-   * without the flag, so picking one moves straight into the form.
+   * It lands on the assessment page itself, which already carries Idea Details
+   * and Assessment Guide as things you open when you want them. Scores start
+   * blank rather than pre-filled, so nothing has been asserted about the idea
+   * before a method is chosen.
    */
   const openEntryPage = (idea) => {
     // Collapse any peeked row on the way out, so returning to the queue finds
     // it as it was first shown rather than however it was left.
     setPeeking(null);
     setAssessing({
-      idea, chooseMethod: true, manualMode: false,
+      idea, manualMode: false,
+      humanScores: Object.fromEntries(
+        ASSESS_CRITERIA.map((c) => [c.key, { score: 0, action: null, reason: "", rationale: "" }])
+      ),
       assessorName: sessionAssessorName, assessorRole: "",
       aiResult: null, aiTotal: 0, tldr: null,
-      humanScores: {}, overallComments: "", keyStrengths: [], keyRisks: [],
+      overallComments: "", keyStrengths: [], keyRisks: [],
     });
     setAiErr("");
     setSubmitOk("");
@@ -1355,128 +1359,6 @@ Reply ONLY with valid JSON (no markdown):
       </div>
     );
 
-    /**
-     * The briefing: the idea, and what it will be judged against.
-     *
-     * Shown before any method is chosen, because reading the submission and
-     * reading the rubric is one act for a reviewer and they were on different
-     * screens. For anyone without scoring rights this page is the whole
-     * feature — the same detail and the same criteria, with no controls that
-     * would only be refused.
-     */
-    if (assessing.chooseMethod) {
-      const idea = assessing.idea ?? {};
-      const facts = [
-        ["Description",       idea.description],
-        ["Problem",           idea.problem],
-        ["Solution",          idea.solution],
-        ["Target customer",   idea.targetCustomer],
-        ["Go to market",      idea.goToMarket],
-        ["How it monetises",  idea.monetization || idea.expectedRevenue],
-        ["Similar solutions", idea.similarSolutions],
-        ["Value proposition", idea.valueProposition],
-        ["Additional context", idea.additionalContext || idea.additional],
-      ].filter(([, v]) => v);
-
-      return (
-        <div>
-          <button onClick={() => setSubView("queue")} style={{ ...btn(false), marginBottom: 18, fontSize: 13 }}>
-            ← Back to queue
-          </button>
-
-          <div style={{ ...card, marginBottom: 16 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: "-0.3px" }}>{idea.name || "Untitled idea"}</div>
-                <div style={{ fontSize: 13, color: "var(--textMuted)", marginTop: 5, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                  {idea.ideaNode && (
-                    <span style={{ fontSize: 10.5, fontWeight: 700, padding: "2px 8px", borderRadius: 20, background: "rgba(249,115,22,0.12)", color: "var(--brandDark)" }}>
-                      {idea.ideaNode}
-                    </span>
-                  )}
-                  {idea.sector && <span>{idea.sector}</span>}
-                  {(idea.submitterName || idea.submitter) && <span>· {idea.submitterName || idea.submitter}</span>}
-                  {idea.submitterEmail && <span>· {idea.submitterEmail}</span>}
-                </div>
-              </div>
-              {(idea.sourceFileUrl || idea.fileUrl || idea.externalUrl) && (
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  {(idea.sourceFileUrl || idea.fileUrl) && (
-                    <a href={idea.sourceFileUrl || idea.fileUrl} target="_blank" rel="noreferrer"
-                       style={{ ...btn(false), fontSize: 12.5, textDecoration: "none" }}>
-                      {idea.sourceFileName || idea.fileName || "Source document"}
-                    </a>
-                  )}
-                  {idea.externalUrl && (
-                    <a href={idea.externalUrl} target="_blank" rel="noreferrer"
-                       style={{ ...btn(false, false, true), fontSize: 12.5, textDecoration: "none" }}>
-                      On Monday ↗
-                    </a>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {facts.length > 0 ? (
-              <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2,minmax(0,1fr))", gap: 18, marginTop: 18, paddingTop: 16, borderTop: "1px solid var(--cardBorder)" }}>
-                {facts.map(([label, value]) => (
-                  <div key={label}>
-                    <div style={lbl}>{label}</div>
-                    <div style={{ fontSize: 13.5, lineHeight: 1.7, color: "var(--textMuted)", whiteSpace: "pre-wrap" }}>{value}</div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div style={{ fontSize: 13, color: "var(--textDim)", marginTop: 16, lineHeight: 1.6 }}>
-                This entry carries no detail beyond its name. Scoring it will rest on whatever the assessor already
-                knows, which is worth saying out loud before anyone does.
-              </div>
-            )}
-          </div>
-
-          <div style={{ ...card, marginBottom: 16 }}>
-            <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 4 }}>What this is scored against</div>
-            <div style={{ fontSize: 12.5, color: "var(--textMuted)", marginBottom: 14 }}>
-              Seven criteria, 100 points. A* ≥86, A ≥76 → passed · B ≥66, C ≥57 → reserved · D &lt;57 → declined.
-            </div>
-            <div style={{ display: "grid", gap: 12 }}>
-              {ASSESS_CRITERIA.map((c) => (
-                <div key={c.key} style={{ display: "flex", gap: 12, alignItems: "baseline" }}>
-                  <span style={{ fontSize: 12, fontWeight: 800, color: "var(--brandDark)", minWidth: 28 }}>{c.weight}</span>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 13.5, fontWeight: 700 }}>{c.label}</div>
-                    {Array.isArray(c.guide) && c.guide.length > 0 && (
-                      <ul style={{ margin: "5px 0 0", paddingLeft: 16, fontSize: 12.5, color: "var(--textMuted)", lineHeight: 1.65 }}>
-                        {c.guide.map((g, i) => <li key={i}>{g}</li>)}
-                      </ul>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {canAssess ? (
-            <div style={{ ...card, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-              <span style={{ fontSize: 13, fontWeight: 700, marginRight: 4 }}>Ready to score?</span>
-              <button onClick={() => startManualAssess(idea)} style={{ ...btn(false), fontSize: 13 }}
-                      title="Score it yourself against the criteria above.">
-                Score manually
-              </button>
-              <button onClick={() => startAssess(idea)} style={{ ...btn(true), fontSize: 13 }}
-                      title="Claude pre-scores from the detail above, then you review and adjust every criterion.">
-                AI-assisted
-              </button>
-            </div>
-          ) : (
-            <div style={{ ...card, fontSize: 13, color: "var(--textMuted)", lineHeight: 1.7 }}>
-              You have read access to the assessment queue. Scoring is limited to assessors and admins — ask a Vanta
-              administrator to enable assessor rights if you need to score.
-            </div>
-          )}
-        </div>
-      );
-    }
 
     const { idea, assessorName, assessorRole, aiResult, humanScores, overallComments, manualMode, tldr } = assessing;
     const humanTotal = ASSESS_CRITERIA.reduce((s, c) => s + (humanScores[c.key]?.score ?? 0), 0);
@@ -1568,8 +1450,46 @@ Reply ONLY with valid JSON (no markdown):
             >
               📋 Assessment Guide
             </button>
+
+            {/*
+              The two ways to score, and the only controls on this page that a
+              viewer must not have. Idea Details and the Assessment Guide stay
+              available to everyone — reading what an idea is and what it is
+              judged against is the read-only half of this screen, and it is
+              worth having on its own.
+
+              The active method is shown as pressed rather than hidden, so it
+              is always clear which way the current scoring is being done and
+              switching is one click rather than a trip back to the queue.
+            */}
+            {canAssess && (
+              <>
+                <button
+                  onClick={() => startManualAssess(idea)}
+                  style={{ ...btn(assessing.manualMode), padding: "7px 16px", fontSize: 13 }}
+                  title="Score it yourself against the criteria."
+                >
+                  Score manually
+                </button>
+                <button
+                  onClick={() => startAssess(idea)}
+                  style={{ ...btn(!assessing.manualMode && Boolean(assessing.aiResult)), padding: "7px 16px", fontSize: 13 }}
+                  title="Claude pre-scores from the idea's detail, then you review and adjust every criterion."
+                >
+                  AI-assisted
+                </button>
+              </>
+            )}
           </div>
         </div>
+
+        {!canAssess && (
+          <div style={{ ...card, marginBottom: 16, fontSize: 13, color: "var(--textMuted)", lineHeight: 1.7 }}>
+            You have read access to this assessment. Open <strong style={{ color: "var(--text)" }}>Idea Details</strong> for
+            the full submission, or <strong style={{ color: "var(--text)" }}>Assessment Guide</strong> for the criteria it
+            is judged against. Scoring is limited to assessors and admins.
+          </div>
+        )}
 
         {/* ── Idea Detail Drawer ── */}
         {showIdeaDetail && (
@@ -1679,6 +1599,14 @@ Reply ONLY with valid JSON (no markdown):
           );
         })()}
 
+        {/*
+          Everything below scores the idea, so none of it is rendered for a
+          reader. Hiding it is not cosmetic: an assessor-name field and a
+          submit button that the server will refuse teach someone the app is
+          broken rather than that they lack the right.
+        */}
+        {canAssess && (
+        <>
         {/* Assessor details */}
         <div style={{ ...card, marginBottom: 14 }}>
           <div style={{ fontWeight: 700, marginBottom: 12, fontSize: 14 }}>Assessor Details</div>
@@ -1932,6 +1860,8 @@ Reply ONLY with valid JSON (no markdown):
               <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 6 }}>Enter your name above to submit.</div>
             )}
           </div>
+        )}
+        </>
         )}
       </div>
     );
