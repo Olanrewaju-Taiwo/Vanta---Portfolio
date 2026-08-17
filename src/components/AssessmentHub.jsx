@@ -343,6 +343,8 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   const uploadUrlMut         = useMutation(api.assessQueue.generateUploadUrl);
   const addFromIntakeMut     = useMutation(api.portfolio.addFromIntake);
   const pushToMondayAct      = useAction(api.mondayPush.pushEntry);
+  const workloadAct          = useAction(api.assessmentReminders.workload);
+  const sendRemindersAct     = useAction(api.assessmentReminders.send);
   const removeFromQueueMut   = useMutation(api.assessQueue.remove);
 
   const assessments       = cvxAssessments ?? [];
@@ -403,6 +405,10 @@ export default function AssessmentHub({ portfolio, onUpdateIdea, dark, isMobile,
   // Which row is peeked open. Null on arrival, and reset when the queue is
   // re-entered, so the list never opens itself.
   const [peeking,      setPeeking]      = useState(null);
+  const [reminderData,   setReminderData]   = useState(null);
+  const [reminderPicked, setReminderPicked] = useState([]);
+  const [reminderNote,   setReminderNote]   = useState("");
+  const [reminderBusy,   setReminderBusy]   = useState(false);
   const [methodFor,    setMethodFor]    = useState(null);
   const [customOrigination, setCustomOrigination] = useState("");
 
@@ -1867,6 +1873,150 @@ Reply ONLY with valid JSON (no markdown):
     );
   };
 
+  /**
+   * Workload is loaded when the tab is opened, not on mount.
+   *
+   * It reads the whole portfolio and every assessment to work out who owes
+   * what, which is not a cost worth paying for anyone who never opens the
+   * Reminders tab. Assessors with work are pre-ticked so the common case is
+   * one click; anyone clear is left unticked rather than hidden, so the
+   * decision to chase them anyway stays available.
+   */
+  useEffect(() => {
+    if (subView !== "remind" || !isAdmin || reminderData) return;
+    let cancelled = false;
+    workloadAct({})
+      .then((d) => {
+        if (cancelled) return;
+        setReminderData(d);
+        setReminderPicked(d.assessors.filter((a) => a.outstanding > 0).map((a) => a.email));
+      })
+      .catch((err) => { if (!cancelled) toastError("Could not load assessor workload", friendlyError(err)); });
+    return () => { cancelled = true; };
+  }, [subView, isAdmin, reminderData, workloadAct]);
+
+  const sendReminders = async () => {
+    setReminderBusy(true);
+    try {
+      const res = await sendRemindersAct({
+        emails: reminderPicked,
+        note: reminderNote.trim() || undefined,
+        // Explicitly chosen recipients are honoured even where nothing is due:
+        // the sender has already made that call by ticking the box.
+        includeClear: true,
+      });
+      const detail = [
+        `${res.sent} sent`,
+        res.failures.length ? `${res.failures.length} failed` : null,
+      ].filter(Boolean).join(" · ");
+      if (res.failures.length) toastError("Some reminders did not send", res.failures[0]);
+      else toastSuccess("Reminders sent", detail);
+      setReminderNote("");
+      // Re-read so the counts reflect anything scored since the tab was opened.
+      setReminderData(null);
+    } catch (err) {
+      toastError("Could not send reminders", friendlyError(err));
+    }
+    setReminderBusy(false);
+  };
+
+  // ── REMINDERS SUB-VIEW ─────────────────────────────────────────────────────
+  /**
+   * Chase assessors about what is waiting for them.
+   *
+   * Recipients are picked rather than blasted, and anyone with nothing
+   * outstanding is unticked by default — being chased for work you have
+   * finished is the fastest way to teach someone to ignore the next one.
+   *
+   * Each row shows that person's own count, because the mail does too: "you
+   * have 4 to assess" is a request, "there are 40 in the queue" is a
+   * statistic addressed to nobody.
+   */
+  const renderRemind = () => {
+    const rows = reminderData?.assessors ?? [];
+    const withWork = rows.filter((r) => r.outstanding > 0);
+
+    return (
+      <div>
+        <div style={{ ...card, marginBottom: 16 }}>
+          <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 4 }}>Remind assessors</div>
+          <div style={{ fontSize: 13, color: "var(--textMuted)", lineHeight: 1.7 }}>
+            Sends the Vanta reminder email with each person&apos;s own outstanding count and a link straight to the
+            Assessment tab. {reminderData
+              ? `${reminderData.pendingTotal} ${reminderData.pendingTotal === 1 ? "idea is" : "ideas are"} in the queue; ${withWork.length} of ${rows.length} ${rows.length === 1 ? "assessor has" : "assessors have"} something outstanding.`
+              : "Loading workload…"}
+          </div>
+        </div>
+
+        {rows.length === 0 ? (
+          <div style={{ ...card, color: "var(--textMuted)", fontSize: 14, lineHeight: 1.7 }}>
+            {reminderData
+              ? "Nobody is marked as an assessor yet. Team Access is where that flag is set — until then there is nobody to remind."
+              : "Loading…"}
+          </div>
+        ) : (
+          <>
+            <div style={{ ...card, padding: 0, overflow: "hidden", marginBottom: 16 }}>
+              {rows.map((r) => {
+                const on = reminderPicked.includes(r.email);
+                return (
+                  <label key={r.email}
+                         style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 16px", borderBottom: "1px solid var(--cardBorder)", cursor: "pointer" }}>
+                    <input type="checkbox" checked={on} style={{ accentColor: "#F97316" }}
+                           onChange={() => setReminderPicked((p) =>
+                             p.includes(r.email) ? p.filter((x) => x !== r.email) : [...p, r.email])} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 13.5, fontWeight: 700 }}>{r.name || r.email}</div>
+                      <div style={{ fontSize: 12, color: "var(--textMuted)" }}>{r.email}</div>
+                    </div>
+                    <span style={{
+                      fontSize: 11.5, fontWeight: 800, padding: "2px 9px", borderRadius: 20, whiteSpace: "nowrap",
+                      background: r.outstanding > 0 ? "var(--warningBg)" : "var(--bgSub)",
+                      color:      r.outstanding > 0 ? "var(--warning)"   : "var(--textMuted)",
+                    }}>
+                      {r.outstanding > 0 ? `${r.outstanding} to assess` : "Nothing due"}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+
+            <div style={{ ...card }}>
+              <div style={lbl}>Add a line to the email (optional)</div>
+              <textarea
+                style={{ ...IS, minHeight: 70, marginBottom: 14 }}
+                value={reminderNote}
+                onChange={(e) => setReminderNote(e.target.value)}
+                placeholder="e.g. We are aiming to clear the queue before Friday's IC."
+              />
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                <button
+                  onClick={sendReminders}
+                  disabled={reminderBusy || reminderPicked.length === 0}
+                  style={{ ...btn(true), opacity: reminderBusy || reminderPicked.length === 0 ? 0.5 : 1 }}
+                >
+                  {reminderBusy ? "Sending…" : `Send to ${reminderPicked.length || "…"}`}
+                </button>
+                <button onClick={() => setReminderPicked(withWork.map((r) => r.email))}
+                        style={{ ...btn(false, false, true), fontSize: 12.5 }}>
+                  Select everyone with work ({withWork.length})
+                </button>
+                <button onClick={() => setReminderPicked([])}
+                        style={{ ...btn(false, false, true), fontSize: 12.5 }}>
+                  Clear
+                </button>
+              </div>
+              <div style={{ fontSize: 12, color: "var(--textDim)", marginTop: 12, lineHeight: 1.6 }}>
+                Every send is recorded in Email History, delivered or not, so a reminder that never arrived is
+                visible rather than assumed.
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    );
+  };
+
   // ── LOG SUB-VIEW ───────────────────────────────────────────────────────────
   const renderLog = () => {
     // Build ordered idea list for the matrix
@@ -2244,6 +2394,7 @@ Reply ONLY with valid JSON (no markdown):
           ["assess",   "Assess",   null, null, null],
           ["log",      "Log",      logCount > 0 ? logCount : null, "var(--accentBg)",   "var(--accent)"],
           ...(isAdmin ? [["progress", "Progress", null, null, null]] : []),
+          ...(isAdmin ? [["remind", "Reminders", null, null, null]] : []),
         ].map(([id, label, badge, badgeBg, badgeColor]) => (
           <button key={id} onClick={() => setSubView(id)} style={tabStyle(subView === id)}>
             {label}
@@ -2261,6 +2412,7 @@ Reply ONLY with valid JSON (no markdown):
       {subView === "assess"   && renderAssess()}
       {subView === "log"      && renderLog()}
       {subView === "progress" && isAdmin && renderProgress()}
+      {subView === "remind"   && isAdmin && renderRemind()}
     </div>
   );
 }

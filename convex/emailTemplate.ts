@@ -299,7 +299,11 @@ ${FONT_LINK}
 export function renderText(c: EmailContent) {
   const strip = (s: string) => s.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&").replace(/&rsquo;/g, "'").replace(/&mdash;/g, "-")
-    .replace(/&bull;/g, "-").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+    .replace(/&bull;/g, "-").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    // escapeHtml turns an apostrophe into &#39; and a quote into &quot;, and
+    // the plain-text arm was not decoding either — so any email carrying a
+    // possessive read "Friday&#39;s" to anyone whose client shows text.
+    .replace(/&#0*39;/g, "'").replace(/&apos;/g, "'").replace(/&quot;/g, '"');
 
   // The editor's own tags carry line structure that plain tag-stripping would
   // collapse into one run-on paragraph, so block boundaries become newlines
