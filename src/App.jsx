@@ -1040,6 +1040,7 @@ export default function App() {
           <AssessmentHub
             portfolio={assessable}
             onUpdateIdea={handleUpdateIdea}
+            canAssess={isAdmin || Boolean(myRole?.isAssessor)}
             dark={dark} isMobile={isMobile} isAdmin={isAdmin}
           />
         );
