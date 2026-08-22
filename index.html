@@ -473,6 +473,30 @@
       }
     })();
   </script>
+  <script>
+    /**
+     * Set the theme before the first paint.
+     *
+     * Bare :root is the light palette, and data-theme was only written inside
+     * a React effect — so every load painted light for a moment and then
+     * flipped to dark once the bundle ran. On a slow connection that is not a
+     * flicker, it is a visibly wrong screen for as long as the download takes.
+     *
+     * Inline and synchronous, deliberately: anything deferred runs after the
+     * browser has already painted, which is the whole problem. Dark is the
+     * default, so an unreadable value or a blocked localStorage both fall
+     * through to it rather than to light.
+     */
+    (function () {
+      try {
+        var saved = localStorage.getItem("vanta_theme_v2");
+        document.documentElement.setAttribute(
+          "data-theme", saved === "light" ? "light" : "dark");
+      } catch (e) {
+        document.documentElement.setAttribute("data-theme", "dark");
+      }
+    })();
+  </script>
 </head>
 <body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body>
 </html>
