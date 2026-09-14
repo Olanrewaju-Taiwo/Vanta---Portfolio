@@ -6,6 +6,7 @@
  *   - Grant access to a new email address with a selected role
  *   - Change an existing user's role between "viewer" and "admin"
  *   - Remove a user's access entirely
+ *   - Clear out sign-in accounts left behind by the old removal path
  *
  * Reads from and writes to the Convex `userRoles` table via useQuery /
  * useMutation. This is one of the few component files that imports Convex
@@ -56,6 +57,8 @@ export default function TeamAccess() {
   const inviteMut        = useMutation(api.userRoles.invite);
   const removeRoleMut    = useMutation(api.userRoles.remove);
   const removeInviteMut  = useMutation(api.userInvites.remove);
+  const orphans          = useQuery(api.userRoles.listOrphanedAccounts) ?? [];
+  const purgeOrphanMut   = useMutation(api.userRoles.purgeOrphanedAccount);
   const clearHistoryMut  = useMutation(api.userInvites.clearHistory);
 
   // undefined means the query is still loading; [] means loaded but empty
@@ -138,6 +141,28 @@ export default function TeamAccess() {
       await removeRoleMut({ email });
     } catch {
       setErr("Could not remove user. Please try again.");
+    }
+  }
+
+  /**
+   * Deletes a leftover sign-in account.
+   *
+   * These have no role and therefore no access to anything, but the password
+   * still reaches the sign-in screen until the account row is gone.
+   */
+  async function purgeOrphan(email) {
+    const ok = await confirmDialog({
+      title: "Delete sign-in account?",
+      message: `${email} has no role and cannot see any data, but their password still works at the sign-in screen. Deleting the account ends that, along with any session they still have open.`,
+      confirmLabel: "Delete account",
+      tone: "danger",
+    });
+    if (!ok) return;
+    try {
+      await purgeOrphanMut({ email });
+      setSuccess(`Deleted the leftover sign-in account for ${email}.`);
+    } catch {
+      setErr("Could not delete that account. Please try again.");
     }
   }
 
@@ -485,6 +510,56 @@ export default function TeamAccess() {
           </div>
         )}
       </div>
+
+      {/*
+        Accounts left behind by the old removal path, which deleted a user's
+        role but not their sign-in. They can reach no data — every endpoint
+        checks the roster now — but their password still opens the sign-in
+        screen, so they are surfaced here to be cleared out by hand.
+      */}
+      {orphans.length > 0 && (
+        <div style={{ ...card, padding: 20, marginTop: 20, borderColor: "var(--danger)" }}>
+          <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4, color: "var(--danger)" }}>
+            Leftover sign-in accounts
+          </div>
+          <div style={{ fontSize: 13, color: "var(--textMuted)", marginBottom: 16, lineHeight: 1.5 }}>
+            {orphans.length} account{orphans.length !== 1 ? "s" : ""} with no role. These were removed before
+            removal also revoked the sign-in, so the person can still reach the sign-in screen with their old
+            password — they cannot see any data. Delete each one to finish removing them.
+          </div>
+
+          {orphans.map((o, i) => (
+            <div
+              key={o.email}
+              style={{
+                display: "flex", alignItems: "center", justifyContent: "space-between",
+                padding: "12px 0", gap: 12, flexWrap: "wrap",
+                borderBottom: i < orphans.length - 1 ? "1px solid var(--cardBorder)" : "none",
+              }}
+            >
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <span style={{ fontWeight: 600, fontSize: 14, color: "var(--text)" }}>{o.email}</span>
+                  {o.hasLiveSession && (
+                    <span style={{ fontSize: 11, fontWeight: 700, background: "var(--dangerBg)", color: "var(--danger)", padding: "1px 8px", borderRadius: 10 }}>
+                      Session still open
+                    </span>
+                  )}
+                </div>
+                <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 2 }}>
+                  Account created {new Date(o.createdAt).toLocaleDateString()}
+                </div>
+              </div>
+              <button
+                onClick={() => purgeOrphan(o.email)}
+                style={{ ...btn(false, true), padding: "4px 10px", fontSize: 12, flexShrink: 0 }}
+              >
+                Delete account
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

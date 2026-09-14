@@ -1,4 +1,5 @@
 import { query, mutation } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
@@ -119,16 +120,154 @@ export const invite = mutation({
   },
 });
 
+/**
+ * Delete the sign-in identity behind an email: live sessions, refresh tokens,
+ * credentials, any pending reset code, and the `users` row itself.
+ *
+ * Kept separate from the roster row because the two are genuinely different
+ * things to revoke, and both `remove` and `purgeOrphanedAccount` need this
+ * half on its own.
+ */
+async function purgeAuthIdentity(ctx: MutationCtx, email: string) {
+  const user = await ctx.db
+    .query("users")
+    .withIndex("email", (q) => q.eq("email", email))
+    .first();
+  if (!user) return;
+
+  for (const session of await ctx.db
+    .query("authSessions")
+    .withIndex("userId", (q) => q.eq("userId", user._id))
+    .collect()) {
+    for (const token of await ctx.db
+      .query("authRefreshTokens")
+      .withIndex("sessionId", (q) => q.eq("sessionId", session._id))
+      .collect()) {
+      await ctx.db.delete(token._id);
+    }
+    await ctx.db.delete(session._id);
+  }
+
+  for (const account of await ctx.db
+    .query("authAccounts")
+    .withIndex("userIdAndProvider", (q) => q.eq("userId", user._id))
+    .collect()) {
+    // Pending password-reset codes outlive the account row otherwise
+    for (const code of await ctx.db
+      .query("authVerificationCodes")
+      .withIndex("accountId", (q) => q.eq("accountId", account._id))
+      .collect()) {
+      await ctx.db.delete(code._id);
+    }
+    await ctx.db.delete(account._id);
+  }
+
+  await ctx.db.delete(user._id);
+}
+
+/** Revoke every invitation for an email that could still be redeemed. */
+async function revokeOpenInvitations(ctx: MutationCtx, email: string) {
+  for (const invitation of await ctx.db
+    .query("invitations")
+    .withIndex("by_email", (q) => q.eq("email", email))
+    .collect()) {
+    if (invitation.status === "pending" || invitation.status === "failed") {
+      await ctx.db.patch(invitation._id, { status: "revoked" });
+    }
+  }
+}
+
 export const remove = mutation({
   args: { email: v.string() },
   handler: async (ctx, args) => {
     await requireSuperAdmin(ctx);
+    const email = args.email.trim().toLowerCase();
+
+    // Keep at least one super admin on the roster. Without a super admin
+    // nobody can grant roles again, and the first-run escape hatch only opens
+    // for a completely empty roster — so this would lock everyone out for good.
     const existing = await ctx.db
       .query("userRoles")
-      .withIndex("by_email", (q) => q.eq("email", args.email))
+      .withIndex("by_email", (q) => q.eq("email", email))
       .first();
-    if (existing) {
-      await ctx.db.delete(existing._id);
+    if (existing?.role === "superAdmin") {
+      const superAdmins = await ctx.db
+        .query("userRoles")
+        .withIndex("by_role", (q) => q.eq("role", "superAdmin"))
+        .collect();
+      if (superAdmins.length <= 1) {
+        throw new Error("Cannot remove the last super admin. Promote someone else first.");
+      }
     }
+
+    if (existing) await ctx.db.delete(existing._id);
+
+    // Removing the roster row alone left the person able to sign in: their
+    // Convex Auth account still held a working password and their existing
+    // sessions stayed valid until they expired. Revoke all three — the live
+    // sessions, the credentials, and the identity itself — so "Remove" means
+    // removed rather than merely demoted.
+    await revokeOpenInvitations(ctx, email);
+    await purgeAuthIdentity(ctx, email);
+  },
+});
+
+/**
+ * Sign-in identities with no roster row behind them.
+ *
+ * These are users removed before `remove` learned to revoke the account: the
+ * roster row went, the credential stayed. `requireAuth` now refuses them all
+ * data, but their password still reaches a sign-in screen, so they are listed
+ * in Team Access to be cleared out deliberately rather than left invisible.
+ *
+ * Deliberately NOT fixed by writing `userRoles` rows back. Reinstating a role
+ * would hand a removed user their access back — and their old sessions are
+ * still live, so it would take effect instantly, for real, until someone got
+ * round to clicking Remove.
+ */
+export const listOrphanedAccounts = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireSuperAdmin(ctx);
+    const orphans: Array<{ email: string; createdAt: number; hasLiveSession: boolean }> = [];
+    for (const user of await ctx.db.query("users").collect()) {
+      if (!user.email) continue;
+      const role = await ctx.db
+        .query("userRoles")
+        .withIndex("by_email", (q) => q.eq("email", user.email as string))
+        .first();
+      if (role) continue;
+      const session = await ctx.db
+        .query("authSessions")
+        .withIndex("userId", (q) => q.eq("userId", user._id))
+        .first();
+      orphans.push({
+        email: user.email,
+        createdAt: user._creationTime,
+        hasLiveSession: Boolean(session),
+      });
+    }
+    return orphans.sort((a, b) => a.email.localeCompare(b.email));
+  },
+});
+
+/**
+ * Finish removing someone whose account outlived their roster row.
+ *
+ * Refuses to touch an email that currently holds a role — that is a live team
+ * member, and this is not the path for removing one.
+ */
+export const purgeOrphanedAccount = mutation({
+  args: { email: v.string() },
+  handler: async (ctx, args) => {
+    await requireSuperAdmin(ctx);
+    const email = args.email.trim().toLowerCase();
+    const role = await ctx.db
+      .query("userRoles")
+      .withIndex("by_email", (q) => q.eq("email", email))
+      .first();
+    if (role) throw new Error("That email still has a role. Remove them from Team Members instead.");
+    await revokeOpenInvitations(ctx, email);
+    await purgeAuthIdentity(ctx, email);
   },
 });

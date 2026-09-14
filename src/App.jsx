@@ -371,6 +371,20 @@ export default function App() {
   // viewer     → strictly read-only
   const myRole = useQuery(api.userRoles.getCurrentRole);
 
+  /**
+   * A signed-in user with no role row has been removed from Team Access.
+   *
+   * The server now refuses their requests either way, but a removed user would
+   * otherwise sit in a shell of an app watching every query fail. `undefined`
+   * is Convex's "still loading" — only an explicit `null` means no row.
+   */
+  useEffect(() => {
+    if (myRole === null) {
+      trackRef.current("signout", "access removed");
+      signOut();
+    }
+  }, [myRole, signOut]);
+
   // ── Convex portfolio mutations ─────────────────────────────────────────────
   const cvxPortfolio      = useQuery(api.portfolio.list);
   const addPortfolioMut   = useMutation(api.portfolio.add);
