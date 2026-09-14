@@ -123,12 +123,74 @@ export const remove = mutation({
   args: { email: v.string() },
   handler: async (ctx, args) => {
     await requireSuperAdmin(ctx);
+    const email = args.email.trim().toLowerCase();
+
+    // Keep at least one super admin on the roster. Without a super admin
+    // nobody can grant roles again, and the first-run escape hatch only opens
+    // for a completely empty roster — so this would lock everyone out for good.
     const existing = await ctx.db
       .query("userRoles")
-      .withIndex("by_email", (q) => q.eq("email", args.email))
+      .withIndex("by_email", (q) => q.eq("email", email))
       .first();
-    if (existing) {
-      await ctx.db.delete(existing._id);
+    if (existing?.role === "superAdmin") {
+      const superAdmins = await ctx.db
+        .query("userRoles")
+        .withIndex("by_role", (q) => q.eq("role", "superAdmin"))
+        .collect();
+      if (superAdmins.length <= 1) {
+        throw new Error("Cannot remove the last super admin. Promote someone else first.");
+      }
     }
+
+    if (existing) await ctx.db.delete(existing._id);
+
+    // Removing the roster row alone left the person able to sign in: their
+    // Convex Auth account still held a working password and their existing
+    // sessions stayed valid until they expired. Revoke all three — the live
+    // sessions, the credentials, and the identity itself — so "Remove" means
+    // removed rather than merely demoted.
+    for (const invitation of await ctx.db
+      .query("invitations")
+      .withIndex("by_email", (q) => q.eq("email", email))
+      .collect()) {
+      if (invitation.status === "pending" || invitation.status === "failed") {
+        await ctx.db.patch(invitation._id, { status: "revoked" });
+      }
+    }
+
+    const user = await ctx.db
+      .query("users")
+      .withIndex("email", (q) => q.eq("email", email))
+      .first();
+    if (!user) return;
+
+    for (const session of await ctx.db
+      .query("authSessions")
+      .withIndex("userId", (q) => q.eq("userId", user._id))
+      .collect()) {
+      for (const token of await ctx.db
+        .query("authRefreshTokens")
+        .withIndex("sessionId", (q) => q.eq("sessionId", session._id))
+        .collect()) {
+        await ctx.db.delete(token._id);
+      }
+      await ctx.db.delete(session._id);
+    }
+
+    for (const account of await ctx.db
+      .query("authAccounts")
+      .withIndex("userIdAndProvider", (q) => q.eq("userId", user._id))
+      .collect()) {
+      // Pending password-reset codes outlive the account row otherwise
+      for (const code of await ctx.db
+        .query("authVerificationCodes")
+        .withIndex("accountId", (q) => q.eq("accountId", account._id))
+        .collect()) {
+        await ctx.db.delete(code._id);
+      }
+      await ctx.db.delete(account._id);
+    }
+
+    await ctx.db.delete(user._id);
   },
 });
