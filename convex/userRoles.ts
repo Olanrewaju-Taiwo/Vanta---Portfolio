@@ -127,42 +127,50 @@ export const invite = mutation({
  * Kept separate from the roster row because the two are genuinely different
  * things to revoke, and both `remove` and `purgeOrphanedAccount` need this
  * half on its own.
+ *
+ * Every `users` row for the address is purged, not just the first. Nothing
+ * enforces one row per email — a sign-up that created the user and then
+ * failed its invitation gate leaves a second, credential-less row behind,
+ * and this database already contains one such pair. Taking only the first
+ * match would revoke one identity and leave its twin, which is how a
+ * "removed" user ends up still listed.
  */
 async function purgeAuthIdentity(ctx: MutationCtx, email: string) {
-  const user = await ctx.db
+  const users = await ctx.db
     .query("users")
     .withIndex("email", (q) => q.eq("email", email))
-    .first();
-  if (!user) return;
+    .collect();
 
-  for (const session of await ctx.db
-    .query("authSessions")
-    .withIndex("userId", (q) => q.eq("userId", user._id))
-    .collect()) {
-    for (const token of await ctx.db
-      .query("authRefreshTokens")
-      .withIndex("sessionId", (q) => q.eq("sessionId", session._id))
+  for (const user of users) {
+    for (const session of await ctx.db
+      .query("authSessions")
+      .withIndex("userId", (q) => q.eq("userId", user._id))
       .collect()) {
-      await ctx.db.delete(token._id);
+      for (const token of await ctx.db
+        .query("authRefreshTokens")
+        .withIndex("sessionId", (q) => q.eq("sessionId", session._id))
+        .collect()) {
+        await ctx.db.delete(token._id);
+      }
+      await ctx.db.delete(session._id);
     }
-    await ctx.db.delete(session._id);
-  }
 
-  for (const account of await ctx.db
-    .query("authAccounts")
-    .withIndex("userIdAndProvider", (q) => q.eq("userId", user._id))
-    .collect()) {
-    // Pending password-reset codes outlive the account row otherwise
-    for (const code of await ctx.db
-      .query("authVerificationCodes")
-      .withIndex("accountId", (q) => q.eq("accountId", account._id))
+    for (const account of await ctx.db
+      .query("authAccounts")
+      .withIndex("userIdAndProvider", (q) => q.eq("userId", user._id))
       .collect()) {
-      await ctx.db.delete(code._id);
+      // Pending password-reset codes outlive the account row otherwise
+      for (const code of await ctx.db
+        .query("authVerificationCodes")
+        .withIndex("accountId", (q) => q.eq("accountId", account._id))
+        .collect()) {
+        await ctx.db.delete(code._id);
+      }
+      await ctx.db.delete(account._id);
     }
-    await ctx.db.delete(account._id);
-  }
 
-  await ctx.db.delete(user._id);
+    await ctx.db.delete(user._id);
+  }
 }
 
 /** Revoke every invitation for an email that could still be redeemed. */
@@ -229,7 +237,11 @@ export const listOrphanedAccounts = query({
   args: {},
   handler: async (ctx) => {
     await requireSuperAdmin(ctx);
-    const orphans: Array<{ email: string; createdAt: number; hasLiveSession: boolean }> = [];
+    // Collapsed per email rather than per `users` row. An address can own
+    // more than one row (see purgeAuthIdentity), they are removed together
+    // as one act, and listing the same address twice would only invite
+    // clicking Delete on a row that a previous click already took away.
+    const byEmail = new Map<string, { email: string; createdAt: number; hasLiveSession: boolean }>();
     for (const user of await ctx.db.query("users").collect()) {
       if (!user.email) continue;
       const role = await ctx.db
@@ -241,13 +253,15 @@ export const listOrphanedAccounts = query({
         .query("authSessions")
         .withIndex("userId", (q) => q.eq("userId", user._id))
         .first();
-      orphans.push({
+      const seen = byEmail.get(user.email);
+      byEmail.set(user.email, {
         email: user.email,
-        createdAt: user._creationTime,
-        hasLiveSession: Boolean(session),
+        // Oldest row wins: it is the one that dates the person's access.
+        createdAt: Math.min(seen?.createdAt ?? user._creationTime, user._creationTime),
+        hasLiveSession: Boolean(seen?.hasLiveSession) || Boolean(session),
       });
     }
-    return orphans.sort((a, b) => a.email.localeCompare(b.email));
+    return [...byEmail.values()].sort((a, b) => a.email.localeCompare(b.email));
   },
 });
 
