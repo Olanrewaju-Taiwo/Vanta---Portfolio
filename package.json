@@ -6,6 +6,7 @@
     "dev": "vite",
     "api": "node server.js",
     "build": "vite build",
+    "build:vercel": "node scripts/vercel-build.mjs",
     "preview": "vite preview",
     "convex:dev": "convex dev",
     "lint": "eslint .",
