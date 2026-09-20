@@ -1,6 +1,7 @@
 import { convexAuth } from "@convex-dev/auth/server";
 import { Password } from "@convex-dev/auth/providers/Password";
 import { Email } from "@convex-dev/auth/providers/Email";
+import { ConvexError } from "convex/values";
 import { sendEmail } from "./emailProvider";
 import { renderEmail, renderText, type EmailContent } from "./emailTemplate";
 
@@ -86,7 +87,14 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
           // rejecting — which is what should happen: a reset request that
           // silently failed to send would leave someone staring at a "check
           // your email" screen with no email ever coming.
-          if (!result.ok) throw new Error(result.error);
+          //
+          // ConvexError, not a plain Error: Convex redacts an ordinary
+          // thrown Error's message before it reaches the client in
+          // production (correctly — it stops accidental internals from
+          // leaking), but a ConvexError's data is delivered intact. A plain
+          // Error here would show as an opaque "Server Error" in production
+          // with no hint that the send genuinely failed.
+          if (!result.ok) throw new ConvexError(result.error);
         },
       }),
     }),
@@ -106,7 +114,9 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
         .withIndex("by_email", (q) => q.eq("email", email))
         .first();
       if (!approved) {
-        throw new Error("Your email is not authorised for Vanta. Ask your administrator to add you first.");
+        // ConvexError so this reaches the client verbatim in production —
+        // see the reset-email throw above for why a plain Error won't.
+        throw new ConvexError("Your email is not authorised for Vanta. Ask your administrator to add you first.");
       }
 
       // New sign-up gate 2: a valid, unexpired invitation token.
@@ -120,7 +130,7 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
             .first()
         : null;
       if (!invite || invite.email !== email || !USABLE.has(invite.status) || invite.expiresAt < Date.now()) {
-        throw new Error("This invitation is invalid or has expired. Ask a Vanta administrator to send a new one.");
+        throw new ConvexError("This invitation is invalid or has expired. Ask a Vanta administrator to send a new one.");
       }
 
       const userId = await ctx.db.insert("users", { email });

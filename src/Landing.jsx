@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useAuthActions } from "@convex-dev/auth/react";
+import { ConvexError } from "convex/values";
 import PasswordInput from "./components/ui/PasswordInput.jsx";
 
 function useIsMobile() {
@@ -73,17 +74,26 @@ export default function Landing() {
       // Scrub the one-time token from the address bar after use
       if (creating) window.history.replaceState({}, "", window.location.pathname);
     } catch (err) {
-      const msg = err.message || "";
-      if (!creating && msg.toLowerCase().includes("invalid"))
+      // Convex redacts a plain thrown Error's message before it reaches the
+      // client in production (correctly — it stops accidental internals
+      // from leaking), so text-matching against err.message only ever
+      // worked here by accident, on dev's more permissive error reporting.
+      // A ConvexError's data survives that redaction by design; our own
+      // deliberate errors (auth.ts's sign-up gates) are thrown that way for
+      // exactly this reason, so their exact wording still comes through.
+      //
+      // Anything else — the library's own InvalidSecret / InvalidAccountId
+      // / TooManyFailedAttempts — is a plain Error and reaches here as an
+      // opaque "Server Error" in production. On a sign-in attempt that's
+      // overwhelmingly a wrong email or password in practice, so that's the
+      // one safe assumption to fall back on rather than showing raw text.
+      if (err instanceof ConvexError) {
+        setErrMsg(String(err.data ?? "") || "Something went wrong. Please try again.");
+      } else if (!creating) {
         setErrMsg("Incorrect email or password.");
-      else if (msg.includes("authorised"))
-        setErrMsg(msg);
-      else if (msg.includes("invitation"))
-        setErrMsg("This invitation is invalid or has expired. Ask a Vanta administrator to send a new one.");
-      else if (creating && (msg.includes("already") || msg.includes("exists")))
-        setErrMsg("An account with this email already exists — sign in with your password instead.");
-      else
-        setErrMsg(msg || "Something went wrong. Please try again.");
+      } else {
+        setErrMsg("Could not create your account — the invite link may already be used, or something went wrong. Please try again, or ask your administrator for a fresh invite.");
+      }
     }
     setLoading(false);
   }
@@ -99,14 +109,20 @@ export default function Landing() {
       setMode("forgotCode");
       setInfoMsg(`We sent a 6-digit code to ${target}. It expires in about 15 minutes.`);
     } catch (err) {
-      const msg = err.message || "";
-      // An unrecognised email fails the same way as a real one succeeding —
-      // this screen should not be usable to check who has a Vanta account.
-      if (msg.includes("InvalidAccountId")) {
+      // A ConvexError here is one we raised ourselves — the email genuinely
+      // failed to send (see auth.ts's resetCodeEmail throw) — and its
+      // message survives Convex's production redaction intact. Anything
+      // else is the library's own plain-Error "InvalidAccountId", which
+      // does not survive that redaction, but that's fine: an unrecognised
+      // email is meant to fail exactly the same way as a real one
+      // succeeding, so this screen can't be used to check who has a Vanta
+      // account. Text-matching for that case specifically would only work
+      // on dev anyway, same issue as handleSubmit above.
+      if (err instanceof ConvexError) {
+        setErrMsg(String(err.data ?? "") || "Could not send the reset code. Please try again.");
+      } else {
         setMode("forgotCode");
         setInfoMsg(`If ${target} has a Vanta account, a 6-digit code has been sent. It expires in about 15 minutes.`);
-      } else {
-        setErrMsg(msg || "Could not send the reset code. Please try again.");
       }
     }
     setLoading(false);
