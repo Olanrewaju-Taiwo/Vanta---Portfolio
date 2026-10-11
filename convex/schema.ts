@@ -245,6 +245,28 @@ export default defineSchema({
       filterFields: ["stage", "portfolioTab", "sector"],
     }),
 
+  /** Timestamped audit of actual portfolio stage entries. */
+  stageHistory: defineTable({
+    portfolioId: v.id("portfolio"),
+    ventureName: v.string(),
+    stage: v.string(),
+    enteredAt: v.number(),
+    source: v.string(), // created | moved
+    changedBy: v.optional(v.string()),
+  })
+    .index("by_stage_entered", ["stage", "enteredAt"])
+    .index("by_portfolio", ["portfolioId", "enteredAt"]),
+
+  assessmentOutcomes: defineTable({
+    portfolioId: v.id("portfolio"),
+    ventureName: v.string(),
+    outcome: v.string(),
+    recordedAt: v.number(),
+    changedBy: v.optional(v.string()),
+  })
+    .index("by_outcome_recorded", ["outcome", "recordedAt"])
+    .index("by_portfolio", ["portfolioId", "recordedAt"]),
+
   // ── Venture-linked operational tables (migrated from Google Sheets) ────────
   // Each record links to a venture by name (legacy) and optionally by id so
   // the whole platform stays relational around the portfolio table.

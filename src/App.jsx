@@ -84,6 +84,7 @@ const InvestorRelationsView   = React.lazy(() => import("./components/InvestorRe
 const DueDiligenceView        = React.lazy(() => import("./components/DueDiligenceView.jsx"));
 const InvestmentCommitteeView = React.lazy(() => import("./components/InvestmentCommitteeView.jsx"));
 const AutomationsView         = React.lazy(() => import("./components/AutomationsView.jsx"));
+const MetricsSearch           = React.lazy(() => import("./components/MetricsSearch.jsx"));
 
 // ── CONSTANTS ──────────────────────────────────────────────────────────────────
 
@@ -92,6 +93,7 @@ const AutomationsView         = React.lazy(() => import("./components/Automation
  */
 const VIEW_LABELS = {
   dashboard:   "Portfolio Dashboard",
+  metrics:     "Metrics Search",
   bank_view:   "Idea Bank",
   intake:      "Idea Intake",
   assess:      "Assessment",
@@ -990,6 +992,8 @@ export default function App() {
     }
 
     switch (view) {
+      case "metrics":
+        return <MetricsSearch />;
       case "home":
         return (
           <Home

@@ -16,6 +16,9 @@ import { api } from "../../convex/_generated/api";
 // ── Collection registry — friendly name → Convex list query + labels ──────────
 export const COLLECTIONS = {
   ventures:      { q: api.portfolio.list,     label: "Ventures / initiatives", name: (r) => r.name },
+  stage_history: { q: api.portfolio.stageHistory, label: "Portfolio stage history", name: (r) => r.ventureName },
+  assessment_outcomes: { q: api.portfolio.assessmentOutcomes, label: "Final assessment outcomes", name: (r) => r.ventureName },
+  assessments:   { q: api.assessments.list,   label: "Assessments",             name: (r) => r.ideaName },
   contacts:      { q: api.contacts.list,      label: "Contacts (people)",      name: (r) => r.name },
   organizations: { q: api.organizations.list, label: "Organizations",          name: (r) => r.name },
   investors:     { q: api.investors.list,     label: "Investors / LPs",        name: (r) => r.name },
@@ -30,6 +33,12 @@ export const COLLECTIONS = {
   lp_reports:    { q: api.lpReports.list,      label: "LP reports",             name: (r) => r.name || r.period },
   services:      { q: api.services.list,      label: "Services / engagements", name: (r) => r.name },
   interactions:  { q: api.interactions.list,  label: "Interactions / touchpoints", name: (r) => r.subject || r.type },
+  research:      { q: api.research.list,      label: "Company research",          name: (r) => r.name },
+  funds:         { q: api.funds.list,         label: "Funds",                     name: (r) => r.name },
+  documents:     { q: api.documents.list,     label: "Documents",                 name: (r) => r.name },
+  info_room:     { q: api.infoRoom.list,      label: "Info Room submissions",     name: (r) => r.name || r.subject },
+  app_settings:  { q: api.appConfig.list,     label: "App configuration",         name: (r) => r.key },
+  email_history: { q: api.emailHistory.list,  label: "Email history",             name: (r) => r.subject || r.to },
 };
 
 const COLLECTION_KEYS = Object.keys(COLLECTIONS);

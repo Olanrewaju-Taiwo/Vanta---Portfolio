@@ -29,6 +29,7 @@ const NAV_SECTIONS = (isAdmin, isSuperAdmin) => [
     label: "Portfolio",
     items: [
       { id: "dashboard", icon: "dashboard",    label: "Portfolio" },
+      { id: "metrics",   icon: "query_stats",   label: "Metrics Search" },
       { id: "pipeline",  icon: "account_tree", label: "Pipeline" },
       { id: "bank_view", icon: "lightbulb",    label: "Idea Bank" },
       { id: "assess",    icon: "fact_check",   label: "Assessment" },

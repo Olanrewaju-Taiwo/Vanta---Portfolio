@@ -177,9 +177,13 @@ export default function AppConfig() {
 
   const [stages,    setStages]    = useState(null);
   const [phases,    setPhases]    = useState(null);
+  const [reporting, setReporting] = useState(null);
   const [saving,    setSaving]    = useState(false);
   const [saved,     setSaved]     = useState(false);
   const [activeTab, setActiveTab] = useState("stages");
+  const [targetYear, setTargetYear] = useState(new Date().getFullYear());
+  const initializeHistory = useMutation(api.portfolio.initializeStageHistory);
+  const [historyMessage, setHistoryMessage] = useState("");
 
   // Load from Convex once data arrives (merge with defaults for any missing entries)
   useEffect(() => {
@@ -206,6 +210,7 @@ export default function AppConfig() {
     } else {
       setPhases(DEFAULT_PHASE_CONFIG.map((p) => ({ ...p })));
     }
+    setReporting(get("reportingConfig", { fiscalYearStartMonth: 1, fiscalYearStartDay: 1, targets: {} }));
   }, [loading]);
 
   const handleStageChange = (i, field, value) => {
@@ -223,6 +228,7 @@ export default function AppConfig() {
     try {
       await save("stageConfig", stages);
       await save("phaseConfig", phases);
+      await save("reportingConfig", reporting);
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } finally {
@@ -242,7 +248,7 @@ export default function AppConfig() {
     setSaved(false);
   };
 
-  if (loading || !stages || !phases) {
+  if (loading || !stages || !phases || !reporting) {
     return (
       <div style={{ textAlign: "center", padding: "60px 20px", color: "var(--textMuted)", fontSize: 14 }}>
         Loading config…
@@ -307,6 +313,7 @@ export default function AppConfig() {
       <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
         {tabBtn("stages", "Stage Labels & Colors")}
         {tabBtn("phases", "Phase Tag Labels & Colors")}
+        {tabBtn("reporting", "Reporting & Targets")}
       </div>
 
       {activeTab === "stages" && (
@@ -326,6 +333,47 @@ export default function AppConfig() {
           </div>
           <PhaseEditor phases={phases} onChange={handlePhaseChange} />
         </>
+      )}
+
+      {activeTab === "reporting" && (
+        <div style={{ maxWidth: 720, padding: 20, border: "1px solid var(--cardBorder)", borderRadius: 12, background: "var(--card)" }}>
+          <h3 style={{ margin: "0 0 6px" }}>Fiscal year and annual targets</h3>
+          <p style={{ color: "var(--textMuted)", fontSize: 13, lineHeight: 1.6, marginTop: 0 }}>
+            Fiscal year labels use the year in which the fiscal year ends. Targets are set per fiscal year and compared with stage entries or assessment outcomes recorded during that year.
+          </p>
+          <FieldRow label="FY starts">
+            <select value={reporting.fiscalYearStartMonth} onChange={(e) => { setReporting((r) => ({ ...r, fiscalYearStartMonth: Number(e.target.value) })); setSaved(false); }} style={{ padding: 7, background: "var(--inputBg)", color: "var(--text)", border: "1px solid var(--cardBorder)", borderRadius: 6 }}>
+              {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{new Date(2020, i, 1).toLocaleString("en", { month: "long" })}</option>)}
+            </select>
+            <select value={reporting.fiscalYearStartDay || 1} onChange={(e) => { setReporting((r) => ({ ...r, fiscalYearStartDay: Number(e.target.value) })); setSaved(false); }} style={{ padding: 7, background: "var(--inputBg)", color: "var(--text)", border: "1px solid var(--cardBorder)", borderRadius: 6 }}>
+              {Array.from({ length: 28 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
+            </select>
+          </FieldRow>
+          <div style={{ margin: "18px 0 8px", fontSize: 13, fontWeight: 700 }}>Annual targets</div>
+          <FieldRow label="Fiscal year">
+            <input type="number" min="2000" max="2200" value={targetYear} onChange={(e) => setTargetYear(Number(e.target.value))} style={{ width: 110, padding: "7px 9px", background: "var(--inputBg)", color: "var(--text)", border: "1px solid var(--cardBorder)", borderRadius: 6 }} />
+          </FieldRow>
+          {[["ideas", "Ideas received"], ["pretotypes", "Pretotypes entered"], ["passed", "Assessments passed"]].map(([key, label]) => (
+            <FieldRow key={key} label={label}>
+              <input type="number" min="0" value={reporting.targets?.[targetYear]?.[key] ?? ""} onChange={(e) => {
+                const year = targetYear;
+                const value = e.target.value === "" ? undefined : Number(e.target.value);
+                setReporting((r) => {
+                  const targets = { ...(r.targets || {}), [year]: { ...(r.targets?.[year] || {}) } };
+                  if (value === undefined) delete targets[year][key]; else targets[year][key] = value;
+                  return { ...r, targets };
+                }); setSaved(false);
+              }} style={{ width: 130, padding: "7px 9px", background: "var(--inputBg)", color: "var(--text)", border: "1px solid var(--cardBorder)", borderRadius: 6 }} />
+            </FieldRow>
+          ))}
+          <div style={{ fontSize: 11, color: "var(--textDim)", lineHeight: 1.5, marginTop: 12 }}>Targets are saved separately by year. Existing historical targets are not available in Vanta.</div>
+          <div style={{ marginTop: 24, paddingTop: 16, borderTop: "1px solid var(--cardBorder)" }}>
+            <div style={{ fontSize: 13, fontWeight: 700 }}>Start stage tracking for existing records</div>
+            <p style={{ color: "var(--textMuted)", fontSize: 12, lineHeight: 1.5 }}>Vanta cannot recover earlier stage dates. This records each current stage as a baseline today; later moves are timestamped automatically.</p>
+            <button onClick={async () => { const result = await initializeHistory({}); setHistoryMessage(`Tracking started for ${result.initialized} existing records.`); }} style={{ background: O, color: "white", border: 0, borderRadius: 7, padding: "8px 12px", cursor: "pointer", fontFamily: "inherit", fontWeight: 700 }}>Initialize stage history</button>
+            {historyMessage && <span style={{ color: "var(--success)", fontSize: 12, marginLeft: 10 }}>{historyMessage}</span>}
+          </div>
+        </div>
       )}
     </div>
   );
