@@ -75,6 +75,13 @@ function capRows(rows, limit) {
   return capped;
 }
 
+function asRows(value) {
+  if (Array.isArray(value)) return value;
+  if (Array.isArray(value?.rows)) return value.rows;
+  if (Array.isArray(value?.items)) return value.items;
+  return value && typeof value === "object" ? [value] : [];
+}
+
 // ── Tool schemas advertised to Claude ─────────────────────────────────────────
 export const AGENT_TOOLS = [
   {
@@ -141,7 +148,7 @@ export function makeToolExecutor({ convex, onNav }) {
     if (cache.has(key)) return cache.get(key);
     const entry = COLLECTIONS[key];
     if (!entry) throw new Error(`unknown collection "${key}"`);
-    const rows = (await convex.query(entry.q, {})) || [];
+    const rows = asRows(await convex.query(entry.q, {}));
     cache.set(key, rows);
     return rows;
   };
