@@ -33,6 +33,43 @@ export const list = query({
   },
 });
 
+export const stageHistory = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAuth(ctx);
+    return await ctx.db.query("stageHistory").order("desc").take(10000);
+  },
+});
+
+export const assessmentOutcomes = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAuth(ctx);
+    return await ctx.db.query("assessmentOutcomes").order("desc").take(10000);
+  },
+});
+
+export const initializeStageHistory = mutation({
+  args: {},
+  handler: async (ctx) => {
+    await requireEditor(ctx);
+    const rows = await ctx.db.query("portfolio").take(LIST_CAP);
+    const existing = await ctx.db.query("stageHistory").take(10000);
+    const known = new Set(existing.map((row) => String(row.portfolioId)));
+    const now = Date.now();
+    let initialized = 0;
+    for (const row of rows) {
+      if (!row.stage || known.has(String(row._id))) continue;
+      await ctx.db.insert("stageHistory", {
+        portfolioId: row._id, ventureName: row.name, stage: row.stage,
+        enteredAt: now, source: "baseline",
+      });
+      initialized++;
+    }
+    return { initialized, asOf: now };
+  },
+});
+
 /**
  * File an idea that arrived by upload or by hand into the Idea Bank.
  *
@@ -136,6 +173,10 @@ export const addFromIntake = mutation({
       ingestedAt: Date.now(),
     });
 
+    await ctx.db.insert("stageHistory", {
+      portfolioId: id, ventureName: name, stage: "Idea", enteredAt: Date.now(), source: "created",
+    });
+
     await emitEvent(ctx, {
       type: "idea.submitted", entity: "portfolio", entityId: id, entityName: name,
       payload: { source: "upload", origination: args.origination },
@@ -210,6 +251,12 @@ export const add = mutation({
       .first();
     if (existing) return existing._id;
     const docId = await ctx.db.insert("portfolio", stripNulls(rest) as never);
+    if (typeof rest.stage === "string" && rest.stage) {
+      await ctx.db.insert("stageHistory", {
+        portfolioId: docId, ventureName: rest.name, stage: rest.stage,
+        enteredAt: Date.now(), source: "created",
+      });
+    }
     await emitEvent(ctx, {
       type: "venture.created", entity: "portfolio",
       entityId: docId as unknown as string, entityName: rest.name,
@@ -228,6 +275,25 @@ export const update = mutation({
     // recorded against one field can never leave the other stale.
     const patch = syncStageFields(stripNulls(fields), existing);
     await ctx.db.patch(args.id, patch as never);
+    const previousStage = existing?.stage ?? "";
+    const nextStage = (patch as Record<string, unknown>).stage;
+    if (existing && typeof nextStage === "string" && nextStage && nextStage !== previousStage) {
+      const identity = await ctx.auth.getUserIdentity();
+      await ctx.db.insert("stageHistory", {
+        portfolioId: args.id, ventureName: existing.name, stage: nextStage,
+        enteredAt: Date.now(), source: "moved",
+        changedBy: typeof identity?.email === "string" ? identity.email : undefined,
+      });
+    }
+    const outcome = (patch as Record<string, unknown>).assessmentResult;
+    if (existing && typeof outcome === "string" && outcome && outcome !== existing.assessmentResult) {
+      const identity = await ctx.auth.getUserIdentity();
+      await ctx.db.insert("assessmentOutcomes", {
+        portfolioId: args.id, ventureName: existing.name, outcome,
+        recordedAt: Date.now(),
+        changedBy: typeof identity?.email === "string" ? identity.email : undefined,
+      });
+    }
     const changed = Object.keys(fields);
     // Stage-gate moves are first-class events; everything else is an update
     const isGateMove = changed.includes("evoStage") || changed.includes("stage");
@@ -295,7 +361,13 @@ export const bulkImport = mutation({
       if (existingNames.has(item.name.toLowerCase().trim())) continue;
       const { _id, id, sheetRow, portfolioTab, ...rest } = item;
       const tab = portfolioTab ?? defaultTab;
-      await ctx.db.insert("portfolio", stripNulls({ ...rest, portfolioTab: tab }));
+      const portfolioId = await ctx.db.insert("portfolio", stripNulls({ ...rest, portfolioTab: tab }) as never);
+      if (typeof rest.stage === "string" && rest.stage) {
+        await ctx.db.insert("stageHistory", {
+          portfolioId, ventureName: rest.name, stage: rest.stage,
+          enteredAt: Date.now(), source: "baseline",
+        });
+      }
       inserted++;
     }
     return { inserted };
