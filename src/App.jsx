@@ -271,6 +271,7 @@ export default function App() {
   const PATH_TO_VIEW = {
     "/":            "home",
     "/dashboard":   "dashboard",
+    "/metrics":     "metrics",
     "/ideas":       "bank_view",
     "/intake":      "intake",
     "/assess":      "assess",

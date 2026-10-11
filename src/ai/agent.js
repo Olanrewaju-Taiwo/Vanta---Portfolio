@@ -106,7 +106,7 @@ export async function runAgent({ history = [], question, convex, onNav, onStep, 
   }
 
   const messages = [
-    ...history.map((m) => ({ role: m.role, content: m.content })),
+    ...(Array.isArray(history) ? history : []).map((m) => ({ role: m.role, content: m.content })),
     { role: "user", content: question },
   ];
 
@@ -170,20 +170,27 @@ export async function runAgent({ history = [], question, convex, onNav, onStep, 
 
 const STOP_WORDS = new Set("what which who when where why how many much is are was were the a an of in on to for with about across from does do did has have me us our we vanta this that tell show list find get summarize summary please can could would should and or by latest current details detail status".split(" "));
 
+function asRows(value) {
+  if (Array.isArray(value)) return value;
+  if (Array.isArray(value?.rows)) return value.rows;
+  if (Array.isArray(value?.items)) return value.items;
+  return value && typeof value === "object" ? [value] : [];
+}
+
 /** Deterministic whole-app retrieval used when the language model cannot answer. */
 export async function runKnowledgeFallback({ question, convex, onNav, reason = "" }) {
   const tokens = [...new Set(String(question).toLowerCase().match(/[a-z0-9]{2,}/g) || [])]
     .filter((token) => !STOP_WORDS.has(token));
   const entries = Object.entries(COLLECTIONS);
   const collections = await Promise.all(entries.map(async ([key, entry]) => {
-    try { return [key, (await convex.query(entry.q, {})) || []]; }
+    try { return [key, asRows(await convex.query(entry.q, {}))]; }
     catch { return [key, []]; }
   }));
   const rowsByCollection = new Map(collections);
   const matches = [];
   for (const [key, rows] of rowsByCollection) {
     const entry = COLLECTIONS[key];
-    for (const row of rows) {
+    for (const row of asRows(rows)) {
       const name = String(entry.name(row) || "");
       const body = Object.entries(row).filter(([field]) => !["_id", "_creationTime", "embedding"].includes(field))
         .map(([field, value]) => `${field}: ${Array.isArray(value) ? value.join("; ") : typeof value === "object" && value ? JSON.stringify(value) : value ?? ""}`).join(" ");
