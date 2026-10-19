@@ -3,7 +3,7 @@ import type { MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { requireAuth, requireAdmin, requireSuperAdmin } from "./authz";
+import { findMembershipByEmail, requireAuth, requireAdmin, requireSuperAdmin } from "./authz";
 
 export const getCurrentRole = query({
   args: {},
@@ -12,10 +12,7 @@ export const getCurrentRole = query({
     if (!userId) return null;
     const user = await ctx.db.get(userId);
     if (!user?.email) return null;
-    return await ctx.db
-      .query("userRoles")
-      .withIndex("by_email", (q: any) => q.eq("email", user.email))
-      .first();
+    return await findMembershipByEmail(ctx.db, user.email);
   },
 });
 
@@ -42,10 +39,7 @@ export const getByEmail = query({
   args: { email: v.string() },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
-    return await ctx.db
-      .query("userRoles")
-      .withIndex("by_email", (q) => q.eq("email", args.email))
-      .first();
+    return await findMembershipByEmail(ctx.db, args.email);
   },
 });
 
@@ -58,19 +52,17 @@ export const set = mutation({
   },
   handler: async (ctx, args) => {
     await requireSuperAdmin(ctx);
+    const email = args.email.trim().toLowerCase();
     // Viewers are never assessors — enforce server-side regardless of what was sent
     const isAssessor = args.role === "viewer" ? false : (args.isAssessor ?? false);
-    const existing = await ctx.db
-      .query("userRoles")
-      .withIndex("by_email", (q) => q.eq("email", args.email))
-      .first();
+    const existing = await findMembershipByEmail(ctx.db, email);
     if (existing) {
-      const patch: Record<string, unknown> = { role: args.role, isAssessor };
+      const patch: Record<string, unknown> = { email, role: args.role, isAssessor };
       if (args.name !== undefined) patch.name = args.name;
       await ctx.db.patch(existing._id, patch);
     } else {
       await ctx.db.insert("userRoles", {
-        email: args.email, role: args.role, isAssessor,
+        email, role: args.role, isAssessor,
         ...(args.name ? { name: args.name } : {}),
       });
     }
@@ -89,9 +81,9 @@ export const invite = mutation({
     const email = args.email.trim().toLowerCase();
     if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error("Enter a valid email address.");
     const isAssessor = args.role === "viewer" ? false : (args.isAssessor ?? false);
-    const existing = await ctx.db.query("userRoles").withIndex("by_email", (q) => q.eq("email", email)).first();
+    const existing = await findMembershipByEmail(ctx.db, email);
     if (existing) {
-      await ctx.db.patch(existing._id, { role: args.role, isAssessor, ...(args.name?.trim() ? { name: args.name.trim() } : {}) });
+      await ctx.db.patch(existing._id, { email, role: args.role, isAssessor, ...(args.name?.trim() ? { name: args.name.trim() } : {}) });
     } else {
       await ctx.db.insert("userRoles", { email, role: args.role, isAssessor, ...(args.name?.trim() ? { name: args.name.trim() } : {}) });
     }
@@ -194,10 +186,7 @@ export const remove = mutation({
     // Keep at least one super admin on the roster. Without a super admin
     // nobody can grant roles again, and the first-run escape hatch only opens
     // for a completely empty roster — so this would lock everyone out for good.
-    const existing = await ctx.db
-      .query("userRoles")
-      .withIndex("by_email", (q) => q.eq("email", email))
-      .first();
+    const existing = await findMembershipByEmail(ctx.db, email);
     if (existing?.role === "superAdmin") {
       const superAdmins = await ctx.db
         .query("userRoles")
@@ -244,10 +233,7 @@ export const listOrphanedAccounts = query({
     const byEmail = new Map<string, { email: string; createdAt: number; hasLiveSession: boolean }>();
     for (const user of await ctx.db.query("users").collect()) {
       if (!user.email) continue;
-      const role = await ctx.db
-        .query("userRoles")
-        .withIndex("by_email", (q) => q.eq("email", user.email as string))
-        .first();
+      const role = await findMembershipByEmail(ctx.db, user.email);
       if (role) continue;
       const session = await ctx.db
         .query("authSessions")
@@ -276,10 +262,7 @@ export const purgeOrphanedAccount = mutation({
   handler: async (ctx, args) => {
     await requireSuperAdmin(ctx);
     const email = args.email.trim().toLowerCase();
-    const role = await ctx.db
-      .query("userRoles")
-      .withIndex("by_email", (q) => q.eq("email", email))
-      .first();
+    const role = await findMembershipByEmail(ctx.db, email);
     if (role) throw new Error("That email still has a role. Remove them from Team Members instead.");
     await revokeOpenInvitations(ctx, email);
     await purgeAuthIdentity(ctx, email);

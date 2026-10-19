@@ -2,6 +2,8 @@ import { convexAuth } from "@convex-dev/auth/server";
 import { Password } from "@convex-dev/auth/providers/Password";
 import { Email } from "@convex-dev/auth/providers/Email";
 import { ConvexError } from "convex/values";
+import type { QueryCtx } from "./_generated/server";
+import { findMembershipByEmail } from "./authz";
 import { sendEmail } from "./emailProvider";
 import { renderEmail, renderText, type EmailContent } from "./emailTemplate";
 
@@ -52,6 +54,19 @@ function resetCodeEmail(token: string): EmailContent {
  *   never persisted.
  */
 export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
+  jwt: {
+    customClaims: async (ctx, { userId }) => {
+      const db = ctx.db as unknown as QueryCtx["db"];
+      const user = await db.get(userId);
+      const email = user?.email?.trim().toLowerCase();
+      const membership = email ? await findMembershipByEmail(db, email) : null;
+
+      return {
+        ...(email ? { email } : {}),
+        vantaApproved: Boolean(membership),
+      };
+    },
+  },
   providers: [
     Password({
       profile(params) {

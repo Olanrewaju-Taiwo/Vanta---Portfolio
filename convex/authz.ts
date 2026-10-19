@@ -5,6 +5,22 @@ import type { Doc } from "./_generated/dataModel";
 type Role = "superAdmin" | "admin" | "viewer";
 type Ctx = QueryCtx | MutationCtx;
 
+/** Resolve legacy team rows even if they were stored with mixed-case email. */
+export async function findMembershipByEmail(
+  db: QueryCtx["db"],
+  email: string,
+): Promise<Doc<"userRoles"> | null> {
+  const normalizedEmail = email.trim().toLowerCase();
+  const exact = await db
+    .query("userRoles")
+    .withIndex("by_email", (q) => q.eq("email", normalizedEmail))
+    .first();
+  if (exact) return exact;
+
+  const legacyRows = await db.query("userRoles").take(1000);
+  return legacyRows.find((row) => row.email.trim().toLowerCase() === normalizedEmail) ?? null;
+}
+
 /**
  * The membership record for the caller, or null if they have none.
  *
@@ -17,10 +33,7 @@ export async function getMembership(ctx: Ctx): Promise<Doc<"userRoles"> | null> 
   if (!userId) throw new Error("Unauthenticated");
   const user = await ctx.db.get(userId);
   if (!user?.email) throw new Error("Caller has no email on record");
-  return await ctx.db
-    .query("userRoles")
-    .withIndex("by_email", (q) => q.eq("email", user.email))
-    .first();
+  return await findMembershipByEmail(ctx.db, user.email);
 }
 
 /**
