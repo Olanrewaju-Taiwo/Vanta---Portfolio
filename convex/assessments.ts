@@ -1,6 +1,58 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
-import { requireEditor, requireAssessorOrEditor } from "./authz";
+import { requireEditor, requireAssessorOrEditor, requireSuperAdmin, findMembershipByEmail } from "./authz";
+import { canonicalAssessorName } from "./assessorNames";
+
+function gradeFor(score: number) {
+  if (score >= 86) return "A*";
+  if (score >= 76) return "A";
+  if (score >= 66) return "B";
+  if (score >= 57) return "C";
+  return "D";
+}
+
+function resultForGrade(grade: string | undefined) {
+  if (grade === "A*" || grade === "A") return "passed";
+  if (grade === "B" || grade === "C") return "reserved";
+  return "declined";
+}
+
+function phaseForResult(result: string) {
+  return result === "passed" ? "Passed" : result === "reserved" ? "Reserved" : "Declined";
+}
+
+async function currentAverage(ctx: any, ideaName: string) {
+  const rows = await ctx.db.query("assessments").withIndex("by_idea", (q: any) => q.eq("ideaName", ideaName)).collect();
+  const latestByAssessor = new Map<string, any>();
+  for (const row of rows) {
+    const name = canonicalAssessorName(row.assessorName);
+    const key = name.toLowerCase();
+    const prev = latestByAssessor.get(key);
+    if (!prev || row._creationTime > prev._creationTime) latestByAssessor.set(key, { ...row, assessorName: name });
+  }
+  const unique = [...latestByAssessor.values()];
+  if (!unique.length) return null;
+  const score = Math.round(unique.reduce((sum, row) => sum + (Number(row.humanTotal) || 0), 0) / unique.length * 10) / 10;
+  return { score, grade: gradeFor(score), count: unique.length };
+}
+
+async function updateIdeaAverage(ctx: any, ideaName: string) {
+  const average = await currentAverage(ctx, ideaName);
+  if (!average) return;
+  const portfolioIdea = await ctx.db.query("portfolio").withIndex("by_name", (q: any) => q.eq("name", ideaName)).first();
+  if (portfolioIdea) await ctx.db.patch(portfolioIdea._id, {
+    assessmentScore: average.score,
+    assessmentGrade: average.grade,
+    assessmentAverageCount: average.count,
+  });
+  const queueIdea = await ctx.db.query("assessQueue").withIndex("by_name", (q: any) => q.eq("name", ideaName)).first();
+  if (queueIdea) await ctx.db.patch(queueIdea._id, {
+    assessmentScore: average.score,
+    assessmentGrade: average.grade,
+    assessmentAverageCount: average.count,
+  });
+  return average;
+}
 
 async function requireAuth(ctx: { auth: { getUserIdentity: () => Promise<unknown> } }) {
   const identity = await ctx.auth.getUserIdentity();
@@ -91,7 +143,8 @@ export const list = query({
     const rows = await ctx.db.query("assessments").order("desc").collect();
     return rows.filter((r) =>
       (args.year === undefined || r.periodYear === args.year) &&
-      (args.quarter === undefined || r.periodQuarter === args.quarter));
+      (args.quarter === undefined || r.periodQuarter === args.quarter))
+      .map((r) => ({ ...r, assessorName: canonicalAssessorName(r.assessorName) }));
   },
 });
 
@@ -130,6 +183,7 @@ export const importBatch = mutation({
       key:             v.optional(v.string()),
       ideaName:        v.string(),
       assessorName:    v.optional(v.string()),
+      assessorEmail:   v.optional(v.string()),
       assessorRole:    v.optional(v.string()),
       date:            v.optional(v.string()),
       sector:          v.optional(v.string()),
@@ -158,7 +212,7 @@ export const importBatch = mutation({
       const ideaName = row.ideaName.trim();
       if (!ideaName) continue;
 
-      const assessor = (row.assessorName ?? "Imported").trim() || "Imported";
+      const assessor = canonicalAssessorName((row.assessorName ?? "Imported").trim() || "Imported");
       const date = (row.date ?? "").trim();
       const period = derivePeriod(date);
       if (!period.periodYear) undated.push(ideaName);
@@ -174,6 +228,7 @@ export const importBatch = mutation({
         submitter:       row.submitter,
         sector:          row.sector,
         assessorName:    assessor,
+        assessorEmail:   row.assessorEmail,
         assessorRole:    row.assessorRole,
         date:            date || new Date(now).toISOString().slice(0, 10),
         aiTotal:         row.aiTotal ?? 0,
@@ -207,12 +262,19 @@ export const importBatch = mutation({
         .first();
 
       if (venture) {
+        const average = await currentAverage(ctx, ideaName);
+        const result = resultForGrade(average?.grade);
         const patch: Record<string, unknown> = {
           assessmentStatus: "assessed",
-          assessmentScore:  record.humanTotal || undefined,
+          assessmentComplete: true,
+          assessmentSelected: false,
+          assessmentResult: result,
+          phase: phaseForResult(result),
+          ...(average ? { assessmentScore: average.score, assessmentGrade: average.grade, assessmentAverageCount: average.count } : {}),
         };
-        if (row.result) patch.assessmentResult = row.result;
         await ctx.db.patch(venture._id, patch);
+        const queueIdea = await ctx.db.query("assessQueue").withIndex("by_name", (q) => q.eq("name", ideaName)).first();
+        if (queueIdea) await ctx.db.patch(queueIdea._id, patch);
         linked++;
       }
     }
@@ -248,7 +310,6 @@ export const save = mutation({
     ideaName:        v.string(),
     submitter:       v.optional(v.string()),
     sector:          v.optional(v.string()),
-    assessorName:    v.string(),
     assessorRole:    v.optional(v.string()),
     date:            v.string(),
     aiTotal:         v.number(),
@@ -263,21 +324,75 @@ export const save = mutation({
   },
   handler: async (ctx, args) => {
     await requireAssessorOrEditor(ctx); // scoring is for assessors/editors
+    const identity = await ctx.auth.getUserIdentity();
+    const email = typeof identity?.email === "string" ? identity.email : "";
+    const membership = email ? await findMembershipByEmail(ctx.db, email) : null;
+    const assessorName = canonicalAssessorName(membership?.name || email || "Assessor");
     const existing = await ctx.db
       .query("assessments")
       .withIndex("by_key", (q) => q.eq("key", args.key))
       .first();
     if (!existing) {
+      const idea = await ctx.db.query("portfolio").withIndex("by_name", (q) => q.eq("name", args.ideaName)).first();
+      const queued = await ctx.db.query("assessQueue").withIndex("by_name", (q) => q.eq("name", args.ideaName)).first();
+      if (idea?.assessmentComplete || queued?.assessmentComplete) throw new Error("This assessment has already been marked complete.");
+      if (!idea?.assessmentSelected && !queued?.assessmentSelected && membership?.role !== "superAdmin") {
+        throw new Error("This idea has not been released for assessment yet.");
+      }
       // Derived here as well as on import, so an assessment scored in the app
       // is filterable by period on the same terms as imported history. A field
       // populated on only one of two write paths is a filter that quietly
       // omits half the data.
       await ctx.db.insert("assessments", {
         ...args,
+        assessorName,
+        assessorEmail: email || undefined,
         ...derivePeriod(args.date),
         source: "app",
       });
+      if (idea && idea.assessmentStatus !== "assessed") await ctx.db.patch(idea._id, { assessmentStatus: "in_progress" });
+      if (queued) await ctx.db.patch(queued._id, { assessmentStatus: "in_progress" });
+      await updateIdeaAverage(ctx, args.ideaName);
     }
+  },
+});
+
+export const completeIdea = mutation({
+  args: { ideaName: v.string() },
+  handler: async (ctx, args) => {
+    await requireSuperAdmin(ctx);
+    const ideaName = args.ideaName.trim();
+    if (!ideaName) throw new Error("Idea name is required");
+    const average = await currentAverage(ctx, ideaName);
+    const result = resultForGrade(average?.grade);
+    const fields = {
+      assessmentStatus: "assessed",
+      assessmentComplete: true,
+      assessmentSelected: false,
+      assessmentResult: result,
+      phase: phaseForResult(result),
+      ...(average ? { assessmentScore: average.score, assessmentGrade: average.grade, assessmentAverageCount: average.count } : {}),
+    };
+    const portfolioIdea = await ctx.db.query("portfolio").withIndex("by_name", (q) => q.eq("name", ideaName)).first();
+    if (portfolioIdea) await ctx.db.patch(portfolioIdea._id, fields);
+    const queueIdea = await ctx.db.query("assessQueue").withIndex("by_name", (q) => q.eq("name", ideaName)).first();
+    if (queueIdea) await ctx.db.patch(queueIdea._id, fields);
+    return { completed: Boolean(portfolioIdea || queueIdea), average };
+  },
+});
+
+export const setSelected = mutation({
+  args: { ideaName: v.string(), selected: v.boolean() },
+  handler: async (ctx, args) => {
+    await requireSuperAdmin(ctx);
+    const ideaName = args.ideaName.trim();
+    if (!ideaName) throw new Error("Idea name is required");
+    const fields = { assessmentSelected: args.selected };
+    const portfolioIdea = await ctx.db.query("portfolio").withIndex("by_name", (q) => q.eq("name", ideaName)).first();
+    if (portfolioIdea) await ctx.db.patch(portfolioIdea._id, fields);
+    const queueIdea = await ctx.db.query("assessQueue").withIndex("by_name", (q) => q.eq("name", ideaName)).first();
+    if (queueIdea) await ctx.db.patch(queueIdea._id, fields);
+    return Boolean(portfolioIdea || queueIdea);
   },
 });
 

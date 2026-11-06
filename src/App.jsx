@@ -1060,7 +1060,7 @@ export default function App() {
             portfolio={assessable}
             onUpdateIdea={handleUpdateIdea}
             canAssess={isAdmin || Boolean(myRole?.isAssessor)}
-            dark={dark} isMobile={isMobile} isAdmin={isAdmin}
+            dark={dark} isMobile={isMobile} isAdmin={isAdmin} isSuperAdmin={isSuperAdmin}
           />
         );
       case "financials":
