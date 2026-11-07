@@ -52,6 +52,7 @@ import type * as lib_crud from "../lib_crud.js";
 import type * as lpReporting from "../lpReporting.js";
 import type * as lpReports from "../lpReports.js";
 import type * as mondayPush from "../mondayPush.js";
+import type * as mondaySubmission from "../mondaySubmission.js";
 import type * as mondaySync from "../mondaySync.js";
 import type * as notifications from "../notifications.js";
 import type * as organizations from "../organizations.js";
@@ -121,6 +122,7 @@ declare const fullApi: ApiFromModules<{
   lpReporting: typeof lpReporting;
   lpReports: typeof lpReports;
   mondayPush: typeof mondayPush;
+  mondaySubmission: typeof mondaySubmission;
   mondaySync: typeof mondaySync;
   notifications: typeof notifications;
   organizations: typeof organizations;
