@@ -17,6 +17,7 @@ import { card, IS, lbl, btn } from "../styles.js";
 import CustomFieldInputs, { formatCustomValue } from "./CustomFieldInputs.jsx";
 import CalendarInviteModal from "./CalendarInviteModal.jsx";
 import { guard } from "../toast.js";
+import Pagination, { usePaginatedItems } from "./ui/Pagination.jsx";
 
 // ── HELPERS ────────────────────────────────────────────────────────────────────
 
@@ -119,6 +120,7 @@ const emptyNote = { padding: "26px 24px", fontSize: 13, color: "var(--textMuted)
 export default function ContactsView({ isMobile, isEditor = false, focusId, onFocusHandled }) {
   const [term,     setTerm]     = useState("");
   const [warmth,   setWarmth]   = useState("All");
+  const [sort,     setSort]     = useState("recent");
   const [selected, setSelected] = useState(null);
   const [adding,   setAdding]   = useState(false);
   const [logging,  setLogging]  = useState(false);
@@ -154,8 +156,14 @@ export default function ContactsView({ isMobile, isEditor = false, focusId, onFo
     onFocusHandled?.();
   }, [focusId, onFocusHandled]);
 
-  const filtered = warmth === "All" ? contacts : contacts.filter((c) => c.warmth === warmth);
+  const filtered = (warmth === "All" ? contacts : contacts.filter((c) => c.warmth === warmth))
+    .slice()
+    .sort((a, b) => sort === "name"
+      ? String(a.name || "").localeCompare(String(b.name || ""))
+      : (b.lastInteractionAt || 0) - (a.lastInteractionAt || 0));
   const overdue  = followUps.filter((c) => c.nextActionAt && c.nextActionAt < Date.now());
+  const directoryPage = usePaginatedItems(filtered, `${term}|${warmth}|${sort}`);
+  const overduePage = usePaginatedItems(overdue, `${term}|overdue`);
 
   const grid = { display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(12, 1fr)", gap: 16 };
   const span = (n) => ({ gridColumn: isMobile ? "auto" : `span ${n}` });
@@ -453,6 +461,10 @@ export default function ContactsView({ isMobile, isEditor = false, focusId, onFo
             <select style={{ ...IS, width: 130 }} value={warmth} onChange={(e) => setWarmth(e.target.value)}>
               {["All", "Hot", "Warm", "Cold"].map((w) => <option key={w}>{w}</option>)}
             </select>
+            <select aria-label="Sort contacts" style={{ ...IS, width: "auto" }} value={sort} onChange={(e) => setSort(e.target.value)}>
+              <option value="recent">Most recently contacted</option>
+              <option value="name">Name A–Z</option>
+            </select>
           </div>
 
           {filtered.length === 0 ? (
@@ -471,7 +483,7 @@ export default function ContactsView({ isMobile, isEditor = false, focusId, onFo
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((c) => (
+                  {directoryPage.visibleItems.map((c) => (
                     <tr key={c._id} onClick={() => setSelected(c._id)}
                         style={{ borderTop: "1px solid var(--cardBorder)", cursor: "pointer" }}>
                       <td style={{ padding: "12px 24px" }}>
@@ -498,6 +510,9 @@ export default function ContactsView({ isMobile, isEditor = false, focusId, onFo
                   ))}
                 </tbody>
               </table>
+              <div style={{ padding: "0 24px 12px" }}>
+                <Pagination {...directoryPage} itemCount={filtered.length} onPageChange={directoryPage.setPage} />
+              </div>
             </div>
           )}
         </div>
@@ -507,7 +522,7 @@ export default function ContactsView({ isMobile, isEditor = false, focusId, onFo
           <div style={{ ...card, ...span(4), padding: 0, overflow: "hidden", alignSelf: "start" }}>
             <CardHead title="Needs attention" count={overdue.length} />
             <div style={{ padding: "6px 24px 18px" }}>
-              {overdue.map((c) => (
+              {overduePage.visibleItems.map((c) => (
                 <div key={c._id} onClick={() => setSelected(c._id)}
                      style={{ padding: "13px 0", borderBottom: "1px solid var(--cardBorder)", cursor: "pointer" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
@@ -521,6 +536,7 @@ export default function ContactsView({ isMobile, isEditor = false, focusId, onFo
                   </div>
                 </div>
               ))}
+              <Pagination {...overduePage} itemCount={overdue.length} onPageChange={overduePage.setPage} />
             </div>
           </div>
         )}

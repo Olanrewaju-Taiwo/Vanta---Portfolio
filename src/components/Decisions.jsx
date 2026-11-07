@@ -19,8 +19,9 @@
 
 import React, { useState } from "react";
 import { daysDue } from "../utils.js";
-import { card, btn } from "../styles.js";
+import { card, btn, IS } from "../styles.js";
 import { RecordForm } from "./RecordManager.jsx";
+import Pagination, { usePaginatedItems } from "./ui/Pagination.jsx";
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
@@ -54,6 +55,8 @@ export default function Decisions({
   const [confirmDecision, setConfirmDecision] = useState(null);
   const [editAction,      setEditAction]      = useState(null);
   const [confirmAction,   setConfirmAction]   = useState(null);
+  const [listSearch, setListSearch] = useState("");
+  const [listSort, setListSort] = useState("due");
 
   /**
    * Returns a colour string for a date field based on how overdue/urgent it is.
@@ -68,6 +71,23 @@ export default function Decisions({
     if (dd !== null && dd <= 7) return "var(--accent)";
     return "var(--textMuted)";
   };
+  const searchTerm = listSearch.trim().toLowerCase();
+  const dateValue = (value) => {
+    if (typeof value === "number") return value;
+    const parsed = Date.parse(value || "");
+    return Number.isNaN(parsed) ? Number.MAX_SAFE_INTEGER : parsed;
+  };
+  const sortedByDue = (a, b, aDate, bDate) => listSort === "venture"
+    ? (a.venture || "").localeCompare(b.venture || "")
+    : dateValue(aDate) - dateValue(bDate);
+  const filteredDecisions = decisions
+    .filter((d) => !searchTerm || `${d.venture} ${d.decision} ${d.owner} ${d.status}`.toLowerCase().includes(searchTerm))
+    .slice().sort((a, b) => sortedByDue(a, b, a.deadlineAt ?? a.deadline, b.deadlineAt ?? b.deadline));
+  const filteredActions = actions
+    .filter((a) => !searchTerm || `${a.action} ${a.venture} ${a.owner} ${a.status}`.toLowerCase().includes(searchTerm))
+    .slice().sort((a, b) => sortedByDue(a, b, a.dueAt ?? a.dueDate, b.dueAt ?? b.dueDate));
+  const decisionPagination = usePaginatedItems(filteredDecisions, `${listSearch}|${listSort}`);
+  const actionPagination = usePaginatedItems(filteredActions, `${listSearch}|${listSort}`);
 
   return (
     <div>
@@ -77,6 +97,13 @@ export default function Decisions({
       </div>
       <div style={{ fontSize: 14, color: "var(--textMuted)", marginBottom: 22 }}>
         Leadership decisions required and portfolio action items
+      </div>
+      <div style={{ display: "flex", gap: 8, marginBottom: 18, flexWrap: "wrap" }}>
+        <input aria-label="Search decisions and actions" style={{ ...IS, maxWidth: 280 }} value={listSearch} onChange={(e) => setListSearch(e.target.value)} placeholder="Search decisions and actions…" />
+        <select aria-label="Sort decisions and actions" style={{ ...IS, width: "auto" }} value={listSort} onChange={(e) => setListSort(e.target.value)}>
+          <option value="due">Due date</option>
+          <option value="venture">Venture A–Z</option>
+        </select>
       </div>
 
       {/* ── SECTION 1: Decisions ── */}
@@ -102,7 +129,7 @@ export default function Decisions({
             </tr>
           </thead>
           <tbody>
-            {decisions.map((d) => {
+            {decisionPagination.visibleItems.map((d) => {
               const dd = daysDue(d.deadlineAt ?? d.deadline);
               return (
                 <React.Fragment key={d.id}>
@@ -212,6 +239,9 @@ export default function Decisions({
             })}
           </tbody>
         </table>
+        <div style={{ padding: "0 16px 12px" }}>
+          <Pagination {...decisionPagination} itemCount={filteredDecisions.length} onPageChange={decisionPagination.setPage} />
+        </div>
       </div>
 
       {/* ── SECTION 2: Actions ── */}
@@ -237,7 +267,7 @@ export default function Decisions({
             </tr>
           </thead>
           <tbody>
-            {actions.map((a) => {
+            {actionPagination.visibleItems.map((a) => {
               const dd = daysDue(a.dueAt ?? a.dueDate);
               return (
                 <React.Fragment key={a.id}>
@@ -356,6 +386,9 @@ export default function Decisions({
             })}
           </tbody>
         </table>
+        <div style={{ padding: "0 16px 12px" }}>
+          <Pagination {...actionPagination} itemCount={filteredActions.length} onPageChange={actionPagination.setPage} />
+        </div>
       </div>
     </div>
   );

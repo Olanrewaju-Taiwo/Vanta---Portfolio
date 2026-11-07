@@ -24,6 +24,7 @@ import React, { useState } from "react";
 import { fmt } from "../utils.js";
 import { card, IS, lbl, btn } from "../styles.js";
 import { RecordForm } from "./RecordManager.jsx";
+import Pagination, { usePaginatedItems } from "./ui/Pagination.jsx";
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
@@ -50,6 +51,7 @@ export default function InvestorDB({
   const [search,    setSearch]    = useState("");
   const [fType,     setFType]     = useState("All");
   const [fWarmth,   setFWarmth]   = useState("All");
+  const [sort,      setSort]      = useState("name-asc");
 
   // ── Detail view / add-contact form state ──────────────────────────────────
   const [selected,  setSelected]  = useState(null);   // currently viewed contact
@@ -66,13 +68,18 @@ export default function InvestorDB({
 
   // Apply search + type + warmth filters
   const filtered = investors.filter((i) => {
-    const q = search.toLowerCase();
+    const q = search.trim().toLowerCase();
     return (
-      (!q || i.name.toLowerCase().includes(q) || i.contactPerson.toLowerCase().includes(q)) &&
+      (!q || [i.name, i.contactPerson, i.email, i.type].some((value) => String(value || "").toLowerCase().includes(q))) &&
       (fType   === "All" || i.type   === fType)   &&
       (fWarmth === "All" || i.warmth === fWarmth)
     );
+  }).sort((a, b) => {
+    if (sort === "name-desc") return String(b.name || "").localeCompare(String(a.name || ""));
+    if (sort === "committed") return (Number(b.totalCommitted) || 0) - (Number(a.totalCommitted) || 0);
+    return String(a.name || "").localeCompare(String(b.name || ""));
   });
+  const pagination = usePaginatedItems(filtered, `${search}|${fType}|${fWarmth}|${sort}`);
 
   // ── Colour maps ────────────────────────────────────────────────────────────
   const warmthColor = { Hot: "var(--accent)",  Warm: "var(--accent)", Cold: "var(--accent)" };
@@ -233,6 +240,11 @@ export default function InvestorDB({
             <option key={o} value={o}>{o === "All" ? "All warmth" : o}</option>
           ))}
         </select>
+        <select aria-label="Sort contacts" value={sort} onChange={(e) => setSort(e.target.value)} style={{ ...IS, width: "auto", cursor: "pointer", resize: "none" }}>
+          <option value="name-asc">Name A–Z</option>
+          <option value="name-desc">Name Z–A</option>
+          <option value="committed">Highest commitment</option>
+        </select>
         <div style={{ fontSize: 13, color: "var(--textMuted)", marginLeft: "auto" }}>
           {filtered.length} results
         </div>
@@ -327,7 +339,7 @@ export default function InvestorDB({
             </tr>
           </thead>
           <tbody>
-            {filtered.map((inv) => (
+            {pagination.visibleItems.map((inv) => (
               <React.Fragment key={inv.id}>
               <tr
                 style={{ borderBottom: "1px solid var(--cardBorder)", cursor: "pointer" }}
@@ -417,6 +429,7 @@ export default function InvestorDB({
             ))}
           </tbody>
         </table>
+        <Pagination {...pagination} itemCount={filtered.length} onPageChange={pagination.setPage} />
       </div>
     </div>
   );

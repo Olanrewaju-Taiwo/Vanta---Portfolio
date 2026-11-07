@@ -41,7 +41,12 @@ export default class ViewBoundary extends React.Component {
     const { error } = this.state;
     if (!error) return this.props.children;
 
-    const message = String(error?.message || error);
+    const message = typeof error === "string"
+      ? error
+      : String(error?.message || error?.data?.message || error?.name || "Unknown render error");
+    const detail = error?.stack
+      ? `${message}\n\n${error.stack}`
+      : message;
     // A stale bundle throws on a chunk that no longer exists after a deploy.
     // That one is fixed by reloading, so it gets a different instruction.
     const isStaleChunk = /dynamically imported module|Importing a module script failed|ChunkLoadError/i.test(message);
@@ -77,7 +82,7 @@ export default class ViewBoundary extends React.Component {
             padding: "10px 12px", borderRadius: 8, marginTop: 8,
             whiteSpace: "pre-wrap", wordBreak: "break-word",
           }}>
-            {message}
+            {detail}
           </pre>
         </details>
       </div>

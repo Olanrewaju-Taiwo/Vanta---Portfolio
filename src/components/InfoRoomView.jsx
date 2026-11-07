@@ -16,6 +16,7 @@ import { api } from "../../convex/_generated/api";
 import { card, IS, lbl, btn } from "../styles.js";
 import { toastError, toastSuccess, friendlyError } from "../toast.js";
 import { confirmDialog } from "./ui/DialogHost.jsx";
+import Pagination, { usePaginatedItems } from "./ui/Pagination.jsx";
 
 const CATEGORIES = [
   { id: "submission", label: "Submissions" },
@@ -404,6 +405,7 @@ export default function InfoRoomView({ isEditor = false, portfolio = [], isMobil
   const [status, setStatus] = useState("new");
   const [category, setCategory] = useState("");
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState("newest");
   const [decksOnly, setDecksOnly] = useState(false);
   const [openId, setOpenId] = useState(null);
 
@@ -413,6 +415,10 @@ export default function InfoRoomView({ isEditor = false, portfolio = [], isMobil
     search: search.trim() || undefined,
     withAttachmentsOnly: decksOnly || undefined,
   }) ?? [];
+  const orderedMessages = messages.slice().sort((a, b) =>
+    sort === "oldest" ? a.receivedAt - b.receivedAt : b.receivedAt - a.receivedAt,
+  );
+  const messagePage = usePaginatedItems(orderedMessages, `${status}|${category}|${search}|${decksOnly}|${sort}`);
   const counts = useQuery(api.infoRoom.counts) ?? {};
   const statusMut = useMutation(api.infoRoom.setStatus);
 
@@ -459,6 +465,10 @@ export default function InfoRoomView({ isEditor = false, portfolio = [], isMobil
           <option value="">All categories</option>
           {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
         </select>
+        <select aria-label="Sort inbox messages" style={{ ...IS, width: "auto", minWidth: 140 }} value={sort} onChange={(e) => setSort(e.target.value)}>
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+        </select>
         <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, cursor: "pointer", color: "var(--textMuted)" }}>
           <input type="checkbox" checked={decksOnly} onChange={(e) => setDecksOnly(e.target.checked)}
                  style={{ accentColor: "#F97316" }} />
@@ -482,7 +492,7 @@ export default function InfoRoomView({ isEditor = false, portfolio = [], isMobil
                 ? "The queue is clear. New mail to the shared inbox will appear here."
                 : "Nothing here yet."}
             </div>
-          ) : messages.map((m) => {
+          ) : messagePage.visibleItems.map((m) => {
             const active = m._id === openId;
             return (
               <div key={m._id} onClick={() => open(m)}
@@ -523,6 +533,9 @@ export default function InfoRoomView({ isEditor = false, portfolio = [], isMobil
               </div>
             );
           })}
+          <div style={{ padding: "0 16px 12px" }}>
+            <Pagination {...messagePage} itemCount={orderedMessages.length} onPageChange={messagePage.setPage} />
+          </div>
         </div>
 
         {openId && (

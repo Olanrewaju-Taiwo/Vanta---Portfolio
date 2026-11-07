@@ -27,6 +27,7 @@ import React, { useState } from "react";
 import { card, IS, lbl, btn } from "../styles.js";
 import { isOverdue, isDone } from "../utils.js";
 import { RecordForm } from "./RecordManager.jsx";
+import Pagination, { usePaginatedItems } from "./ui/Pagination.jsx";
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
@@ -53,6 +54,7 @@ export default function EngagementTracker({
   // ── Filter state ───────────────────────────────────────────────────────────
   const [search,   setSearch]   = useState("");
   const [fStatus,  setFStatus]  = useState("All");
+  const [sort,     setSort]     = useState("newest");
 
   // ── Add-engagement form state ──────────────────────────────────────────────
   const [addingNew, setAddingNew] = useState(false);
@@ -68,10 +70,14 @@ export default function EngagementTracker({
   const filtered = engagements.filter(
     (e) =>
       (!search ||
-        (e.contact || "").toLowerCase().includes(search.toLowerCase()) ||
-        (e.venture || "").toLowerCase().includes(search.toLowerCase())) &&
+        `${e.contact || ""} ${e.contactPerson || ""} ${e.venture || ""} ${e.triumpLead || ""} ${e.summary || ""} ${e.nextAction || ""}`.toLowerCase().includes(search.trim().toLowerCase())) &&
       (fStatus === "All" || e.status === fStatus)
-  );
+  ).slice().sort((a, b) => sort === "contact"
+    ? (a.contact || "").localeCompare(b.contact || "")
+    : sort === "oldest"
+      ? (Date.parse(a.occurredAt || a.date || "") || 0) - (Date.parse(b.occurredAt || b.date || "") || 0)
+      : (Date.parse(b.occurredAt || b.date || "") || 0) - (Date.parse(a.occurredAt || a.date || "") || 0));
+  const engagementPagination = usePaginatedItems(filtered, `${search}|${fStatus}|${sort}`);
 
   // Status colour maps for badge and left border
   const statusColor = { Completed: "var(--accent)", Pending: "var(--accent)", "In Progress": "var(--accent)" };
@@ -137,6 +143,11 @@ export default function EngagementTracker({
           {["All", "Pending", "In Progress", "Completed"].map((o) => (
             <option key={o} value={o}>{o === "All" ? "All statuses" : o}</option>
           ))}
+        </select>
+        <select aria-label="Sort engagements" value={sort} onChange={(e) => setSort(e.target.value)} style={{ ...IS, width: "auto", cursor: "pointer", resize: "none" }}>
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+          <option value="contact">Contact A–Z</option>
         </select>
         <div style={{ marginLeft: "auto" }}>
           {isAdmin && (
@@ -229,7 +240,7 @@ export default function EngagementTracker({
 
       {/* ── Engagement cards ── */}
       <div style={{ display: "grid", gap: 12 }}>
-        {filtered.map((e) => {
+        {engagementPagination.visibleItems.map((e) => {
           // Flag next action as overdue if the date has passed and status is not Completed
           // Prefer the typed timestamp, and route through the shared helper so
           // this agrees with the platform-wide overdue view. new Date() on a
@@ -365,6 +376,7 @@ export default function EngagementTracker({
           );
         })}
       </div>
+      <Pagination {...engagementPagination} itemCount={filtered.length} onPageChange={engagementPagination.setPage} />
 
       {/* Empty state */}
       {filtered.length === 0 && (

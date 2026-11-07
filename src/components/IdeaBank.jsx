@@ -20,21 +20,25 @@
 
 import React, { useState } from "react";
 import { card, cardSm, IS, btn } from "../styles.js";
+import Pagination, { usePaginatedItems } from "./ui/Pagination.jsx";
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
 export default function IdeaBank({ bank, isAdmin, onRevive }) {
   // ── Search state ───────────────────────────────────────────────────────────
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState("name-asc");
 
-  // Filter bank items by name, sector, or description
-  const filtered = bank.filter(
-    (b) =>
-      !search ||
-      b.name.toLowerCase().includes(search.toLowerCase()) ||
-      b.sector.toLowerCase().includes(search.toLowerCase()) ||
-      b.description.toLowerCase().includes(search.toLowerCase())
-  );
+  const query = search.trim().toLowerCase();
+  const filtered = bank
+    .filter((idea) =>
+      !query ||
+      [idea.name, idea.sector, idea.description].some((value) => String(value || "").toLowerCase().includes(query)),
+    )
+    .sort((a, b) => sort === "name-desc"
+      ? String(b.name || "").localeCompare(String(a.name || ""))
+      : String(a.name || "").localeCompare(String(b.name || "")));
+  const pagination = usePaginatedItems(filtered, `${query}|${sort}`);
 
   return (
     <div>
@@ -73,16 +77,23 @@ export default function IdeaBank({ bank, isAdmin, onRevive }) {
       </div>
 
       {/* ── Search input ── */}
-      <input
-        style={{ ...IS, width: 300, resize: "none", marginBottom: 18 }}
-        placeholder="Search reserved ideas…"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-      />
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 18 }}>
+        <input
+          aria-label="Search reserved ideas"
+          style={{ ...IS, width: 300, resize: "none", margin: 0 }}
+          placeholder="Search reserved ideas…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <select aria-label="Sort reserved ideas" style={{ ...IS, width: "auto", margin: 0 }} value={sort} onChange={(e) => setSort(e.target.value)}>
+          <option value="name-asc">Name A–Z</option>
+          <option value="name-desc">Name Z–A</option>
+        </select>
+      </div>
 
       {/* ── Idea cards grid ── */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(280px,1fr))", gap: 14 }}>
-        {filtered.map((b) => (
+        {pagination.visibleItems.map((b) => (
           <div key={b.id} style={{ ...card }}>
             {/* The name is the card's anchor and was rendering in the same
                 muted grey as everything under it, which is what made these
@@ -110,6 +121,7 @@ export default function IdeaBank({ bank, isAdmin, onRevive }) {
           </div>
         ))}
       </div>
+      <Pagination {...pagination} itemCount={filtered.length} onPageChange={pagination.setPage} />
     </div>
   );
 }

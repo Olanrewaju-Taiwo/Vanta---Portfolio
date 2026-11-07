@@ -17,6 +17,7 @@ import React, { useEffect, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { card, IS, lbl, btn } from "../styles.js";
+import Pagination, { usePaginatedItems } from "./ui/Pagination.jsx";
 
 const SOURCE_LABELS = {
   broadcast: "Broadcast",
@@ -44,6 +45,7 @@ export default function EmailHistoryView({ isMobile }) {
   const [source,      setSource]      = useState("");
   const [outcome,     setOutcome]     = useState("");
   const [expanded,    setExpanded]    = useState(null); // row id with error detail open
+  const [sort,        setSort]        = useState("newest");
 
   // Debounce the search box — typing shouldn't fire a query per keystroke.
   useEffect(() => {
@@ -58,7 +60,9 @@ export default function EmailHistoryView({ isMobile }) {
     limit: 300,
   });
 
-  const rows = result?.rows ?? [];
+  const rows = (result?.rows ?? []).slice().sort((a, b) => sort === "oldest" ? a.ts - b.ts : b.ts - a.ts);
+  const pagination = usePaginatedItems(rows, `${search}|${source}|${outcome}|${sort}`);
+  const visibleRows = pagination.visibleItems;
   const loading = result === undefined;
 
   return (
@@ -97,6 +101,13 @@ export default function EmailHistoryView({ isMobile }) {
               <option value="Pending">Pending</option>
             </select>
           </div>
+          <div>
+            <div style={lbl}>Sort</div>
+            <select style={{ ...IS, cursor: "pointer" }} value={sort} onChange={(e) => setSort(e.target.value)}>
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+            </select>
+          </div>
         </div>
         {(search || source || outcome) && (
           <button
@@ -116,7 +127,7 @@ export default function EmailHistoryView({ isMobile }) {
           {result && (
             <span style={{ fontWeight: 500, color: "var(--textMuted)" }}>
               {result.totalMatched} match{result.totalMatched === 1 ? "" : "es"}
-              {result.totalMatched > rows.length ? ` · showing most recent ${rows.length}` : ""}
+              {result.totalMatched > rows.length ? ` · latest ${rows.length} matches loaded` : ""}
             </span>
           )}
         </div>
@@ -140,7 +151,7 @@ export default function EmailHistoryView({ isMobile }) {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => {
+                {visibleRows.map((r) => {
                   const os = OUTCOME_STYLE[r.outcome] ?? OUTCOME_STYLE.Pending;
                   const open = expanded === r.id;
                   return (
@@ -181,6 +192,9 @@ export default function EmailHistoryView({ isMobile }) {
                 })}
               </tbody>
             </table>
+            <div style={{ padding: "0 16px 12px" }}>
+              <Pagination {...pagination} itemCount={rows.length} onPageChange={pagination.setPage} />
+            </div>
           </div>
         )}
       </div>

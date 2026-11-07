@@ -20,6 +20,7 @@
 
 import React, { useState } from "react";
 import { card, IS, lbl, btn } from "../styles.js";
+import Pagination, { usePaginatedItems } from "./ui/Pagination.jsx";
 import ImportButton from "./ui/ImportButton.jsx";
 import { RecordForm } from "./RecordManager.jsx";
 
@@ -53,6 +54,7 @@ export default function ServicesView({
   const [search,   setSearch]   = useState("");
   const [fType,    setFType]    = useState("All"); // engagement type filter
   const [fStage,   setFStage]   = useState("All"); // stage filter
+  const [sort,     setSort]     = useState("name");
   const [expanded, setExpanded] = useState(null);  // id of the currently expanded card
   const [editingId,       setEditingId]       = useState(null); // card being edited in place
   const [confirmingDelete, setConfirmingDelete] = useState(null);
@@ -73,13 +75,16 @@ export default function ServicesView({
     const q = search.toLowerCase();
     return (
       (!q ||
-        s.name.toLowerCase().includes(q) ||
+        (s.name || "").toLowerCase().includes(q) ||
         (s.client || "").toLowerCase().includes(q) ||
         (s.description || "").toLowerCase().includes(q)) &&
       (fType  === "All" || s.engagementType === fType) &&
       (fStage === "All" || s.stage === fStage)
     );
-  });
+  }).sort((a, b) => sort === "deal-value"
+    ? (parseFloat((b.dealValue || "").replace(/[,\s]/g, "")) || 0) - (parseFloat((a.dealValue || "").replace(/[,\s]/g, "")) || 0)
+    : String(a.name || "").localeCompare(String(b.name || "")));
+  const pagination = usePaginatedItems(filtered, `${search}|${fType}|${fStage}|${sort}`);
 
   return (
     <div>
@@ -171,6 +176,10 @@ export default function ServicesView({
             <option key={t} value={t}>{t === "All" ? "All stages" : t}</option>
           ))}
         </select>
+        <select aria-label="Sort engagements" value={sort} onChange={(e) => setSort(e.target.value)} style={{ ...IS, width: "auto", fontSize: 12, cursor: "pointer", resize: "none", padding: "6px 10px" }}>
+          <option value="name">Name A–Z</option>
+          <option value="deal-value">Highest deal value</option>
+        </select>
         <div style={{ fontSize: 12, color: "var(--textMuted)", alignSelf: "center", marginLeft: "auto" }}>
           {filtered.length} results
         </div>
@@ -178,7 +187,7 @@ export default function ServicesView({
 
       {/* ── Service cards ── */}
       <div style={{ display: "grid", gap: 14 }}>
-        {filtered.map((s) => {
+        {pagination.visibleItems.map((s) => {
           const isExp = expanded === s.id;
           return (
             <div
@@ -206,6 +215,7 @@ export default function ServicesView({
                       </span>
                     )}
                   </div>
+                  <Pagination {...pagination} itemCount={filtered.length} onPageChange={pagination.setPage} />
                   <div style={{ fontSize: 18, fontWeight: 700 }}>{s.name}</div>
                   {s.client && (
                     <div style={{ fontSize: 13, color: "var(--textMuted)", marginTop: 3 }}>

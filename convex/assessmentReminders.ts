@@ -16,6 +16,11 @@ import { internal, api } from "./_generated/api";
 import { memberHasPermission } from "./authz";
 import { sendEmail } from "./emailProvider";
 import { renderEmail, renderText, escapeHtml } from "./emailTemplate";
+import {
+  countOutstandingForAssessor,
+  getAssessableIdeas,
+  getAssessedIdeaKeysForAssessor,
+} from "./assessmentWorkload";
 
 const APP_URL = () => (process.env.VANTA_APP_URL || "https://vanta.trium.ng").replace(/\/$/, "");
 
@@ -32,21 +37,9 @@ export const assessorWorkload = internalQuery({
   handler: async (ctx) => {
     const roles = await ctx.db.query("userRoles").collect();
     const assessors = roles.filter((r) => r.isAssessor && r.email);
-
-    // The same set the Assessment queue shows: unassessed portfolio items plus
-    // anything explicitly queued from the Idea Bank.
     const portfolio = await ctx.db.query("portfolio").take(5000);
-    const pending = portfolio.filter((p) => {
-      if (p.portfolioTab === "hidden") return false;
-      if (p.assessmentStatus === "assessed") return false;
-      if (p.portfolioTab === "bank") {
-        if (p.assessmentStatus === "queued" || p.assessmentStatus === "awaiting") return true;
-        return (p.source === "external" || p.submissionType)
-          && (!p.assessmentStatus || p.assessmentStatus === "not_assessed");
-      }
-      return true;
-    });
-
+    const standaloneQueue = await ctx.db.query("assessQueue").collect();
+    const pending = getAssessableIdeas(portfolio, standaloneQueue);
     const assessments = await ctx.db.query("assessments").collect();
 
     return {
@@ -55,18 +48,16 @@ export const assessorWorkload = internalQuery({
       // list would turn a nudge into a report.
       sampleNames: pending.slice(0, 5).map((p) => p.name),
       assessors: assessors.map((a) => {
-        const name = a.name || a.email!;
-        const scored = new Set(
-          assessments
-            .filter((x) => (x.assessorName || "").toLowerCase() === name.toLowerCase())
-            .map((x) => x.ideaName),
-        );
-        const outstanding = pending.filter((p) => !scored.has(p.name));
+        const assessed = getAssessedIdeaKeysForAssessor(a, assessments);
+        const outstanding = countOutstandingForAssessor(pending, a, assessments);
         return {
           email: a.email!,
           name: a.name || null,
-          outstanding: outstanding.length,
-          sample: outstanding.slice(0, 5).map((p) => p.name),
+          outstanding,
+          sample: pending
+            .filter((idea) => !assessed.has(idea.name!.trim().toLowerCase()))
+            .slice(0, 5)
+            .map((idea) => idea.name!),
         };
       }),
     };
