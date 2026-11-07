@@ -315,7 +315,11 @@ function parseAssessmentExcel(file) {
  * phase, and leaving the two disagreeing is how an idea ends up filed under
  * one verdict while displaying another.
  */
-export default function AssessmentHub({ portfolio, dark, isMobile, isAdmin, isSuperAdmin = false, canAssess = false }) {
+export default function AssessmentHub({
+  portfolio, dark, isMobile, isAdmin, isSuperAdmin = false, canAssess = false,
+  canCompleteAssessment = false, canManageAssessment = false, canImport = false,
+  canSyncMonday = false, canSendReminders = false, canViewAssessment = false,
+}) {
   // ── Sub-view navigation ────────────────────────────────────────────────────
   const [subView, setSubView] = useState("queue");
 
@@ -336,11 +340,7 @@ export default function AssessmentHub({ portfolio, dark, isMobile, isAdmin, isSu
   const cvxAllAssessments = useQuery(api.assessments.list, {});
   const periodInfo        = useQuery(api.assessments.periods) ?? { years: [], byYear: {}, undated: 0, total: 0 };
   const importAssessments = useMutation(api.assessments.importBatch);
-  // userRoles.list is admin-only. Subscribing unconditionally made a viewer's
-  // subscription throw, which took the whole Assessment view down rather than
-  // degrading it — a viewer could not read the queue at all. It only feeds the
-  // assessor-name list, which a viewer has no use for, so it is skipped.
-  const cvxUsers          = useQuery(api.userRoles.list, isAdmin ? {} : "skip");
+  const cvxUsers          = useQuery(api.userRoles.listAssessors, canViewAssessment ? {} : "skip");
   const currentMembership = useQuery(api.userRoles.getCurrentRole);
   const cvxQueueItems     = useQuery(api.assessQueue.list) ?? [];
   const saveAssessmentMut    = useMutation(api.assessments.save);
@@ -1282,7 +1282,7 @@ Reply ONLY with valid JSON (no markdown):
                   </button>
                 )}
                 {/* Admin: mark portfolio idea as assessed (removes from queue) */}
-                {isSuperAdmin && !idea.assessmentComplete && (
+                {canManageAssessment && !idea.assessmentComplete && (
                   <button
                     onClick={async (e) => {
                       e.stopPropagation();
@@ -1299,7 +1299,7 @@ Reply ONLY with valid JSON (no markdown):
                     {idea.assessmentSelected ? "✓ Selected for Assessment" : "Select for Assessment"}
                   </button>
                 )}
-                {isSuperAdmin && !idea.assessmentComplete && (
+                {canCompleteAssessment && !idea.assessmentComplete && (
                   <button
                     onClick={async (e) => {
                       e.stopPropagation();
