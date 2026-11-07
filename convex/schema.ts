@@ -11,6 +11,7 @@ export default defineSchema({
     submitter:       v.optional(v.string()),
     sector:          v.optional(v.string()),
     assessorName:    v.string(),
+    assessorEmail:   v.optional(v.string()),
     assessorRole:    v.optional(v.string()),
     date:            v.string(),
     aiTotal:         v.number(),
@@ -46,6 +47,8 @@ export default defineSchema({
   })
     .index("by_key",    ["key"])
     .index("by_idea",   ["ideaName"])
+    .index("by_assessor_email", ["assessorEmail"])
+    .index("by_assessor_name", ["assessorName"])
     .index("by_period", ["periodYear", "periodQuarter"]),
 
   userRoles: defineTable({
@@ -90,6 +93,11 @@ export default defineSchema({
     additional:       v.optional(v.string()),
     valueProposition: v.optional(v.string()),
     assessmentStatus: v.optional(v.string()),
+    assessmentScore:  v.optional(v.number()),
+    assessmentGrade:  v.optional(v.string()),
+    assessmentComplete: v.optional(v.boolean()),
+    assessmentAverageCount: v.optional(v.number()),
+    assessmentSelected: v.optional(v.boolean()),
 
     /**
      * The document the entry was parsed from.
@@ -187,6 +195,10 @@ export default defineSchema({
     // Assessment
     assessmentStatus: v.optional(v.string()),
     assessmentScore:  v.optional(v.number()),
+    assessmentGrade:  v.optional(v.string()),
+    assessmentComplete: v.optional(v.boolean()),
+    assessmentAverageCount: v.optional(v.number()),
+    assessmentSelected: v.optional(v.boolean()),
     assessmentResult: v.optional(v.string()), // "passed" | "reserved" | "declined"
 
     // Risk & compliance
@@ -207,6 +219,7 @@ export default defineSchema({
     submitterEmail:   v.optional(v.string()),
     submitterPhone:   v.optional(v.string()),
     submitterTeam:    v.optional(v.string()),
+    submitterLocation: v.optional(v.string()),
     // Files attached on the submission form. Held as a list rather than
     // flattened into the notes blob, which is where they used to go — a URL
     // inside a paragraph of free text is not a link anyone can click.
@@ -216,6 +229,7 @@ export default defineSchema({
     sourceFileName:   v.optional(v.string()),
     sourceFileType:   v.optional(v.string()),
     submissionType:   v.optional(v.string()),
+    submissionData:   v.optional(v.any()),
     ideaNode:         v.optional(v.string()),
 
     // EVO stage-gate position (0–7, per POL-EVO-001). The legacy `stage`
@@ -234,6 +248,7 @@ export default defineSchema({
     externalItemId:    v.optional(v.string()),
     externalBoardId:   v.optional(v.string()),
     externalUrl:       v.optional(v.string()),
+    linkedinUrl:       v.optional(v.string()),
     ingestedAt:        v.optional(v.number()),
   })
     .index("by_name",  ["name"])

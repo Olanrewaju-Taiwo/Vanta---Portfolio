@@ -142,7 +142,7 @@ export default function InitiativeProfile({
             >
               {idea.phase || "—"}
             </span>
-            <AssessmentBadge status={idea.assessmentStatus} score={idea.assessmentScore} result={idea.assessmentResult} />
+            <AssessmentBadge status={idea.assessmentStatus} score={idea.assessmentScore} grade={idea.assessmentGrade} complete={idea.assessmentComplete} result={idea.assessmentResult} />
             {/* External idea badge */}
             {idea.source === "external" && (
               <span
@@ -625,7 +625,7 @@ export default function InitiativeProfile({
                   isAdmin={isAdmin}
                 />
               ) : (
-                <AssessmentBadge status={idea.assessmentStatus} score={idea.assessmentScore} result={idea.assessmentResult} />
+                <AssessmentBadge status={idea.assessmentStatus} score={idea.assessmentScore} grade={idea.assessmentGrade} complete={idea.assessmentComplete} result={idea.assessmentResult} />
               )}
             </div>
             <div style={{ marginBottom: 12 }}>

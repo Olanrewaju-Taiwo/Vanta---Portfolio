@@ -98,6 +98,14 @@ function getGrade(score) {
   return               { grade: "D",  label: "Below Threshold", color: "var(--danger)" };
 }
 
+function canonicalAssessorName(raw) {
+  const name = (raw || "").trim().replace(/\s+/g, " ");
+  const key = name.toLowerCase();
+  if (key === "elizabeth") return "Elizabeth Olagunju";
+  if (key === "seyi ahmed" || key === "oluwaseyi ahmed") return "Oluwaseyi Ahmed";
+  return name;
+}
+
 // ── EXCEL PARSER ───────────────────────────────────────────────────────────────
 
 /**
@@ -307,16 +315,7 @@ function parseAssessmentExcel(file) {
  * phase, and leaving the two disagreeing is how an idea ends up filed under
  * one verdict while displaying another.
  */
-function placementFor(result) {
-  const phase = { passed: "Passed", reserved: "Reserved", declined: "Declined" }[result];
-  return phase ? { phase } : {};
-}
-
-export default function AssessmentHub({
-  portfolio, onUpdateIdea, dark, isMobile, isAdmin, isSuperAdmin = false,
-  canAssess = false, canCompleteAssessment = false, canManageAssessment = false,
-  canImport = false, canSyncMonday = false, canSendReminders = false,
-}) {
+export default function AssessmentHub({ portfolio, dark, isMobile, isAdmin, isSuperAdmin = false, canAssess = false }) {
   // ── Sub-view navigation ────────────────────────────────────────────────────
   const [subView, setSubView] = useState("queue");
 
@@ -327,14 +326,22 @@ export default function AssessmentHub({
   const [logYear,    setLogYear]    = useState("All");
   const [logQuarter, setLogQuarter] = useState("All");
   const [importing,  setImporting]  = useState("");
+  const [queueSearch, setQueueSearch] = useState("");
+  const [queueView, setQueueView] = useState("released");
 
   const cvxAssessments    = useQuery(api.assessments.list, {
     year:    logYear    === "All" ? undefined : Number(logYear),
     quarter: logQuarter === "All" ? undefined : Number(logQuarter),
   });
+  const cvxAllAssessments = useQuery(api.assessments.list, {});
   const periodInfo        = useQuery(api.assessments.periods) ?? { years: [], byYear: {}, undated: 0, total: 0 };
   const importAssessments = useMutation(api.assessments.importBatch);
-  const cvxUsers          = useQuery(api.userRoles.listAssessors, canAssess ? {} : "skip");
+  // userRoles.list is admin-only. Subscribing unconditionally made a viewer's
+  // subscription throw, which took the whole Assessment view down rather than
+  // degrading it — a viewer could not read the queue at all. It only feeds the
+  // assessor-name list, which a viewer has no use for, so it is skipped.
+  const cvxUsers          = useQuery(api.userRoles.list, isAdmin ? {} : "skip");
+  const currentMembership = useQuery(api.userRoles.getCurrentRole);
   const cvxQueueItems     = useQuery(api.assessQueue.list) ?? [];
   const saveAssessmentMut    = useMutation(api.assessments.save);
   const clearByIdeaMut       = useMutation(api.assessments.clearByIdea);
@@ -346,22 +353,18 @@ export default function AssessmentHub({
   const workloadAct          = useAction(api.assessmentReminders.workload);
   const sendRemindersAct     = useAction(api.assessmentReminders.send);
   const removeFromQueueMut   = useMutation(api.assessQueue.remove);
+  const completeIdeaMut      = useMutation(api.assessments.completeIdea);
+  const setIdeaSelectedMut   = useMutation(api.assessments.setSelected);
 
   const assessments       = cvxAssessments ?? [];
-  const allAssessorNames  = (cvxUsers ?? []).map((u) => u.name || u.email).filter(Boolean);
+  const allAssessments    = cvxAllAssessments ?? [];
+  const allAssessorNames  = [...new Set((cvxUsers ?? []).filter((u) => u.isAssessor).map((u) => canonicalAssessorName(u.name || u.email)).filter(Boolean))];
 
   // ── Queue state ────────────────────────────────────────────────────────────
   // Uploaded / manually-added ideas live in Convex (shared across all assessors)
 
   // Session assessor name — persisted so the filter survives page refresh
-  const [sessionAssessorName, setSessionAssessorName] = useState(
-    () => globalThis.localStorage?.getItem("vanta_assessor_name") || ""
-  );
-  const saveSessionName = (name) => {
-    setSessionAssessorName(name);
-    if (name) globalThis.localStorage?.setItem("vanta_assessor_name", name);
-    else globalThis.localStorage?.removeItem("vanta_assessor_name");
-  };
+  const sessionAssessorName = canonicalAssessorName(currentMembership?.name || currentMembership?.email || "");
 
   // ── Assessment session state ───────────────────────────────────────────────
   const [assessing,       setAssessing]       = useState(null);
@@ -371,9 +374,7 @@ export default function AssessmentHub({
   const [submitOk,        setSubmitOk]        = useState("");
 
   // Admin shortcut: mark an idea as assessed without running the full flow
-  const [markingAssessed, setMarkingAssessed] = useState(null);
-  const [overrideScore,   setOverrideScore]   = useState("");
-  const [overrideResult,  setOverrideResult]  = useState("passed");
+  const [completingIdea, setCompletingIdea] = useState(null);
 
   // Log tab state
   const [logSearch,    setLogSearch]    = useState("");
@@ -424,17 +425,19 @@ export default function AssessmentHub({
   // Ideas this assessor has already submitted (by name match)
   const myAssessedIdeas = sessionAssessorName
     ? new Set(
-        assessments
+        allAssessments
           .filter((a) => a.assessorName.toLowerCase() === sessionAssessorName.toLowerCase())
           .map((a) => a.ideaName)
       )
     : new Set();
 
   // Queue filtered to show only ideas the current assessor hasn't yet scored
-  const myQueue = allQueue.filter((q) => !myAssessedIdeas.has(q.name));
+  const selectedQueue = allQueue.filter((q) => q.assessmentSelected === true);
+  const myQueue = selectedQueue.filter((q) => !myAssessedIdeas.has(q.name));
 
-  // Admin always sees the full unfiltered queue; assessors see their personal queue
-  const baseQueue = isAdmin ? allQueue : myQueue;
+  // Every reviewer can inspect all ideas. Their work view leads with released
+  // ideas and removes the ones they have already assessed.
+  const baseQueue = queueView === "all" ? allQueue : (isSuperAdmin ? selectedQueue : myQueue);
 
   /**
    * Idea nodes present in the queue, for the filter.
@@ -466,12 +469,16 @@ export default function AssessmentHub({
     [baseQueue],
   );
 
-  const displayQueue = nodeFilter === "All"
+  const nodeQueue = nodeFilter === "All"
     ? baseQueue
     : baseQueue.filter((q) => (q.ideaNode || "").trim() === nodeFilter);
+  const normalizedQueueSearch = queueSearch.trim().toLowerCase();
+  const displayQueue = nodeQueue.filter((idea) =>
+    !normalizedQueueSearch || (idea.name || "").toLowerCase().includes(normalizedQueueSearch)
+  );
 
   // Aggregate stats for the Queue tab header
-  const qCount = isAdmin ? allQueue.length : (sessionAssessorName ? myQueue.length : allQueue.length);
+  const qCount = queueView === "all" ? allQueue.length : (isSuperAdmin ? selectedQueue.length : myQueue.length);
   const logCount = assessments.length;
   const avgScore = logCount > 0
     ? Math.round(assessments.reduce((s, a) => s + a.humanTotal, 0) / logCount)
@@ -645,7 +652,7 @@ Reply ONLY with valid JSON (no markdown):
     if (!assessing || !assessing.assessorName.trim()) return;
     if (!assessing.manualMode && !assessing.aiResult) return;
 
-    const { idea, manualMode, assessorName, assessorRole, humanScores, aiTotal, overallComments, keyStrengths, keyRisks } = assessing;
+    const { idea, manualMode, assessorRole, humanScores, aiTotal, overallComments, keyStrengths, keyRisks } = assessing;
     const humanTotal = ASSESS_CRITERIA.reduce((s, c) => s + (humanScores[c.key]?.score ?? 0), 0);
 
     const entry = {
@@ -653,7 +660,7 @@ Reply ONLY with valid JSON (no markdown):
       ideaName:  idea.name,
       submitter: idea.submitter || idea.lead || "—",
       sector:    idea.sector || "—",
-      assessorName, assessorRole,
+      assessorRole,
       date:      new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
       aiTotal:    manualMode ? 0 : aiTotal,
       humanTotal,
@@ -685,7 +692,6 @@ Reply ONLY with valid JSON (no markdown):
     // It disappears from THIS assessor's queue automatically (myAssessedIdeas filter).
     // Admin uses "Mark Assessed" (portfolio items) or "Remove" (uploaded items)
     // to close it out once all assessors are done.
-    if (assessorName) saveSessionName(assessorName);
 
     setSubmitOk(
       `✓ Assessment saved · ${humanTotal}/100 · Grade ${getGrade(humanTotal).grade} — ${getGrade(humanTotal).label}`
@@ -703,58 +709,90 @@ Reply ONLY with valid JSON (no markdown):
    * @param {"human"|"ai"} scoreType
    * @returns {Array<Array>}
    */
-  const buildAssessmentMatrix = (scoreType) => {
-    // Build ordered unique idea list (chronological, oldest first)
-    const ideaOrder = [];
-    const seenIdeas = new Set();
-    [...assessments].reverse().forEach((a) => {
-      if (!seenIdeas.has(a.ideaName)) { seenIdeas.add(a.ideaName); ideaOrder.push(a.ideaName); }
-    });
-
-    // Lookup: ideaName → assessorName → assessment record
-    const lookup = {};
-    assessments.forEach((a) => {
-      if (!lookup[a.ideaName]) lookup[a.ideaName] = {};
-      lookup[a.ideaName][a.assessorName] = a;
-    });
-
-    const rows = [];
-    ideaOrder.forEach((ideaName) => {
-      const byAssessor = lookup[ideaName] || {};
-      // Include all configured assessors; append any ad-hoc assessors from records
-      const assessorSet = [...allAssessorNames];
-      Object.keys(byAssessor).forEach((n) => { if (!assessorSet.includes(n)) assessorSet.push(n); });
-      const list = assessorSet.length ? assessorSet : Object.keys(byAssessor);
-
-      list.forEach((assessorName, idx) => {
-        const a = byAssessor[assessorName];
-        rows.push([
-          idx === 0 ? ideaName : "", // only show idea name on first assessor row
-          assessorName,
-          ...ASSESS_CRITERIA.map((c) =>
-            a ? ((a.criteria || {})[c.key]?.[scoreType === "human" ? "humanScore" : "aiScore"] ?? "") : ""
-          ),
-          a ? (scoreType === "human" ? a.humanTotal : a.aiTotal) : "",
-          a ? (scoreType === "human" ? a.humanGrade : a.aiGrade) : "",
-        ]);
-      });
-    });
-    return rows;
-  };
-
-  // ── XLSX export ────────────────────────────────────────────────────────────
   const exportXLSX = () => {
     if (!assessments.length) return;
-    const criteriaLabels = ASSESS_CRITERIA.map((c) => c.label);
-    const humanHdrs = ["Idea Name", "Assessor", ...criteriaLabels, "Human Total", "Grade"];
-    const aiHdrs    = ["Idea Name", "Assessor", ...criteriaLabels, "AI Total",    "AI Grade"];
+    const headersTop = ["S/N", "Name of Idea", "Link to Idea", "Sector", "Full Name of Assessor", "Role of Assessor", "Assessment Date", "", "ASSESSMENT CRITERIA", "", "", "", "", "", "", "SCORING", "", "", "", "Assessor's Comments"];
+    const headersSub = ["", "", "", "", "", "", "", "", ...ASSESS_CRITERIA.map((c) => `${c.label} [${c.weight}]`), "Total Score (100)", "Individual Rating", "AVG. Score", "AVG. Rating", ""];
+    const aoa = [headersTop, headersSub];
     const wb = XLSX.utils.book_new();
-    const wsH = XLSX.utils.aoa_to_sheet([humanHdrs, ...buildAssessmentMatrix("human")]);
-    wsH["!cols"] = humanHdrs.map((h) => ({ wch: Math.max(14, h.length + 4) }));
-    XLSX.utils.book_append_sheet(wb, wsH, "Human Scores");
-    const wsA = XLSX.utils.aoa_to_sheet([aiHdrs, ...buildAssessmentMatrix("ai")]);
-    wsA["!cols"] = aiHdrs.map((h) => ({ wch: Math.max(14, h.length + 4) }));
-    XLSX.utils.book_append_sheet(wb, wsA, "AI Scores");
+    const byIdea = new Map();
+    for (const a of assessments) {
+      const ideaKey = a.ideaName;
+      if (!byIdea.has(ideaKey)) byIdea.set(ideaKey, new Map());
+      const byAssessor = byIdea.get(ideaKey);
+      const assessorKey = canonicalAssessorName(a.assessorName).toLowerCase();
+      const previous = byAssessor.get(assessorKey);
+      if (!previous || a._creationTime > previous._creationTime) byAssessor.set(assessorKey, a);
+    }
+    const merges = [
+      ...[0, 1, 2, 3, 4, 5, 6, 19].map((c) => ({ s: { r: 0, c }, e: { r: 1, c } })),
+      { s: { r: 0, c: 8 }, e: { r: 0, c: 14 } },
+      { s: { r: 0, c: 15 }, e: { r: 0, c: 18 } },
+    ];
+    const averages = new Map();
+    let serial = 1;
+    for (const [ideaName, byAssessor] of byIdea) {
+      const records = [...byAssessor.values()].sort((a, b) => a.assessorName.localeCompare(b.assessorName));
+      const allLatest = new Map();
+      for (const a of allAssessments.filter((row) => row.ideaName === ideaName)) {
+        const key = canonicalAssessorName(a.assessorName).toLowerCase();
+        const previous = allLatest.get(key);
+        if (!previous || a._creationTime > previous._creationTime) allLatest.set(key, a);
+      }
+      const averageRows = [...allLatest.values()];
+      const averageScore = averageRows.length
+        ? Math.round(averageRows.reduce((sum, row) => sum + (Number(row.humanTotal) || 0), 0) / averageRows.length * 10) / 10
+        : "";
+      const averageGrade = averageRows.length ? getGrade(averageScore).grade : "";
+      averages.set(ideaName, { score: averageScore, grade: averageGrade });
+      const idea = portfolio.find((row) => row.name === ideaName)
+        || cvxQueueItems.find((row) => row.name === ideaName)
+        || {};
+      const firstRow = aoa.length;
+      for (const a of records) {
+        aoa.push([
+          serial, ideaName, idea.externalUrl || idea.mondayUrl || idea.ideaUrl || idea.url || "",
+          idea.sector || a.sector || "", canonicalAssessorName(a.assessorName), a.assessorRole || "",
+          a.date || "", "",
+          ...ASSESS_CRITERIA.map((criterion) => (a.criteria || {})[criterion.key]?.humanScore ?? ""),
+          a.humanTotal ?? "", a.humanGrade || (a.humanTotal != null ? getGrade(a.humanTotal).grade : ""),
+          "", "", a.overallComments || "",
+        ]);
+        serial++;
+      }
+      const lastRow = aoa.length - 1;
+      if (lastRow > firstRow) {
+        for (const c of [0, 1, 2, 3, 17, 18]) merges.push({ s: { r: firstRow, c }, e: { r: lastRow, c } });
+      }
+    }
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    for (let row = 2; row < aoa.length; row++) {
+      const target = String(aoa[row][2] || "");
+      const address = XLSX.utils.encode_cell({ r: row, c: 2 });
+      if (/^https?:\/\//i.test(target) && ws[address]) ws[address].l = { Target: target };
+    }
+    ws["!merges"] = merges;
+    ws["!cols"] = [8, 32, 34, 20, 27, 23, 18, 3, ...ASSESS_CRITERIA.map(() => 25), 20, 19, 15, 15, 42].map((wch) => ({ wch }));
+    // Calculated values are included for previewers, with Excel formulas so
+    // averages recalculate if someone later edits an individual score.
+    let cursor = 2;
+    for (const [ideaName, byAssessor] of byIdea) {
+      const rowsForIdea = [...byAssessor.values()];
+      const start = cursor + 1;
+      const end = cursor + rowsForIdea.length;
+      const scoreAddress = XLSX.utils.encode_cell({ r: cursor, c: 17 });
+      const ratingAddress = XLSX.utils.encode_cell({ r: cursor, c: 18 });
+      const average = averages.get(ideaName);
+      if (rowsForIdea.length) {
+        if (typeof average?.score === "number") {
+          ws[scoreAddress] = { t: "n", v: average.score, f: `AVERAGE(P${start}:P${end})` };
+          ws[ratingAddress] = { t: "str", v: average.grade, f: `IF(R${start}>=86,"A*",IF(R${start}>=76,"A",IF(R${start}>=66,"B",IF(R${start}>=57,"C","D"))))` };
+        }
+      }
+      cursor = end;
+    }
+    wb.Workbook = { ...(wb.Workbook || {}), CalcPr: { fullCalcOnLoad: true, forceFullCalc: true } };
+    XLSX.utils.book_append_sheet(wb, ws, "Assessment Log");
     XLSX.writeFile(wb, `Trium_Assessments_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
@@ -945,16 +983,7 @@ Reply ONLY with valid JSON (no markdown):
       {/* Assessor session — who is currently assessing */}
       <div style={{ ...card, marginBottom: 16, padding: "14px 20px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <div style={{ fontSize: 13, fontWeight: 700, color: "var(--textMuted)", whiteSpace: "nowrap" }}>Assessing as:</div>
-        <input
-          list="assessor-name-list"
-          value={sessionAssessorName}
-          onChange={(e) => saveSessionName(e.target.value)}
-          placeholder="Enter your name to track your personal queue…"
-          style={{ ...IS, flex: 1, minWidth: 200 }}
-        />
-        <datalist id="assessor-name-list">
-          {allAssessorNames.map((n) => <option key={n} value={n} />)}
-        </datalist>
+<strong style={{ color: "var(--text)" }}>{sessionAssessorName || "Loading registered account…"}</strong>
         {sessionAssessorName && (
           <div style={{ fontSize: 12, color: "var(--accent)", whiteSpace: "nowrap" }}>
             {myAssessedIdeas.size > 0
@@ -962,9 +991,15 @@ Reply ONLY with valid JSON (no markdown):
               : `${myQueue.length} to assess`}
           </div>
         )}
-        {sessionAssessorName && (
-          <button onClick={() => saveSessionName("")} style={{ background: "none", border: "none", color: "var(--textMuted)", cursor: "pointer", fontSize: 18, lineHeight: 1, padding: "0 4px" }} title="Clear">✕</button>
-        )}
+      </div>
+
+      <div style={{ display: "flex", gap: 8, marginBottom: 16, borderBottom: "1px solid var(--cardBorder)" }}>
+        <button onClick={() => setQueueView("released")} style={tabStyle(queueView === "released")}>
+          Released for assessment ({isSuperAdmin ? selectedQueue.length : myQueue.length})
+        </button>
+        <button onClick={() => setQueueView("all")} style={tabStyle(queueView === "all")}>
+          All queue ({allQueue.length})
+        </button>
       </div>
 
       {/* Summary stat cards */}
@@ -976,7 +1011,7 @@ Reply ONLY with valid JSON (no markdown):
         }}
       >
         {[
-          ["My Queue",   qCount,                            sessionAssessorName ? "Ideas left for you" : "Set your name above"],
+          ["My Queue",   qCount,                            sessionAssessorName ? "Ideas left for you" : "Using your registered account"],
           ["Completed",  logCount,                          "Assessment records"],
           ["Avg Score",  avgScore != null ? avgScore + "/100" : "—", "Human-adjusted"],
         ].map(([label, value, sub]) => (
@@ -1088,6 +1123,16 @@ Reply ONLY with valid JSON (no markdown):
         </div>
       )}
 
+      <div style={{ marginBottom: 12 }}>
+        <input
+          aria-label="Search initiatives in the assessment queue"
+          value={queueSearch}
+          onChange={(e) => setQueueSearch(e.target.value)}
+          placeholder="Search initiatives by name…"
+          style={{ ...IS, maxWidth: 420 }}
+        />
+      </div>
+
       {/* Idea node filter — the first cut a reviewer makes, before reading a
           single idea, because only some nodes are ours to progress. Hidden
           when every submission came from the same place, since a filter with
@@ -1147,13 +1192,12 @@ Reply ONLY with valid JSON (no markdown):
             >
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
-                  <span
-                    title={idea.name}
-                    style={{ fontWeight: 700, fontSize: 15 }}
-                  >
-                    {String(idea.name || "Untitled idea").slice(0, 30)}
-                    {String(idea.name || "").length > 30 ? "…" : ""}
-                  </span>
+                  <span style={{ fontWeight: 700, fontSize: 15 }}>{idea.name}</span>
+                  {idea.assessmentScore != null && (
+                    <span style={{ fontSize: 11, fontWeight: 700, color: "var(--accent)" }}>
+                      Current average {idea.assessmentScore}/100{idea.assessmentGrade ? ` · Grade ${idea.assessmentGrade}` : ""}
+                    </span>
+                  )}
                   {idea._source === "queue" && (
                     <span style={{ background: "var(--accentBg)", color: "var(--accent)", fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 12 }}>Uploaded</span>
                   )}
@@ -1238,59 +1282,49 @@ Reply ONLY with valid JSON (no markdown):
                   </button>
                 )}
                 {/* Admin: mark portfolio idea as assessed (removes from queue) */}
-                {canCompleteAssessment && idea._source === "portfolio" && (
-                  markingAssessed === idea.id ? (
-                    <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                      <select
-                        value={overrideResult}
-                        onChange={(e) => setOverrideResult(e.target.value)}
-                        style={{ ...IS, fontSize: 12, padding: "5px 8px", cursor: "pointer" }}
-                      >
-                        <option value="passed">Passed</option>
-                        <option value="reserved">Reserved</option>
-                        <option value="declined">Declined</option>
-                      </select>
-                      <input
-                        type="number" min="0" max="100"
-                        placeholder="Score 0–100 (optional)"
-                        value={overrideScore}
-                        onChange={(e) => setOverrideScore(e.target.value)}
-                        style={{ ...IS, width: 140, fontSize: 12, padding: "5px 8px" }}
-                      />
-                      <button
-                        onClick={async () => {
-                          const sc = overrideScore === "" ? null : Number(overrideScore);
-                          if (onUpdateIdea) await onUpdateIdea(
-                            idea._id ?? idea.id,
-                            { assessmentStatus: "assessed", assessmentScore: sc, assessmentResult: overrideResult,
-                              ...placementFor(overrideResult) },
-                            "assessmentStatus", idea.assessmentStatus, "assessed"
-                          );
-                          setMarkingAssessed(null);
-                          setOverrideScore("");
-                          setOverrideResult("passed");
-                        }}
-                        style={{ ...btn(true), fontSize: 12, padding: "5px 12px" }}
-                      >
-                        ✓ Save
-                      </button>
-                      <button
-                        onClick={() => { setMarkingAssessed(null); setOverrideScore(""); setOverrideResult("passed"); }}
-                        style={{ ...btn(false), fontSize: 12, padding: "5px 10px" }}
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      onClick={() => { setMarkingAssessed(idea.id); setOverrideScore(""); setOverrideResult("passed"); }}
-                      style={{ ...btn(false), fontSize: 12, padding: "6px 12px", color: "var(--success)", border: "1px solid var(--successBorder)" }}
-                    >
-                      ✓ Mark Assessed
-                    </button>
-                  )
+                {isSuperAdmin && !idea.assessmentComplete && (
+                  <button
+                    onClick={async (e) => {
+                      e.stopPropagation();
+                      try {
+                        await setIdeaSelectedMut({ ideaName: idea.name, selected: idea.assessmentSelected !== true });
+                        toastSuccess(idea.assessmentSelected ? "Idea removed from assessor queue" : "Idea selected for assessment");
+                      } catch (err) {
+                        toastError("Could not update assessor queue", friendlyError(err));
+                      }
+                    }}
+                    aria-pressed={idea.assessmentSelected === true}
+                    style={{ ...btn(idea.assessmentSelected === true), fontSize: 12, padding: "6px 12px" }}
+                  >
+                    {idea.assessmentSelected ? "✓ Selected for Assessment" : "Select for Assessment"}
+                  </button>
                 )}
-
+                {isSuperAdmin && !idea.assessmentComplete && (
+                  <button
+                    onClick={async (e) => {
+                      e.stopPropagation();
+                      const ok = await confirmDialog({
+                        title: "Mark assessment complete?",
+                        message: `"${idea.name}" will leave the queue. Its grade will use the current average from all assessors.`,
+                        confirmLabel: "Complete assessment",
+                      });
+                      if (!ok) return;
+                      setCompletingIdea(idea.name);
+                      try {
+                        await completeIdeaMut({ ideaName: idea.name });
+                        toastSuccess("Assessment marked complete");
+                      } catch (err) {
+                        toastError("Could not complete assessment", friendlyError(err));
+                      } finally {
+                        setCompletingIdea(null);
+                      }
+                    }}
+                    disabled={completingIdea === idea.name}
+                    style={{ ...btn(false), fontSize: 12, padding: "6px 12px", color: "var(--success)", border: "1px solid var(--successBorder)" }}
+                  >
+                    {completingIdea === idea.name ? "Saving…" : "✓ Assessment Complete"}
+                  </button>
+                )}
                 {/*
                   One action, and it opens the entry.
 
@@ -1298,7 +1332,7 @@ Reply ONLY with valid JSON (no markdown):
                   it is read and decided. Offering the method here asked "how
                   will you score this?" before the idea had been read.
                 */}
-                <button onClick={() => openEntryPage(idea)} style={{ ...btn(true), fontSize: 13 }}>
+                <button onClick={() => openEntryPage(idea)} disabled={canAssess && !isSuperAdmin && !idea.assessmentSelected} title={!isSuperAdmin && !idea.assessmentSelected ? "This idea has not been released for assessment." : undefined} style={{ ...btn(canAssess && (isSuperAdmin || idea.assessmentSelected)), fontSize: 13, opacity: canAssess && !isSuperAdmin && !idea.assessmentSelected ? 0.55 : 1 }}>
                   {canAssess ? "Assess →" : "View details →"}
                 </button>
               </div>
@@ -1573,7 +1607,7 @@ Reply ONLY with valid JSON (no markdown):
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
               <div style={lbl}>Full Name *</div>
-              <input style={IS} value={assessorName} onChange={(e) => setAssessing((p) => ({ ...p, assessorName: e.target.value }))} placeholder="Your full name" />
+              <input style={IS} value={assessorName} readOnly placeholder="Registered account name" />
             </div>
             <div>
               <div style={lbl}>Role / Title</div>
@@ -2237,17 +2271,21 @@ Reply ONLY with valid JSON (no markdown):
 
   // ── PROGRESS SUB-VIEW (super admin only) ──────────────────────────────────
   const renderProgress = () => {
-    const totalIdeas = allQueue.length;
+    const totalIdeas = new Set([
+      ...portfolio.map((idea) => idea.name),
+      ...cvxQueueItems.map((idea) => idea.name),
+      ...allAssessments.map((assessment) => assessment.ideaName),
+    ].filter(Boolean)).size;
 
     // Merge configured assessors + any ad-hoc names from assessment records
     const assessorSet = new Set(allAssessorNames);
-    assessments.forEach((a) => { if (a.assessorName) assessorSet.add(a.assessorName); });
+    allAssessments.forEach((a) => { if (a.assessorName) assessorSet.add(a.assessorName); });
     const assessorList = [...assessorSet];
 
     // Count unique ideas assessed per assessor
     const assessorStats = assessorList.map((name) => {
       const uniqueIdeas = new Set(
-        assessments
+        allAssessments
           .filter((a) => a.assessorName.toLowerCase() === name.toLowerCase())
           .map((a) => a.ideaName)
       );
@@ -2260,7 +2298,7 @@ Reply ONLY with valid JSON (no markdown):
     });
     assessorStats.sort((a, b) => b.assessed - a.assessed);
 
-    const uniqueIdeasAssessed = new Set(assessments.map((a) => a.ideaName)).size;
+    const uniqueIdeasAssessed = new Set(allAssessments.map((a) => a.ideaName)).size;
     const avgPct = assessorStats.length > 0
       ? Math.round(assessorStats.reduce((s, a) => s + a.pct, 0) / assessorStats.length)
       : 0;

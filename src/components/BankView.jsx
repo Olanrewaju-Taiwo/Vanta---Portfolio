@@ -45,6 +45,10 @@ function normaliseResult(item) {
   if (value.includes("pass")) return "passed";
   if (value.includes("reserve")) return "reserved";
   if (value.includes("declin")) return "declined";
+  const grade = String(item.assessmentGrade || "").toUpperCase();
+  if (grade === "A*" || grade === "A") return "passed";
+  if (grade === "B" || grade === "C") return "reserved";
+  if (grade === "D") return "declined";
   return "awaiting review";
 }
 
@@ -122,7 +126,7 @@ function IdeaTile({ idea, lane, selected, onSelect }) {
             background: "var(--warningBg)", color: "var(--warning)", whiteSpace: "nowrap",
           }}>IN ASSESSMENT</span>
         ) : idea.assessmentScore != null ? (
-          <span style={{ fontSize: 10.5, fontWeight: 800, color: toneOf(lane).fg }}>{idea.assessmentScore}/5</span>
+          <span style={{ fontSize: 10.5, fontWeight: 800, color: toneOf(lane).fg }}>{idea.assessmentScore}/100{idea.assessmentGrade ? ` · ${idea.assessmentGrade}` : ""}</span>
         ) : null}
       </div>
     </button>
@@ -139,7 +143,7 @@ const IDEA_FIELDS = [
   { key: "sector",           label: "Sector",            type: "text" },
   { key: "lead",             label: "Lead",              type: "text" },
   { key: "assessmentResult", label: "Assessment result", type: "select", options: ["passed", "reserved", "declined"] },
-  { key: "assessmentScore",  label: "Score (0-5)",       type: "number" },
+  { key: "assessmentScore",  label: "Score (0-100)",     type: "number" },
   { key: "capitalNeeded",    label: "Capital needed",    type: "money" },
   { key: "phase",            label: "Phase",             type: "text" },
   { key: "regulatoryFlag",   label: "Regulatory flag",   type: "text" },

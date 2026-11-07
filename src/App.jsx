@@ -1060,12 +1060,7 @@ export default function App() {
           <AssessmentHub
             portfolio={assessable}
             onUpdateIdea={handleUpdateIdea}
-            canAssess={hasPermission("assess.submit")}
-            canCompleteAssessment={hasPermission("assess.complete")}
-            canManageAssessment={hasPermission("assess.manage")}
-            canImport={hasPermission("data.import")}
-            canSyncMonday={hasPermission("monday.sync")}
-            canSendReminders={hasPermission("notifications.send")}
+            canAssess={isAdmin || Boolean(myRole?.isAssessor)}
             dark={dark} isMobile={isMobile} isAdmin={isAdmin} isSuperAdmin={isSuperAdmin}
           />
         );
