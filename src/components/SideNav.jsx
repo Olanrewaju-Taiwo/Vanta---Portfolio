@@ -64,7 +64,6 @@ const NAV_SECTIONS = (isAdmin, isSuperAdmin, canAccess) => {
     label: "Portfolio",
     items: [
       { id: "dashboard", icon: "dashboard",    label: "Portfolio" },
-      { id: "metrics",   icon: "query_stats",   label: "Metrics Search" },
       { id: "pipeline",  icon: "account_tree", label: "Pipeline" },
       { id: "bank_view", icon: "lightbulb",    label: "Idea Bank" },
       { id: "assess",    icon: "fact_check",   label: "Assessment" },
@@ -107,6 +106,12 @@ const NAV_SECTIONS = (isAdmin, isSuperAdmin, canAccess) => {
       { id: "report",   icon: "description", label: "Monthly Report" },
       { id: "research", icon: "travel_explore", label: "Company Research" },
       { id: "lpreports", icon: "lab_profile",   label: "LP Reports" },
+    ],
+  },
+  {
+    label: "Development",
+    items: [
+      { id: "metrics", icon: "query_stats", label: "Metrics Search", locked: true },
     ],
   },
   ...(isAdmin || isSuperAdmin || canAccess("team.view") || canAccess("audit.view") || canAccess("settings.manage") || canAccess("integrations.manage") ? [{
@@ -264,7 +269,7 @@ function NavItem({ item, active, collapsed, onClick }) {
   return (
     <button
       onClick={onClick}
-      title={collapsed ? item.label : undefined}
+      title={collapsed ? `${item.label}${item.locked ? " — Coming soon" : ""}` : undefined}
       onMouseEnter={() => setHov(true)}
       onMouseLeave={() => setHov(false)}
       style={{
@@ -291,9 +296,16 @@ function NavItem({ item, active, collapsed, onClick }) {
       )}
       <Icon name={item.icon} size={18} style={{ flexShrink: 0, color: active ? O : "inherit" }} />
       {!collapsed && (
-        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {item.label}
         </span>
+      )}
+      {item.locked && (
+        <Icon
+          name={collapsed ? "lock" : "lock_clock"}
+          size={collapsed ? 12 : 14}
+          style={{ flexShrink: 0, color: active ? O : "var(--textDim)" }}
+        />
       )}
     </button>
   );

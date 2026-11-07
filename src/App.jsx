@@ -86,7 +86,7 @@ const InvestorRelationsView   = React.lazy(() => import("./components/InvestorRe
 const DueDiligenceView        = React.lazy(() => import("./components/DueDiligenceView.jsx"));
 const InvestmentCommitteeView = React.lazy(() => import("./components/InvestmentCommitteeView.jsx"));
 const AutomationsView         = React.lazy(() => import("./components/AutomationsView.jsx"));
-const MetricsSearch           = React.lazy(() => import("./components/MetricsSearch.jsx"));
+const MetricsSearchPreview    = React.lazy(() => import("./components/MetricsSearchPreview.jsx"));
 const ProfileView             = React.lazy(() => import("./components/ProfileView.jsx"));
 
 // ── CONSTANTS ──────────────────────────────────────────────────────────────────
@@ -1003,7 +1003,7 @@ export default function App() {
 
     switch (view) {
       case "metrics":
-        return <MetricsSearch />;
+        return <MetricsSearchPreview />;
       case "profile":
         return <ProfileView profile={myProfile} />;
       case "home":
