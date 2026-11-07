@@ -1,17 +1,12 @@
 import { query, mutation, internalMutation } from "./_generated/server";
 import { v } from "convex/values";
-import { requireEditor } from "./authz";
+import { requirePermission, requireSuperAdmin } from "./authz";
 import { normaliseIntakeFields } from "./portfolio";
-
-async function requireAuth(ctx: { auth: { getUserIdentity: () => Promise<unknown> } }) {
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity) throw new Error("Unauthenticated");
-}
 
 export const list = query({
   args: {},
   handler: async (ctx) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "assess.view");
     const rows = await ctx.db.query("assessQueue").collect();
     // A signed URL is minted per read rather than stored, so a link cannot
     // outlive the reader's access to the app.
@@ -26,7 +21,7 @@ export const list = query({
 export const generateUploadUrl = mutation({
   args: {},
   handler: async (ctx) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "ideas.create");
     return await ctx.storage.generateUploadUrl();
   },
 });
@@ -41,7 +36,7 @@ export const attachFile = mutation({
     fileSize: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "ideas.edit");
     const { id, ...file } = args;
     await ctx.db.patch(id, file);
   },
@@ -50,7 +45,7 @@ export const attachFile = mutation({
 export const add = mutation({
   args: { item: v.any() },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "ideas.create");
     const existing = await ctx.db
       .query("assessQueue")
       .withIndex("by_name", (q) => q.eq("name", args.item.name))
@@ -148,7 +143,7 @@ export const migrateToBank = internalMutation({
 export const remove = mutation({
   args: { id: v.id("assessQueue") },
   handler: async (ctx, args) => {
-    await requireEditor(ctx); // viewers cannot remove queued ideas
+    await requireSuperAdmin(ctx);
     await ctx.db.delete(args.id);
   },
 });

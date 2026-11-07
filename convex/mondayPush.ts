@@ -16,6 +16,7 @@
 import { action, internalMutation } from "./_generated/server";
 import { v } from "convex/values";
 import { internal, api } from "./_generated/api";
+import { memberHasPermission } from "./authz";
 
 const API = "https://api.monday.com/v2";
 
@@ -100,16 +101,9 @@ export const pushEntry = action({
      * ran, which is what surfaced as a bare "Server Error". Actions check
      * permissions by running a query that does have db access.
      */
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error("Your session has expired. Sign in again.");
-
-    // getCurrentRole returns the userRoles *document*, not a role string —
-    // comparing the record to "admin" was never true, so every caller was
-    // refused regardless of their actual rights.
-    const roleRow: { role?: string } | null = await ctx.runQuery(api.userRoles.getCurrentRole, {});
-    const role = roleRow?.role;
-    if (role !== "admin" && role !== "superAdmin") {
-      throw new Error("You need admin rights to send an idea to Monday.");
+    const member = await ctx.runQuery(api.userRoles.getCurrentRole, {});
+    if (!memberHasPermission(member, "monday.sync")) {
+      throw new Error("Forbidden: Monday sync permission required");
     }
 
     const token = process.env.MONDAY_API_TOKEN;

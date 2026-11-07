@@ -4,4 +4,6 @@
  */
 import { makeCrud } from "./lib_crud";
 
-export const { list, add, update, remove, bulkImport } = makeCrud("commitments", "commitment");
+export const { list, add, update, remove, bulkImport } = makeCrud("commitments", "commitment", undefined, {
+  view: "finance.view", manage: "finance.manage", import: "data.import",
+});

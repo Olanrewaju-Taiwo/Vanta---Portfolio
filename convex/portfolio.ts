@@ -1,7 +1,7 @@
 import { query, mutation, internalMutation } from "./_generated/server";
 import { v } from "convex/values";
 import { emitEvent, requireAuth, stripNulls, LIST_CAP } from "./lib_crud";
-import { requireEditor } from "./authz";
+import { requireEditor, requirePermission, requireSuperAdmin } from "./authz";
 import { syncStageFields, EVO_TO_STAGE, STAGE_TO_EVO } from "./stagePosition";
 
 /**
@@ -121,7 +121,7 @@ export const addFromIntake = mutation({
     sourceFileType: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "ideas.create");
     const name = args.name.trim();
     if (!name) throw new Error("An idea needs a name.");
 
@@ -243,7 +243,7 @@ export const reconcileStages = internalMutation({
 export const add = mutation({
   args: { item: v.any() },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "ideas.create");
     const { _id, id, sheetRow, ...rest } = args.item;
     const existing = await ctx.db
       .query("portfolio")
@@ -268,8 +268,17 @@ export const add = mutation({
 export const update = mutation({
   args: { id: v.id("portfolio"), fields: v.any() },
   handler: async (ctx, args) => {
-    await requireEditor(ctx); // viewers are read-only
     const { _id, id, ...fields } = args.fields;
+    const changedKeys = Object.keys(fields);
+    const assessmentFields = ["assessmentStatus", "assessmentScore", "assessmentResult"];
+    const completingAssessment = changedKeys.some((key) => assessmentFields.includes(key));
+    if (completingAssessment) {
+      await requirePermission(ctx, "assess.complete");
+    }
+    if (changedKeys.some((key) => !assessmentFields.includes(key) && !(completingAssessment && key === "phase"))) {
+      await requirePermission(ctx, "ideas.edit");
+    }
+    if (changedKeys.length === 0) await requirePermission(ctx, "ideas.edit");
     const existing = await ctx.db.get(args.id);
     // Both halves of the position are reconciled before the write, so a move
     // recorded against one field can never leave the other stale.
@@ -310,7 +319,7 @@ export const update = mutation({
 export const remove = mutation({
   args: { id: v.id("portfolio") },
   handler: async (ctx, args) => {
-    await requireEditor(ctx); // viewers are read-only
+    await requireSuperAdmin(ctx);
     const existing = await ctx.db.get(args.id);
     await ctx.db.delete(args.id);
     await emitEvent(ctx, {
@@ -323,7 +332,7 @@ export const remove = mutation({
 export const fixTabs = mutation({
   args: { idsToBank: v.array(v.id("portfolio")) },
   handler: async (ctx, args) => {
-    await requireEditor(ctx); // viewers are read-only
+    await requirePermission(ctx, "ideas.edit");
     for (const id of args.idsToBank) {
       await ctx.db.patch(id, { portfolioTab: "bank" });
     }
@@ -337,7 +346,8 @@ export const cleanupAndFix = mutation({
     idsToBank:   v.array(v.id("portfolio")),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx); // viewers are read-only
+    if (args.idsToDelete.length) await requireSuperAdmin(ctx);
+    if (args.idsToBank.length) await requirePermission(ctx, "ideas.edit");
     for (const id of args.idsToDelete) await ctx.db.delete(id);
     for (const id of args.idsToBank)   await ctx.db.patch(id, { portfolioTab: "bank" });
     return { deleted: args.idsToDelete.length, moved: args.idsToBank.length };
@@ -347,8 +357,9 @@ export const cleanupAndFix = mutation({
 export const bulkImport = mutation({
   args: { items: v.array(v.any()), tab: v.optional(v.string()), replace: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
-    await requireEditor(ctx); // viewers are read-only
+    await requirePermission(ctx, "data.import");
     if (args.replace) {
+      await requireSuperAdmin(ctx);
       const all = await ctx.db.query("portfolio").collect();
       for (const item of all) await ctx.db.delete(item._id);
     }

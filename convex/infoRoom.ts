@@ -14,8 +14,8 @@
 import { query, mutation, internalMutation } from "./_generated/server";
 import { v } from "convex/values";
 import { Id, Doc } from "./_generated/dataModel";
-import { requireAuth, emitEvent, LIST_CAP } from "./lib_crud";
-import { requireEditor } from "./authz";
+import { emitEvent, LIST_CAP } from "./lib_crud";
+import { requirePermission } from "./authz";
 import { upsertContactByEmail } from "./contacts";
 import { parseAddresses } from "./emailIngest";
 
@@ -169,7 +169,7 @@ export const list = query({
     limit:    v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "documents.view");
     const limit = args.limit ?? 200;
 
     let rows: Doc<"inboxMessages">[];
@@ -220,7 +220,7 @@ export const list = query({
 export const counts = query({
   args: {},
   handler: async (ctx) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "documents.view");
     const all = await ctx.db.query("inboxMessages").withIndex("by_received").take(2000);
     const by = (s: string) => all.filter((r) => r.status === s).length;
 
@@ -250,7 +250,7 @@ export const counts = query({
 export const get = query({
   args: { id: v.id("inboxMessages") },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "documents.view");
     const msg = await ctx.db.get(args.id);
     if (!msg) return null;
 
@@ -272,7 +272,7 @@ export const get = query({
 export const setStatus = mutation({
   args: { id: v.id("inboxMessages"), status: v.string() },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "documents.manage");
     const identity = await ctx.auth.getUserIdentity();
     const who = (identity?.email as string) ?? undefined;
 
@@ -286,7 +286,7 @@ export const setStatus = mutation({
 export const setCategory = mutation({
   args: { id: v.id("inboxMessages"), category: v.string() },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "documents.manage");
     await ctx.db.patch(args.id, { category: args.category });
   },
 });
@@ -305,7 +305,7 @@ export const addSenderToContacts = mutation({
     alsoRecipients: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "documents.manage");
     const msg = await ctx.db.get(args.id);
     if (!msg) throw new Error("That message no longer exists.");
     if (msg.contactId) return { id: msg.contactId, created: false };
@@ -384,7 +384,7 @@ export const routeToIdea = mutation({
     alsoAddContact: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "documents.manage");
     const identity = await ctx.auth.getUserIdentity();
     const who = (identity?.email as string) ?? undefined;
 
@@ -461,7 +461,7 @@ export const attachToVenture = mutation({
     attachmentIds: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "documents.manage");
     const identity = await ctx.auth.getUserIdentity();
     const msg = await ctx.db.get(args.id);
     if (!msg) throw new Error("That message no longer exists.");
@@ -485,7 +485,7 @@ export const attachToVenture = mutation({
 export const saveNote = mutation({
   args: { id: v.id("inboxMessages"), notes: v.string() },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "documents.manage");
     await ctx.db.patch(args.id, { notes: args.notes.trim() || undefined });
   },
 });
@@ -493,7 +493,7 @@ export const saveNote = mutation({
 export const remove = mutation({
   args: { id: v.id("inboxMessages") },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "documents.manage");
     const msg = await ctx.db.get(args.id);
     if (!msg) return;
 

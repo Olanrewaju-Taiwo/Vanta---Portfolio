@@ -7,13 +7,13 @@
  */
 import { query } from "./_generated/server";
 import { v } from "convex/values";
-import { requireAuth } from "./lib_crud";
+import { requirePermission } from "./authz";
 
 /** Most recent events across the platform, newest first. */
 export const recent = query({
   args: { limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "audit.view");
     const limit = Math.min(Math.max(args.limit ?? 100, 1), 500);
     return await ctx.db.query("events").withIndex("by_ts").order("desc").take(limit);
   },
@@ -23,7 +23,7 @@ export const recent = query({
 export const forEntity = query({
   args: { entity: v.string(), entityId: v.string() },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "audit.view");
     return await ctx.db
       .query("events")
       .withIndex("by_entity", (q) => q.eq("entity", args.entity).eq("entityId", args.entityId))

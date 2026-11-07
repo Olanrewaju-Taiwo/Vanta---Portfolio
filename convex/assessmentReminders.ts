@@ -13,6 +13,7 @@
 import { action, internalQuery, internalMutation } from "./_generated/server";
 import { v } from "convex/values";
 import { internal, api } from "./_generated/api";
+import { memberHasPermission } from "./authz";
 import { sendEmail } from "./emailProvider";
 import { renderEmail, renderText, escapeHtml } from "./emailTemplate";
 
@@ -76,11 +77,9 @@ export const assessorWorkload = internalQuery({
 export const workload = action({
   args: {},
   handler: async (ctx): Promise<any> => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error("Your session has expired. Sign in again.");
-    const role: any = await ctx.runQuery(api.userRoles.getCurrentRole, {});
-    if (role?.role !== "admin" && role?.role !== "superAdmin") {
-      throw new Error("You need admin rights to see assessor workload.");
+    const member = await ctx.runQuery(api.userRoles.getCurrentRole, {});
+    if (!memberHasPermission(member, "assess.manage")) {
+      throw new Error("Forbidden: assess.manage permission required");
     }
     return await ctx.runQuery(internal.assessmentReminders.assessorWorkload, {});
   },
@@ -176,11 +175,12 @@ export const send = action({
     includeClear: v.optional(v.boolean()),     // include assessors with nothing due
   },
   handler: async (ctx, args): Promise<{ sent: number; skipped: number; failures: string[] }> => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error("Your session has expired. Sign in again.");
-    const role: any = await ctx.runQuery(api.userRoles.getCurrentRole, {});
-    if (role?.role !== "admin" && role?.role !== "superAdmin") {
-      throw new Error("You need admin rights to send assessment reminders.");
+    const member = await ctx.runQuery(api.userRoles.getCurrentRole, {});
+    if (
+      !memberHasPermission(member, "assess.manage") ||
+      !memberHasPermission(member, "notifications.send")
+    ) {
+      throw new Error("Forbidden: assess.manage and notifications.send permissions required");
     }
 
     const data: any = await ctx.runQuery(internal.assessmentReminders.assessorWorkload, {});

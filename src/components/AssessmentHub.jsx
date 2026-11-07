@@ -20,7 +20,7 @@
  *   onUpdateIdea {function} — (id, changes, field, oldVal, newVal) => void
  *   dark         {boolean}  — true when dark theme is active
  *   isMobile     {boolean}  — true on narrow viewports
- *   isAdmin      {boolean}  — enables "Mark Assessed" shortcut on queue items
+ *   canAssess    {boolean}  — allows the user to submit assessment scores
  */
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
@@ -403,9 +403,6 @@ export default function AssessmentHub({ portfolio, dark, isMobile, isAdmin, isSu
   const [pendingFile,  setPendingFile]  = useState(null);
   const [pushingId,    setPushingId]    = useState(null);
   const [origination,  setOrigination]  = useState("External");
-  // Which row is peeked open. Null on arrival, and reset when the queue is
-  // re-entered, so the list never opens itself.
-  const [peeking,      setPeeking]      = useState(null);
   const [reminderData,   setReminderData]   = useState(null);
   const [reminderPicked, setReminderPicked] = useState([]);
   const [reminderNote,   setReminderNote]   = useState("");
@@ -505,11 +502,8 @@ export default function AssessmentHub({ portfolio, dark, isMobile, isAdmin, isSu
    * blank rather than pre-filled, so nothing has been asserted about the idea
    * before a method is chosen.
    */
-  const openEntryPage = (idea) => {
-    // Collapse any peeked row on the way out, so returning to the queue finds
-    // it as it was first shown rather than however it was left.
-    setPeeking(null);
-    setAssessing({
+   const openEntryPage = (idea) => {
+     setAssessing({
       idea, manualMode: false,
       humanScores: Object.fromEntries(
         ASSESS_CRITERIA.map((c) => [c.key, { score: 0, action: null, reason: "", rationale: "" }])
@@ -1212,58 +1206,22 @@ Reply ONLY with valid JSON (no markdown):
                   )}
                   {idea.stage && <StageBadge stage={idea.stage} dark={dark} />}
                 </div>
-                {/*
-                  Collapsed by default.
-
-                  Every row was rendering its description, node, sector,
-                  submitter and email whether or not anyone had asked, so a
-                  queue of forty entries arrived pre-expanded and scanning it
-                  meant scrolling past detail nobody had requested. A queue is
-                  for choosing what to work on; the detail belongs on the
-                  entry's own page, and this toggle is only for a quick look
-                  without leaving the list.
-                */}
-                <button
-                  onClick={(e) => { e.stopPropagation(); setPeeking(peeking === idea.id ? null : idea.id); }}
-                  style={{
-                    background: "transparent", border: "none", padding: 0, cursor: "pointer",
-                    fontFamily: "inherit", fontSize: 12, color: "var(--textDim)",
-                    display: "inline-flex", alignItems: "center", gap: 5,
-                  }}
-                >
-                  <span style={{ fontSize: 10 }}>{peeking === idea.id ? "▾" : "▸"}</span>
-                  {peeking === idea.id ? "Hide detail" : "Show detail"}
-                </button>
-
-                {peeking === idea.id && (
-                  <div style={{ marginTop: 8 }}>
-                    <div style={{ fontSize: 13, color: "var(--textMuted)", lineHeight: 1.65 }}>
-                      {idea.description || idea.problem || "No description recorded."}
-                    </div>
-                    <div style={{ display: "flex", gap: 8, marginTop: 7, flexWrap: "wrap", alignItems: "center" }}>
-                      {idea.ideaNode && (
-                        <span style={{
-                          fontSize: 10.5, fontWeight: 700, padding: "2px 8px", borderRadius: 20,
-                          background: "rgba(249,115,22,0.12)", color: "var(--brandDark)",
-                        }}>{idea.ideaNode}</span>
-                      )}
-                      {idea.sector && <span style={{ fontSize: 12, color: "var(--textDim)" }}>{idea.sector}</span>}
-                      {(idea.submitterName || idea.lead || idea.submitter) && (
-                        <span style={{ fontSize: 12, color: "var(--textDim)" }}>
-                          · {idea.submitterName || idea.lead || idea.submitter}
-                        </span>
-                      )}
-                      {idea.submitterEmail && (
-                        <span style={{ fontSize: 12, color: "var(--textDim)" }}>· {idea.submitterEmail}</span>
-                      )}
-                    </div>
-                  </div>
-                )}
+                <div style={{ fontSize: 12, color: "var(--textMuted)", overflowWrap: "anywhere" }}>
+                  {idea.ideaNode || (idea.externalItemId
+                    ? "Monday.com"
+                    : idea._source === "queue" || idea.sourceFileName || idea.submissionType === "upload"
+                      ? "Uploaded"
+                      : idea.submissionType || idea.source || "Submitted")}
+                  {(idea.submitterName || idea.lead || idea.submitter) && (
+                    <> · {idea.submitterName || idea.lead || idea.submitter}</>
+                  )}
+                  {idea.submitterEmail && <> · {idea.submitterEmail}</>}
+                </div>
               </div>
 
               {/* Action buttons per queue item */}
               <div style={{ display: "flex", gap: 8, alignItems: "center", flexShrink: 0, flexWrap: "wrap" }}>
-                {/* Admin: remove any uploaded idea */}
+                {/* Only a super admin may permanently remove an uploaded idea. */}
                 {/* The document the entry was read from. Openable, because an
                     extraction nobody can check against its source is not
                     evidence — and this is the source. */}
@@ -1290,7 +1248,7 @@ Reply ONLY with valid JSON (no markdown):
                   for ideas that arrived from the board and ones pushed to it
                   alike.
                 */}
-                {isAdmin && (
+                {canSyncMonday && (
                   idea.externalItemId ? (
                     <a href={idea.externalUrl || "#"} target="_blank" rel="noreferrer"
                        onClick={(e) => e.stopPropagation()}
@@ -1308,7 +1266,7 @@ Reply ONLY with valid JSON (no markdown):
                     </button>
                   )
                 )}
-                {isAdmin && idea._source === "queue" && (
+                {isSuperAdmin && idea._source === "queue" && (
                   <button
                     onClick={async () => {
                       const ok = await confirmDialog({
@@ -1323,16 +1281,6 @@ Reply ONLY with valid JSON (no markdown):
                     Remove
                   </button>
                 )}
-                {/* Non-admin: remove their own uploaded ideas without confirm */}
-                {!isAdmin && canAssess && idea._source === "queue" && (
-                  <button
-                    onClick={() => removeFromQueueMut({ id: idea._id })}
-                    style={{ ...btn(false), fontSize: 12, padding: "6px 12px", color: "var(--textDim)" }}
-                  >
-                    Remove
-                  </button>
-                )}
-
                 {/* Admin: mark portfolio idea as assessed (removes from queue) */}
                 {isSuperAdmin && !idea.assessmentComplete && (
                   <button
@@ -1923,7 +1871,7 @@ Reply ONLY with valid JSON (no markdown):
    * decision to chase them anyway stays available.
    */
   useEffect(() => {
-    if (subView !== "remind" || !isAdmin || reminderData) return;
+    if (subView !== "remind" || !canManageAssessment || !canSendReminders || reminderData) return;
     let cancelled = false;
     workloadAct({})
       .then((d) => {
@@ -1933,7 +1881,7 @@ Reply ONLY with valid JSON (no markdown):
       })
       .catch((err) => { if (!cancelled) toastError("Could not load assessor workload", friendlyError(err)); });
     return () => { cancelled = true; };
-  }, [subView, isAdmin, reminderData, workloadAct]);
+  }, [subView, canManageAssessment, canSendReminders, reminderData, workloadAct]);
 
   const sendReminders = async () => {
     setReminderBusy(true);
@@ -2167,7 +2115,7 @@ Reply ONLY with valid JSON (no markdown):
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            {isAdmin && (
+            {canImport && (
               <>
                 <input
                   ref={importRef}
@@ -2209,7 +2157,7 @@ Reply ONLY with valid JSON (no markdown):
               </>
             )}
             <button onClick={exportXLSX} disabled={!assessments.length} style={{ ...btn(true), opacity: assessments.length ? 1 : 0.4 }}>↓ Export Excel</button>
-            {isAdmin && assessments.length > 0 && (
+            {canManageAssessment && assessments.length > 0 && (
               <button
                 onClick={async () => {
                   const ok = await confirmDialog({
@@ -2270,7 +2218,7 @@ Reply ONLY with valid JSON (no markdown):
                           <td style={{ ...tdIdeaStyle, verticalAlign: "middle" }} rowSpan={list.length} title={ideaName}>
                             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                               <span>{ideaName}</span>
-                              {isAdmin && (
+                              {canManageAssessment && (
                                 <button
                                   onClick={async () => {
                                     const ok = await confirmDialog({
@@ -2437,8 +2385,8 @@ Reply ONLY with valid JSON (no markdown):
           ["queue",    "Queue",    qCount   > 0 ? qCount   : null, "var(--accentBg)", "var(--accent)"],
           ["assess",   "Assess",   null, null, null],
           ["log",      "Log",      logCount > 0 ? logCount : null, "var(--accentBg)",   "var(--accent)"],
-          ...(isAdmin ? [["progress", "Progress", null, null, null]] : []),
-          ...(isAdmin ? [["remind", "Reminders", null, null, null]] : []),
+          ...(canManageAssessment ? [["progress", "Progress", null, null, null]] : []),
+          ...(canManageAssessment && canSendReminders ? [["remind", "Reminders", null, null, null]] : []),
         ].map(([id, label, badge, badgeBg, badgeColor]) => (
           <button key={id} onClick={() => setSubView(id)} style={tabStyle(subView === id)}>
             {label}
@@ -2455,8 +2403,8 @@ Reply ONLY with valid JSON (no markdown):
       {subView === "queue"    && renderQueue()}
       {subView === "assess"   && renderAssess()}
       {subView === "log"      && renderLog()}
-      {subView === "progress" && isAdmin && renderProgress()}
-      {subView === "remind"   && isAdmin && renderRemind()}
+      {subView === "progress" && canManageAssessment && renderProgress()}
+      {subView === "remind"   && canManageAssessment && canSendReminders && renderRemind()}
     </div>
   );
 }

@@ -11,16 +11,18 @@
  */
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
-import { makeCrud, emitEvent, callerEmail, requireAuth } from "./lib_crud";
-import { requireEditor } from "./authz";
+import { makeCrud, emitEvent, callerEmail } from "./lib_crud";
+import { requirePermission } from "./authz";
 
-export const { list, add, update, remove, bulkImport } = makeCrud("icMemos", "ic_memo");
+export const { list, add, update, remove, bulkImport } = makeCrud("icMemos", "ic_memo", undefined, {
+  view: "ic.view", manage: "ic.manage", import: "data.import",
+});
 
 /** All votes for one memo. */
 export const votesFor = query({
   args: { memoId: v.id("icMemos") },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "ic.view");
     return await ctx.db
       .query("icVotes")
       .withIndex("by_memo", (q) => q.eq("memoId", args.memoId))
@@ -32,7 +34,7 @@ export const votesFor = query({
 export const allVotes = query({
   args: {},
   handler: async (ctx) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "ic.view");
     return await ctx.db.query("icVotes").collect();
   },
 });
@@ -44,7 +46,7 @@ export const allVotes = query({
 export const submit = mutation({
   args: { memoId: v.id("icMemos"), meetingDate: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    await requireEditor(ctx); // viewers are read-only
+    await requirePermission(ctx, "ic.manage");
     const actor = await callerEmail(ctx);
     const memo = await ctx.db.get(args.memoId);
     if (!memo) throw new Error("Memo not found");
@@ -70,7 +72,7 @@ export const castVote = mutation({
     comment: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx); // committee voting is for admins/editors only
+    await requirePermission(ctx, "ic.vote");
     const voter = await callerEmail(ctx);
     const memo = await ctx.db.get(args.memoId);
     if (!memo) throw new Error("Memo not found");
@@ -113,7 +115,7 @@ export const decide = mutation({
     minutes:    v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx); // recording IC decisions is for admins/editors only
+    await requirePermission(ctx, "ic.manage");
     const actor = await callerEmail(ctx);
     const memo = await ctx.db.get(args.memoId);
     if (!memo) throw new Error("Memo not found");

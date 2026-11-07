@@ -15,8 +15,8 @@
 import { query, mutation, internalMutation, MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { Doc, Id } from "./_generated/dataModel";
-import { emitEvent, requireAuth } from "./lib_crud";
-import { requireEditor } from "./authz";
+import { emitEvent } from "./lib_crud";
+import { requirePermission } from "./authz";
 
 /** First ~180 characters of plain text, for timeline rows. */
 function makePreview(body?: string, subject?: string): string | undefined {
@@ -90,7 +90,7 @@ async function syncJoins(
 export const list = query({
   args: { limit: v.optional(v.number()), type: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "contacts.view");
     const limit = Math.min(Math.max(args.limit ?? 100, 1), 500);
     const rows = await ctx.db
       .query("interactions")
@@ -104,7 +104,7 @@ export const list = query({
 export const forContact = query({
   args: { contactId: v.id("contacts"), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "contacts.view");
     const joins = await ctx.db
       .query("interactionContacts")
       .withIndex("by_contact", (q) => q.eq("contactId", args.contactId))
@@ -118,7 +118,7 @@ export const forContact = query({
 export const forVenture = query({
   args: { ventureId: v.id("portfolio"), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "contacts.view");
     return await ctx.db
       .query("interactions")
       .withIndex("by_venture", (q) => q.eq("ventureId", args.ventureId))
@@ -130,7 +130,7 @@ export const forVenture = query({
 export const search = query({
   args: { term: v.string(), type: v.optional(v.string()), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "contacts.view");
     const term = args.term.trim();
     if (!term) return [];
     return await ctx.db
@@ -166,7 +166,7 @@ export const log = mutation({
     isSeed:      v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "contacts.manage");
     const occurredAt = args.occurredAt ?? Date.now();
     const contactIds = args.contactIds ?? [];
 
@@ -222,7 +222,7 @@ export const log = mutation({
 export const update = mutation({
   args: { id: v.id("interactions"), fields: v.any() },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "contacts.manage");
     const existing = await ctx.db.get(args.id);
     if (!existing) throw new Error("Interaction not found");
 
@@ -257,7 +257,7 @@ export const update = mutation({
 export const remove = mutation({
   args: { id: v.id("interactions") },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "contacts.manage");
     const existing = await ctx.db.get(args.id);
     for (const row of await ctx.db
       .query("interactionContacts")
@@ -361,4 +361,3 @@ export const recordExternal = internalMutation({
     return interactionId;
   },
 });
-

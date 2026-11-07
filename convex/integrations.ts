@@ -67,12 +67,22 @@ export const ingestIdea = internalMutation({
       // usually carries more detail than the first pass. Fill blanks rather
       // than overwrite, so anything a reviewer has typed in Vanta survives.
       const patch: Record<string, unknown> = {};
+      const existingName = String((existing as Record<string, unknown>).name ?? "");
+      if (
+        /^(incoming form answer|new item|untitled)$/i.test(existingName) &&
+        name &&
+        !/^(incoming form answer|new item|untitled)$/i.test(name)
+      ) {
+        patch.name = name;
+      }
       for (const [k, val] of Object.entries(args.fields ?? {})) {
         if (val === undefined || val === null || val === "") continue;
         if ((existing as Record<string, unknown>)[k]) continue;
         patch[k] = val;
       }
       if (args.itemId && !existing.externalItemId) patch.externalItemId = args.itemId;
+      if (args.boardId && !existing.externalBoardId) patch.externalBoardId = args.boardId;
+      if (args.url && !existing.externalUrl) patch.externalUrl = args.url;
       if (Object.keys(patch).length) await ctx.db.patch(existing._id, patch);
       return { status: "duplicate", id: existing._id, enriched: Object.keys(patch).length };
     }

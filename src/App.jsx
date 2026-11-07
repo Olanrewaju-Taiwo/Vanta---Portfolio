@@ -27,6 +27,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { useAuthActions, useAuthToken } from "@convex-dev/auth/react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../convex/_generated/api";
+import { roleHasPermission } from "../convex/permissionCatalog";
 
 // ── Internal utilities + constants ────────────────────────────────────────────
 import { STAGES, STAGE_META, ADMIN_PIN, BANK_PHASES, JUNK_NAMES } from "./constants.js";
@@ -628,8 +629,8 @@ export default function App() {
 
   // ── UI state ───────────────────────────────────────────────────────────────
   const [pinUnlocked, setPinUnlocked] = useState(false);
-  const roleIsEditor = myRole?.role === "admin" || myRole?.role === "superAdmin";
-  // isEditor: pure server role — viewers are read-only no matter what
+  const hasPermission = (permission) => roleHasPermission(myRole?.role, myRole?.permissions, permission, myRole?.isAssessor);
+  const roleIsEditor = hasPermission("workspace.edit");
   const isEditor = roleIsEditor;
   // isAdmin: superAdmins always; admins after PIN unlock; never viewers
   const isAdmin  = myRole?.role === "superAdmin" || (pinUnlocked && roleIsEditor);
@@ -979,7 +980,7 @@ export default function App() {
           idea={selectedIdea}
           dark={dark}
           isAdmin={isAdmin}
-          isEditor={isEditor}
+          isEditor={hasPermission("ideas.edit")}
           isMobile={isMobile}
           onBack={() => setSelectedIdea(null)}
           onUpdate={handleUpdateIdea}
@@ -1022,27 +1023,27 @@ export default function App() {
             onSelectIdea={openIdea}
             onNav={(v) => navTo(v)}
             onImport={null}
-            isMobile={isMobile} bp={bp}
+            isMobile={isMobile} bp={bp} isSuperAdmin={isSuperAdmin}
             isAdmin={isAdmin}
-            isEditor={isEditor}
+            isEditor={hasPermission("ideas.edit")}
             onDeleteItem={async (id) => { await rmvPortfolioMut({ id }); }}
             onMoveToBank={handleMoveToBank}
           />
         );
       case "team":
-        return isAdmin ? <TeamAccess /> : null;
+        return hasPermission("team.view") ? <TeamAccess /> : null;
       case "broadcast":
         return isSuperAdmin ? <BroadcastComposer /> : null;
       case "emailHistory":
-        return isAdmin ? <EmailHistoryView /> : null;
+        return hasPermission("audit.view") ? <EmailHistoryView /> : null;
       case "config":
-        return isAdmin ? <AppConfig /> : null;
+        return hasPermission("settings.manage") ? <AppConfig /> : null;
       case "activity":
-        return isAdmin ? <ActivityView /> : null;
+        return hasPermission("audit.view") ? <ActivityView /> : null;
       case "bank_view":
         return (
           <BankView
-            bank={bank} isAdmin={isAdmin} isEditor={isEditor}
+            bank={bank} isAdmin={isAdmin} isEditor={hasPermission("ideas.edit")}
             isSuperAdmin={isSuperAdmin} isMobile={isMobile}
             onMoveToDashboard={handleMoveToDashboard}
             onSendToAssessment={sendToAssessment}
@@ -1066,22 +1067,22 @@ export default function App() {
       case "financials":
         return (
           <FinancialSummary
-            portfolio={portfolio} isAdmin={isAdmin} isEditor={isEditor} onUpdate={handleUpdateIdea}
+            portfolio={portfolio} isAdmin={isAdmin} isEditor={hasPermission("finance.manage")} onUpdate={handleUpdateIdea}
             dark={dark}
           />
         );
       case "developer":
         return (
-          <DeveloperView isSuperAdmin={isSuperAdmin} />
+          <DeveloperView isSuperAdmin={hasPermission("integrations.manage")} />
         );
       case "inforoom":
         return (
-          <InfoRoomView isEditor={isEditor} portfolio={portfolio} isMobile={isMobile} />
+          <InfoRoomView isEditor={hasPermission("documents.manage")} portfolio={portfolio} isMobile={isMobile} />
         );
       case "funds":
         return (
           <FundsView
-            isEditor={isEditor} isSuperAdmin={isSuperAdmin}
+            isEditor={hasPermission("finance.manage")} isSuperAdmin={isSuperAdmin}
             portfolio={portfolio}
           />
         );
@@ -1098,11 +1099,11 @@ export default function App() {
         );
       case "research":
         return (
-          <ResearchView isMobile={isMobile} isEditor={isEditor} isSuperAdmin={isSuperAdmin} />
+          <ResearchView isMobile={isMobile} isEditor={hasPermission("research.manage")} isSuperAdmin={isSuperAdmin} />
         );
       case "lpreports":
         return (
-          <LPReportsView isMobile={isMobile} isEditor={isEditor} isSuperAdmin={isSuperAdmin} dark={dark} />
+          <LPReportsView isMobile={isMobile} isEditor={hasPermission("reports.manage") || hasPermission("reports.export")} isSuperAdmin={isSuperAdmin} dark={dark} />
         );
       case "ask":
         return (
@@ -1125,7 +1126,7 @@ export default function App() {
         return (
           <ServicesView
             services={services} dark={dark} isAdmin={isAdmin}
-            isEditor={isEditor} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
+            isEditor={hasPermission("contacts.manage")} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
             onImport={(d) => { if (d.services?.length) seedServicesMut({ items: d.services, replace: true }); }}
             onAdd={guard("Add engagement", (item) => addServiceMut({ item }), "Engagement added")}
             onUpdate={guard("Update engagement", (id, fields) => updateServiceMut({ id, fields }), "Engagement updated")}
@@ -1143,7 +1144,7 @@ export default function App() {
             onAdd={guard("Add investor", (contact) => addInvestorMut({ item: contact }), "Investor added")}
             onUpdate={guard("Update investor", (id, fields) => updateInvestorMut({ id, fields }), "Investor updated")}
             onDelete={guard("Delete investor", (id) => removeInvestorMut({ id }), "Investor deleted")}
-            isAdmin={isAdmin} isEditor={isEditor} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
+            isAdmin={isAdmin} isEditor={hasPermission("contacts.manage")} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
           />
         );
       case "engagements":
@@ -1154,7 +1155,7 @@ export default function App() {
             onComplete={guard("Mark engagement done", (id) => updEngagementMut({ id, fields: { status: "Completed" } }), "Marked done")}
             onUpdate={guard("Update engagement", (id, fields) => updateEngagementMut({ id, fields }), "Engagement updated")}
             onDelete={guard("Delete engagement", (id) => removeEngagementMut({ id }), "Engagement deleted")}
-            isAdmin={isAdmin} isEditor={isEditor} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
+            isAdmin={isAdmin} isEditor={hasPermission("contacts.manage")} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
           />
         );
       case "fundraising":
@@ -1164,20 +1165,20 @@ export default function App() {
             onAdd={guard("Add raise", (deal) => addFundraisingMut({ item: deal }), "Raise added")}
             onUpdate={guard("Update raise", (id, fields) => updateFundraisingMut({ id, fields }), "Raise updated")}
             onDelete={guard("Delete raise", (id) => removeFundraisingMut({ id }), "Raise deleted")}
-            isAdmin={isAdmin} isEditor={isEditor} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
+            isAdmin={isAdmin} isEditor={hasPermission("finance.manage")} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
           />
         );
       case "contacts":
         return (
           <ContactsView
-            isEditor={isEditor}
+            isEditor={hasPermission("contacts.manage")}
             isMobile={isMobile}
             focusId={focusContact}
             onFocusHandled={() => setFocusContact(null)}
           />
         );
       case "fields":
-        return isAdmin ? <CustomFieldsAdmin isMobile={isMobile} /> : null;
+        return hasPermission("settings.manage") ? <CustomFieldsAdmin isMobile={isMobile} /> : null;
       case "workload":
         return (
           <WorkloadView
@@ -1194,7 +1195,7 @@ export default function App() {
             diligence={diligence}
             icMemos={icMemos}
             documents={documents}
-            isEditor={isEditor} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
+            isEditor={hasPermission("ideas.edit")} isSuperAdmin={isSuperAdmin} isMobile={isMobile}
             onSelectIdea={openIdea}
             onUpdate={guard("Update venture", (id, changes) => handleUpdateIdea(id, changes, null, null, null), "Venture updated")}
             onDelete={guard("Delete venture", (id) => rmvPortfolioMut({ id }), "Venture deleted")}
@@ -1210,7 +1211,7 @@ export default function App() {
             documents={documents}
             commitments={commitments}
             fundraising={fundraising}
-            isEditor={isEditor}
+            isEditor={hasPermission("contacts.manage") || hasPermission("finance.manage") || hasPermission("reports.manage") || hasPermission("documents.manage")}
             isMobile={isMobile}
             onAddCall={(c) => addCapitalCallMut({ item: c })}
             onUpdateCall={(id, fields) => updCapitalCallMut({ id, fields })}
@@ -1227,7 +1228,7 @@ export default function App() {
           <DueDiligenceView
             portfolio={portfolio}
             diligence={diligence}
-            isEditor={isEditor}
+            isEditor={hasPermission("documents.manage")}
             onAdd={(item) => addDiligenceMut({ item })}
             onUpdate={(id, fields) => updDiligenceMut({ id, fields })}
           />
@@ -1237,13 +1238,13 @@ export default function App() {
           <InvestmentCommitteeView
             portfolio={portfolio}
             diligence={diligence}
-            isEditor={isEditor}
+            isEditor={hasPermission("ic.manage") || hasPermission("ic.vote")}
             isSuperAdmin={isSuperAdmin}
             isMobile={isMobile}
           />
         );
       case "automations":
-        return isAdmin ? <AutomationsView /> : null;
+        return hasPermission("settings.manage") ? <AutomationsView /> : null;
       default:
         return null;
     }
@@ -1427,6 +1428,7 @@ export default function App() {
             dark={dark}
             isAdmin={isAdmin}
             isSuperAdmin={isSuperAdmin}
+            canAccess={hasPermission}
             isMobile={isMobile}
             onAdminAccess={() => { setShowPin(true); setPinErr(""); setPin(""); }}
             onExitAdmin={() => { setPinUnlocked(false); setShowPin(false); }}

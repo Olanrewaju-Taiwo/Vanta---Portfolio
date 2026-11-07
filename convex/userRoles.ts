@@ -3,7 +3,7 @@ import type { MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { findMembershipByEmail, requireAuth, requireAdmin, requireSuperAdmin } from "./authz";
+import { findMembershipByEmail, requirePermission, requireSuperAdmin, validatePermissions } from "./authz";
 
 export const getCurrentRole = query({
   args: {},
@@ -19,7 +19,7 @@ export const getCurrentRole = query({
 export const list = query({
   args: {},
   handler: async (ctx) => {
-    await requireAdmin(ctx);
+    await requirePermission(ctx, "team.view");
     return await ctx.db.query("userRoles").collect();
   },
 });
@@ -27,7 +27,7 @@ export const list = query({
 export const listAssessors = query({
   args: {},
   handler: async (ctx) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "assess.view");
     return await ctx.db
       .query("userRoles")
       .withIndex("by_isAssessor", (q) => q.eq("isAssessor", true))
@@ -38,7 +38,7 @@ export const listAssessors = query({
 export const getByEmail = query({
   args: { email: v.string() },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requirePermission(ctx, "team.view");
     return await findMembershipByEmail(ctx.db, args.email);
   },
 });
@@ -66,6 +66,17 @@ export const set = mutation({
         ...(args.name ? { name: args.name } : {}),
       });
     }
+  },
+});
+
+/** Apply an explicit allow-list immediately; only super admins can assign rights. */
+export const setPermissions = mutation({
+  args: { email: v.string(), permissions: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    await requireSuperAdmin(ctx);
+    const member = await findMembershipByEmail(ctx.db, args.email.trim().toLowerCase());
+    if (!member) throw new Error("Team member not found");
+    await ctx.db.patch(member._id, { permissions: validatePermissions(args.permissions) });
   },
 });
 

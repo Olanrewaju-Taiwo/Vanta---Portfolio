@@ -4,4 +4,6 @@
  */
 import { makeCrud } from "./lib_crud";
 
-export const { list, add, update, remove, bulkImport } = makeCrud("decisions", "decision");
+export const { list, add, update, remove, bulkImport } = makeCrud("decisions", "decision", undefined, {
+  view: "workspace.view", manage: "workspace.edit", import: "data.import",
+});

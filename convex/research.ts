@@ -13,14 +13,13 @@
  */
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
-import { requireAuth } from "./lib_crud";
-import { requireEditor, requireSuperAdmin } from "./authz";
+import { requirePermission, requireSuperAdmin } from "./authz";
 import { emitEvent } from "./lib_crud";
 
 export const list = query({
   args: { status: v.optional(v.string()), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "research.view");
     const limit = Math.min(Math.max(args.limit ?? 100, 1), 500);
     const rows = args.status
       ? await ctx.db.query("researchCompanies").withIndex("by_status", (q) => q.eq("status", args.status)).take(limit)
@@ -32,7 +31,7 @@ export const list = query({
 export const get = query({
   args: { id: v.id("researchCompanies") },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "research.view");
     const company = await ctx.db.get(args.id);
     if (!company) return null;
     const metrics = await ctx.db
@@ -46,7 +45,7 @@ export const get = query({
 export const search = query({
   args: { term: v.string(), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "research.view");
     const term = args.term.trim();
     if (!term) return [];
     return await ctx.db
@@ -115,7 +114,7 @@ export const save = mutation({
     id:      v.optional(v.id("researchCompanies")),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "research.manage");
     const identity = await ctx.auth.getUserIdentity();
     const who = (identity?.email as string) ?? "unknown";
     const now = Date.now();
@@ -165,7 +164,7 @@ export const save = mutation({
 export const setReviewed = mutation({
   args: { id: v.id("researchCompanies"), reviewed: v.boolean() },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "research.manage");
     const identity = await ctx.auth.getUserIdentity();
     await ctx.db.patch(args.id, args.reviewed
       ? { status: "reviewed", reviewedBy: (identity?.email as string) ?? "unknown", reviewedAt: Date.now() }
@@ -177,7 +176,7 @@ export const setReviewed = mutation({
 export const update = mutation({
   args: { id: v.id("researchCompanies"), fields: v.any() },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "research.manage");
     const { _id, _creationTime, ...rest } = (args.fields ?? {}) as Record<string, unknown>;
     await ctx.db.patch(args.id, rest);
   },

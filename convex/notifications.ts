@@ -8,7 +8,7 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 import { callerEmail } from "./lib_crud";
-import { requireEditor } from "./authz";
+import { requirePermission } from "./authz";
 
 /** Direct notifications plus broadcasts, newest first. Shared by read and clear. */
 async function gatherMine(ctx: any, email: string, limit: number) {
@@ -161,7 +161,7 @@ export const push = mutation({
     entityId:  v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx); // viewers cannot broadcast notifications
+    await requirePermission(ctx, "notifications.send");
     return await ctx.db.insert("notifications", { ...args, read: false, ts: Date.now() });
   },
 });

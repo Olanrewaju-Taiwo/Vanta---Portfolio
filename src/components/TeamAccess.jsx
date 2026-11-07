@@ -14,10 +14,17 @@
  */
 
 import React, { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
+import { useQuery, useMutation, useAction } from "convex/react";
 import { api } from "../../convex/_generated/api";
+import { PERMISSION_GROUPS, roleHasPermission } from "../../convex/permissionCatalog";
 import { card, IS, lbl, btn } from "../styles.js";
 import { confirmDialog, notifyDialog } from "./ui/DialogHost.jsx";
+
+const ALL_PERMISSIONS = PERMISSION_GROUPS.flatMap((group) => group.permissions.map(({ key }) => key));
+
+function defaultPermissions(role, isAssessor) {
+  return ALL_PERMISSIONS.filter((permission) => roleHasPermission(role, undefined, permission, isAssessor));
+}
 
 /** Maps an invitation row to a display state for the delivery panel. */
 function inviteState(inv) {
@@ -51,18 +58,24 @@ function friendlyError(raw) {
 
 export default function TeamAccess() {
   // ── Convex data + mutations ────────────────────────────────────────────────
-  const users            = useQuery(api.userRoles.list) ?? [];
+  const usersQuery       = useQuery(api.userRoles.list);
+  const users            = usersQuery ?? [];
+  const currentUser      = useQuery(api.userRoles.getCurrentRole);
+  const isSuperAdmin     = currentUser?.role === "superAdmin";
   const invitations      = useQuery(api.userInvites.list) ?? [];
   const setRoleMut       = useMutation(api.userRoles.set);
+  const setPermissionsMut = useMutation(api.userRoles.setPermissions);
+  const syncMondayAct    = useAction(api.mondaySync.syncBoard);
   const inviteMut        = useMutation(api.userRoles.invite);
   const removeRoleMut    = useMutation(api.userRoles.remove);
   const removeInviteMut  = useMutation(api.userInvites.remove);
-  const orphans          = useQuery(api.userRoles.listOrphanedAccounts) ?? [];
+  const orphans          = useQuery(api.userRoles.listOrphanedAccounts, isSuperAdmin ? {} : "skip") ?? [];
   const purgeOrphanMut   = useMutation(api.userRoles.purgeOrphanedAccount);
   const clearHistoryMut  = useMutation(api.userInvites.clearHistory);
+  const canManageInvites = roleHasPermission(currentUser?.role, currentUser?.permissions, "team.manage");
 
   // undefined means the query is still loading; [] means loaded but empty
-  const loading = users === undefined;
+  const loading = usersQuery === undefined;
 
   // ── Form state ───────────────────────────────────────────────────────────────
   const [newEmail,      setNewEmail]      = useState("");
@@ -72,6 +85,8 @@ export default function TeamAccess() {
   const [saving,    setSaving]    = useState(false);
   const [err,       setErr]       = useState("");
   const [success,   setSuccess]   = useState("");
+  const [syncingMonday, setSyncingMonday] = useState(false);
+  const [permissionsFor, setPermissionsFor] = useState(null);
 
   // ── Handlers ───────────────────────────────────────────────────────────────
 
@@ -228,16 +243,59 @@ export default function TeamAccess() {
     }
   }
 
+  async function togglePermission(user, permission) {
+    const current = user.permissions ?? defaultPermissions(user.role, user.isAssessor);
+    const next = new Set(current);
+    if (next.has(permission)) next.delete(permission);
+    else next.add(permission);
+    setErr("");
+    try {
+      await setPermissionsMut({ email: user.email, permissions: [...next] });
+    } catch (error) {
+      setErr(error?.message || "Could not update permissions. Please try again.");
+    }
+  }
+
+  async function syncMonday() {
+    setSyncingMonday(true);
+    setErr("");
+    setSuccess("");
+    try {
+      const result = await syncMondayAct({});
+      setSuccess(`Monday sync complete: ${result.created} new, ${result.duplicates} already present, ${result.skipped} skipped.`);
+    } catch (error) {
+      setErr(error?.message || "Monday sync failed. Check the integration configuration and try again.");
+    } finally {
+      setSyncingMonday(false);
+    }
+  }
+
   return (
     <div>
       {/* ── Header ── */}
       <div style={{ fontSize: 26, fontWeight: 700, marginBottom: 4 }}>Team Access</div>
       <div style={{ fontSize: 14, color: "var(--textMuted)", marginBottom: 24 }}>
-        Manage who can access Vanta and their permission level.
+        Set individual, server-enforced rights for each person. Permission changes take effect immediately.
+        Workspace viewing is required for active members; use Remove access to disable sign-in.
       </div>
+      {isSuperAdmin && (
+        <div style={{ ...card, marginBottom: 20, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>Monday.com intake</div>
+            <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 4 }}>
+              Reconcile the configured board if a webhook delivery was missed.
+            </div>
+          </div>
+          <button onClick={syncMonday} disabled={syncingMonday} style={{ ...btn(true), opacity: syncingMonday ? 0.6 : 1 }}>
+            {syncingMonday ? "Syncing…" : "Sync Monday now"}
+          </button>
+        </div>
+      )}
+      {err && <div style={{ fontSize: 13, color: "var(--danger)", background: "var(--dangerBg)", padding: "8px 12px", borderRadius: 6, marginBottom: 12 }}>{err}</div>}
+      {success && <div style={{ fontSize: 13, color: "var(--success)", background: "var(--successBg)", padding: "8px 12px", borderRadius: 6, marginBottom: 12 }}>{success}</div>}
 
       {/* ── Grant Access form ── */}
-      <div style={{ ...card, marginBottom: 20 }}>
+      {isSuperAdmin && <div style={{ ...card, marginBottom: 20 }}>
         <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 16 }}>Approve &amp; Invite</div>
         <form onSubmit={addUser} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
@@ -311,18 +369,15 @@ export default function TeamAccess() {
               {saving ? "Sending…" : "Approve & Send Invite"}
             </button>
           </div>
-          {/* Feedback banners */}
-          {err     && <div style={{ fontSize: 13, color: "var(--accent)",  background: "var(--accentBg)",  padding: "8px 12px", borderRadius: 6 }}>{err}</div>}
-          {success && <div style={{ fontSize: 13, color: "var(--accent)", background: "var(--accentBg)", padding: "8px 12px", borderRadius: 6 }}>{success}</div>}
         </form>
-      </div>
+      </div>}
 
       {/* ── Invitation Delivery panel ── */}
       {invitations.length > 0 && (
         <div style={{ ...card, marginBottom: 20 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 14 }}>
             <div style={{ fontWeight: 700, fontSize: 15 }}>Invitation Delivery</div>
-            <button
+            {canManageInvites && <button
               onClick={async () => {
                 const ok = await confirmDialog({
                   title: "Clear invitation history?",
@@ -337,7 +392,7 @@ export default function TeamAccess() {
               style={{ ...btn(false, false, true), padding: "4px 12px", fontSize: 11.5 }}
             >
               Clear history
-            </button>
+            </button>}
           </div>
           <div>
             {invitations.slice(0, 10).map((inv, i) => {
@@ -363,7 +418,7 @@ export default function TeamAccess() {
                       <span style={{ fontSize: 11, fontWeight: 700, background: st.bg, color: st.color, padding: "2px 10px", borderRadius: 12, whiteSpace: "nowrap" }}>
                         {st.label}
                       </span>
-                      {(inv.status === "pending" || inv.status === "failed") && (
+                      {isSuperAdmin && (inv.status === "pending" || inv.status === "failed") && (
                         <button
                           onClick={() => copyInviteLink(inv)}
                           title="Copy the signup link to share manually"
@@ -372,7 +427,7 @@ export default function TeamAccess() {
                           🔗 Copy Link
                         </button>
                       )}
-                      {(inv.status === "failed" || (inv.status === "pending" && inv.sentAt)) && (
+                      {isSuperAdmin && (inv.status === "failed" || (inv.status === "pending" && inv.sentAt)) && (
                         <button
                           onClick={() => resendInvite(inv)}
                           style={{ ...btn(false, false, true), padding: "3px 12px", fontSize: 11.5 }}
@@ -380,7 +435,7 @@ export default function TeamAccess() {
                           Resend
                         </button>
                       )}
-                      <button
+                      {canManageInvites && <button
                         title="Delete this record"
                         onClick={async () => {
                           const ok = await confirmDialog({
@@ -400,7 +455,7 @@ export default function TeamAccess() {
                         }}
                       >
                         ✕
-                      </button>
+                      </button>}
                     </div>
                   </div>
                   {errMsg && (
@@ -468,6 +523,7 @@ export default function TeamAccess() {
                   <select
                     value={u.role}
                     onChange={(e) => changeRole(u.email, e.target.value, u.isAssessor)}
+                    disabled={!isSuperAdmin}
                     style={{
                       fontSize: 12, padding: "4px 10px",
                       border: "1px solid var(--cardBorder)", borderRadius: 6,
@@ -485,26 +541,56 @@ export default function TeamAccess() {
                     <input
                       type="checkbox"
                       checked={u.isAssessor ?? false}
-                      disabled={u.role === "viewer"}
+                      disabled={!isSuperAdmin || u.role === "viewer"}
                       onChange={(e) => changeAssessor(u.email, u.role, e.target.checked)}
                       style={{ width: 14, height: 14, accentColor: "var(--accent)", cursor: u.role === "viewer" ? "not-allowed" : "pointer" }}
                     />
                     <span style={{ fontSize: 12, color: u.role === "viewer" ? "var(--textDim)" : "var(--text)" }}>Assessor</span>
                   </label>
-                  <button
+                  {isSuperAdmin && <button
                     onClick={() => sendInviteTo(u)}
                     title="Email this member their password-setup link"
                     style={{ ...btn(false, false, true), padding: "4px 12px", fontSize: 12 }}
                   >
                     ✉ Send Invite
-                  </button>
+                  </button>}
                   <button
                     onClick={() => removeUser(u.email)}
+                    disabled={!isSuperAdmin}
                     style={{ ...btn(false, true), padding: "4px 10px", fontSize: 12 }}
                   >
                     Remove
                   </button>
                 </div>
+                <button
+                  onClick={() => setPermissionsFor(permissionsFor === u.email ? null : u.email)}
+                  disabled={!isSuperAdmin}
+                  style={{ ...btn(false, false, true), padding: "4px 12px", fontSize: 12, marginTop: 8 }}
+                >
+                  {permissionsFor === u.email ? "Hide permissions" : "Manage permissions"}
+                </button>
+                {permissionsFor === u.email && (
+                  <div style={{ width: "100%", marginTop: 10, padding: 14, borderRadius: 10, background: "var(--bgSub)", border: "1px solid var(--cardBorder)" }}>
+                    {u.role === "superAdmin" ? (
+                      <div style={{ fontSize: 12, color: "var(--textMuted)" }}>Super admins always retain full access.</div>
+                    ) : PERMISSION_GROUPS.map(({ label, permissions }) => (
+                      <div key={label} style={{ marginBottom: 12 }}>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: "var(--textMuted)", textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 6 }}>{label}</div>
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                          {permissions.map(({ key, label: permissionLabel }) => {
+                            const selected = (u.permissions ?? defaultPermissions(u.role, u.isAssessor)).includes(key);
+                            return (
+                              <label key={key} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12, padding: "5px 8px", borderRadius: 6, border: "1px solid var(--cardBorder)", cursor: isSuperAdmin && key !== "workspace.view" ? "pointer" : "not-allowed", background: selected ? "var(--accentBg)" : "transparent" }}>
+                                <input type="checkbox" checked={selected} disabled={!isSuperAdmin || key === "workspace.view"} onChange={() => togglePermission(u, key)} style={{ accentColor: "var(--accent)" }} />
+                                {key === "workspace.view" ? `${permissionLabel} (required)` : permissionLabel}
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>

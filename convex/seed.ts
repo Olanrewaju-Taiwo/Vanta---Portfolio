@@ -10,7 +10,7 @@
  */
 import { mutation, internalMutation, MutationCtx } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
-import { requireAdmin } from "./authz";
+import { requirePermission, requireSuperAdmin } from "./authz";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -322,7 +322,7 @@ async function runStatus(ctx: MutationCtx) {
 export const seed = mutation({
   args: {},
   handler: async (ctx) => {
-    await requireAdmin(ctx);
+    await requirePermission(ctx, "data.import");
     return await runSeed(ctx);
   },
 });
@@ -330,7 +330,7 @@ export const seed = mutation({
 export const purge = mutation({
   args: {},
   handler: async (ctx) => {
-    await requireAdmin(ctx);
+    await requireSuperAdmin(ctx);
     return await runPurge(ctx);
   },
 });
@@ -338,7 +338,7 @@ export const purge = mutation({
 export const status = mutation({
   args: {},
   handler: async (ctx) => {
-    await requireAdmin(ctx);
+    await requirePermission(ctx, "data.import");
     return await runStatus(ctx);
   },
 });

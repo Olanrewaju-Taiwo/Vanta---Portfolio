@@ -9,19 +9,21 @@
  */
 import { query } from "./_generated/server";
 import { v } from "convex/values";
-import { makeCrud, requireAuth } from "./lib_crud";
+import { makeCrud } from "./lib_crud";
+import { requirePermission } from "./authz";
 
 export const { list, add, update, remove, bulkImport } = makeCrud(
   "organizations",
   "organization",
   "name",
+  { view: "contacts.view", manage: "contacts.manage", import: "data.import" },
 );
 
 /** One organization plus its contacts and recent interactions. */
 export const get = query({
   args: { id: v.id("organizations") },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "contacts.view");
     const org = await ctx.db.get(args.id);
     if (!org) return null;
 
@@ -47,7 +49,7 @@ export const get = query({
 export const byDomain = query({
   args: { domain: v.string() },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "contacts.view");
     return await ctx.db
       .query("organizations")
       .withIndex("by_domain", (q) => q.eq("domain", args.domain.toLowerCase()))
@@ -58,7 +60,7 @@ export const byDomain = query({
 export const search = query({
   args: { term: v.string(), type: v.optional(v.string()), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "contacts.view");
     const limit = Math.min(Math.max(args.limit ?? 25, 1), 100);
     const term = args.term.trim();
     if (!term) {

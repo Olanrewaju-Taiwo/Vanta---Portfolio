@@ -17,8 +17,8 @@
 import { query, mutation, internalMutation, MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { Id } from "./_generated/dataModel";
-import { emitEvent, requireAuth } from "./lib_crud";
-import { requireEditor } from "./authz";
+import { emitEvent } from "./lib_crud";
+import { requirePermission } from "./authz";
 import { validateCustom } from "./fieldDefs";
 
 const norm = (email: string) => email.trim().toLowerCase();
@@ -79,7 +79,7 @@ export const list = query({
     limit:  v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "contacts.view");
     const limit = Math.min(Math.max(args.limit ?? 200, 1), 1000);
 
     let rows;
@@ -107,7 +107,7 @@ export const list = query({
 export const get = query({
   args: { id: v.id("contacts") },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "contacts.view");
     const contact = await ctx.db.get(args.id);
     if (!contact) return null;
 
@@ -160,7 +160,7 @@ export const search = query({
     limit:  v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "contacts.view");
     const limit = Math.min(Math.max(args.limit ?? 25, 1), 100);
     const term = args.term.trim();
     if (!term) return [];
@@ -180,7 +180,7 @@ export const search = query({
 export const byEmail = query({
   args: { email: v.string() },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "contacts.view");
     const row = await ctx.db
       .query("contactEmails")
       .withIndex("by_email", (q) => q.eq("email", norm(args.email)))
@@ -193,7 +193,7 @@ export const byEmail = query({
 export const dueFollowUps = query({
   args: { before: v.optional(v.number()), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "contacts.view");
     const cutoff = args.before ?? Date.now();
     // The lower bound matters: Convex sorts documents with a missing field
     // below all values, so an upper bound alone would return every contact
@@ -232,7 +232,7 @@ export const create = mutation({
     isSeed:    v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "contacts.manage");
 
     const org = args.orgId ? await ctx.db.get(args.orgId) : null;
     const name = fullName(args.firstName, args.lastName, args.name);
@@ -277,7 +277,7 @@ export const create = mutation({
 export const update = mutation({
   args: { id: v.id("contacts"), fields: v.any() },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "contacts.manage");
     const existing = await ctx.db.get(args.id);
     if (!existing) throw new Error("Contact not found");
 
@@ -350,7 +350,8 @@ export const bulkImport = mutation({
     tag: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "contacts.manage");
+    await requirePermission(ctx, "data.import");
     const identity = await ctx.auth.getUserIdentity();
     const owner = (identity?.email as string) ?? undefined;
 
@@ -426,7 +427,7 @@ export const bulkImport = mutation({
 export const remove = mutation({
   args: { id: v.id("contacts") },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "contacts.manage");
     const existing = await ctx.db.get(args.id);
 
     for (const row of await ctx.db
@@ -469,7 +470,7 @@ export const link = mutation({
     isSeed:     v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "contacts.manage");
     const dupes = await ctx.db
       .query("contactLinks")
       .withIndex("by_target", (q) =>
@@ -488,7 +489,7 @@ export const link = mutation({
 export const unlink = mutation({
   args: { id: v.id("contactLinks") },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "contacts.manage");
     await ctx.db.delete(args.id);
   },
 });

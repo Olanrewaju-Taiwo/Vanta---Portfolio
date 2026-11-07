@@ -56,6 +56,7 @@ export default defineSchema({
     role:       v.union(v.literal("superAdmin"), v.literal("admin"), v.literal("viewer")),
     name:       v.optional(v.string()),
     isAssessor: v.optional(v.boolean()),
+    permissions: v.optional(v.array(v.string())),
   })
     .index("by_email", ["email"])
     .index("by_role", ["role"])
