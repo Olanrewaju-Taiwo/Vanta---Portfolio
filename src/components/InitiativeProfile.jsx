@@ -5,8 +5,8 @@
  *
  * Features:
  *   - Stage badge, phase badge, assessment badge, source badge
- *   - Admin actions: promote/demote stage, move to bank, remove, send to TriumAssess
- *   - Confirmation dialogs for promote, demote, and remove
+ *   - Admin actions: remove, send to TriumAssess
+ *   - Stage transitions are handled only by the Pipeline
  *   - Inline-editable fields via EditableCell (admin only)
  *   - Financial panel with runway calculation
  *   - Status panel: RAG, RAG driver, phase, rating
@@ -21,14 +21,13 @@
  *   onBack      {function} — navigate back to portfolio list
  *   onUpdate    {function} — (id, changes, field, oldVal, newVal) => void
  *   onHide      {function} — hides the initiative from Vanta
- *   onMoveToBank {function} — moves the initiative to the idea bank
  *   onEdit      {function} — opens the EditModal for full-form editing
  *   auditLog    {Array}    — global audit log array
  *   onAssess    {function} — navigates to the TriumAssess view
  */
 
 import React, { useState } from "react";
-import { STAGES, STAGE_META } from "../constants.js";
+import { EVO_STAGES, PHASES_BY_STAGE } from "../constants.js";
 import { fmt, authFetch } from "../utils.js";
 import { card, lbl, btn } from "../styles.js";
 import StageBadge from "./ui/StageBadge.jsx";
@@ -40,30 +39,19 @@ import EditableCell from "./ui/EditableCell.jsx";
 
 export default function InitiativeProfile({
   idea, dark, isAdmin, isEditor, isMobile,
-  onBack, onUpdate, onHide, onMoveToBank, onEdit,
+  onBack, onUpdate, onHide, onEdit, initiativeOwners = [],
   auditLog, onAssess,
 }) {
   const canEdit = isAdmin || isEditor;
+  const immutableSourceFields = idea.sourceSnapshot?.fields || {};
+  const isSourceLocked = (field) => Object.prototype.hasOwnProperty.call(immutableSourceFields, field);
+  const phaseStage = typeof idea.evoStage === "number"
+    ? EVO_STAGES[idea.evoStage]?.legacy || idea.stage
+    : idea.stage;
   // ── Local UI state ─────────────────────────────────────────────────────────
-  const [promoting,      setPromoting]      = useState(false);
-  const [demoting,       setDemoting]       = useState(false);
   const [confirmRemove,  setConfirmRemove]  = useState(false);
   const [sending,        setSending]        = useState(false);
   const [sendStatus,     setSendStatus]     = useState({ err: "", ok: "" });
-
-  // Stage navigation
-  const sourceMeta = STAGE_META[idea.stage] || STAGE_META["Sunsetted"];
-  // Neutral tints rather than the light-theme peach, and matched pairs on both
-  // sides: the previous mix of a literal background with a tokenised
-  // foreground meant the two stopped agreeing as soon as the theme moved.
-  const m          = {
-    ...sourceMeta, color: "var(--accent)",
-    lightBg: "#EFEDE8", lightText: "#3F3D3A",
-    darkBg:  "#26241F", darkText:  "#CAC6C2",
-  };
-  const idx        = STAGES.indexOf(idea.stage);
-  const nextStage  = idx >= 0 && idx < STAGES.length - 1 ? STAGES[idx + 1] : null;
-  const prevStage  = idx > 0 ? STAGES[idx - 1] : null;
 
   // Convex items use _id; sheet-sourced items use id — always prefer _id
   const ideaId = idea._id ?? idea.id;
@@ -72,7 +60,8 @@ export default function InitiativeProfile({
   const ideaAudit  = auditLog.filter((e) => e.ideaId === ideaId).slice(-5).reverse();
 
   // ── Field-update helper ────────────────────────────────────────────────────
-  const upd = (field) => (val) => onUpdate(ideaId, { [field]: val }, field, idea[field], val);
+  const upd = (field) => (val) =>
+    onUpdate(ideaId, { [field]: val }, field, idea[field], val).catch(() => {});
 
   // ── Send to TriumAssess ────────────────────────────────────────────────────
   // Marks the initiative as awaiting assessment in Convex — no Sheet dependency
@@ -171,30 +160,6 @@ export default function InitiativeProfile({
               ✎ Edit all fields
             </button>
           )}
-          {canEdit && nextStage && (
-            <button
-              onClick={() => setPromoting(true)}
-              style={{ ...btn(false), fontSize: 13 }}
-            >
-              Promote to {STAGE_META[nextStage]?.short} →
-            </button>
-          )}
-          {canEdit && prevStage && (
-            <button
-              onClick={() => setDemoting(true)}
-              style={{ ...btn(false), fontSize: 13 }}
-            >
-              ← Demote to {STAGE_META[prevStage]?.short}
-            </button>
-          )}
-          {canEdit && onMoveToBank && (
-            <button
-              onClick={() => onMoveToBank(idea)}
-              style={{ ...btn(false), fontSize: 13, color: "var(--accent)" }}
-            >
-              Move to Bank
-            </button>
-          )}
           {isAdmin && (
             <button
               onClick={() => setConfirmRemove(true)}
@@ -215,63 +180,6 @@ export default function InitiativeProfile({
           )}
         </div>
       </div>
-
-      {/* ── Promote confirmation ── */}
-      {promoting && (
-        <div
-          style={{
-            ...card, marginBottom: 18,
-            background: dark ? m.darkBg : m.lightBg,
-            border: `1px solid ${m.color}40`,
-          }}
-        >
-          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 6 }}>
-            Promote {idea.name} to {nextStage}?
-          </div>
-          <div style={{ fontSize: 14, color: "var(--textMuted)", marginBottom: 12 }}>
-            Ensure all phase gate requirements are met before promoting.
-          </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button
-              onClick={() => { upd("stage")(nextStage); setPromoting(false); }}
-              style={{ ...btn(true), fontSize: 14 }}
-            >
-              Confirm
-            </button>
-            <button onClick={() => setPromoting(false)} style={{ ...btn(false), fontSize: 14 }}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ── Demote confirmation ── */}
-      {demoting && prevStage && (
-        <div
-          style={{
-            ...card, marginBottom: 18,
-            background: "var(--accentBg)",
-          }}
-        >
-          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 6, color: "var(--accent)" }}>
-            Demote {idea.name} to {STAGE_META[prevStage]?.short}?
-          </div>
-          <div style={{ fontSize: 14, color: "var(--textMuted)", marginBottom: 12 }}>
-            This moves the initiative back one stage. Confirm this is intentional.
-          </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button
-              onClick={() => { upd("stage")(prevStage); setDemoting(false); }}
-              style={{ ...btn(false), fontSize: 14, color: "var(--accent)", border: "1px solid var(--accent)" }}
-            >
-              Confirm Demote
-            </button>
-            <button onClick={() => setDemoting(false)} style={{ ...btn(false), fontSize: 14 }}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* ── Remove confirmation ── */}
       {confirmRemove && (
@@ -344,7 +252,6 @@ export default function InitiativeProfile({
               }}
             >
               {[
-                ["lead",            "Lead"],
                 ["origination",     "Origination"],
                 ["inceptionYear",   "Inception Year"],
                 ["sector",          "Sector"],
@@ -356,10 +263,27 @@ export default function InitiativeProfile({
                   <EditableCell
                     value={idea[f] || ""}
                     onChange={upd(f)}
-                    isAdmin={isAdmin}
+                    isAdmin={isAdmin && !isSourceLocked(f)}
                   />
                 </div>
               ))}
+              <div>
+                <span style={lbl}>Lead</span>
+                {canEdit ? (
+                  <select
+                    value={initiativeOwners.some((owner) => owner.email === String(idea.lead || "").toLowerCase()) ? String(idea.lead).toLowerCase() : ""}
+                    onChange={(event) => upd("lead")(event.target.value)}
+                    style={{ width: "100%", padding: "9px 10px", borderRadius: 8, border: "1px solid var(--inputBorder)", background: "var(--inputBg)", color: "var(--text)", font: "inherit" }}
+                  >
+                    <option value="">Select an onboarded team member</option>
+                    {initiativeOwners.map((owner) => <option key={owner.email} value={owner.email}>{owner.name}</option>)}
+                  </select>
+                ) : (
+                  <div style={{ fontSize: 14, color: "var(--textMuted)" }}>
+                    {initiativeOwners.find((owner) => owner.email === String(idea.lead || "").toLowerCase())?.name || idea.lead || "Unassigned"}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -488,7 +412,7 @@ export default function InitiativeProfile({
               <EditableCell
                 value={idea.phase || ""}
                 onChange={upd("phase")}
-                options={["IC", "In-development", "Live", "Sunsetted", "Reserved", "Awaiting Review"]}
+                options={PHASES_BY_STAGE[phaseStage] || ["Sunsetted"]}
                 isAdmin={isAdmin}
               />
             </div>

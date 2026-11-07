@@ -1,8 +1,9 @@
 import { query, mutation, internalMutation } from "./_generated/server";
 import { v } from "convex/values";
 import { emitEvent, requireAuth, stripNulls, LIST_CAP } from "./lib_crud";
-import { requireEditor, requirePermission, requireSuperAdmin } from "./authz";
-import { syncStageFields, EVO_TO_STAGE, STAGE_TO_EVO } from "./stagePosition";
+import { requireEditor, requireSuperAdmin } from "./authz";
+import { syncStageFields, EVO_TO_STAGE, STAGE_TO_EVO, PHASES_BY_STAGE, PHASE_BY_EVO } from "./stagePosition";
+import { assertSourceFieldsUnchanged, captureSourceSnapshot } from "./sourceSnapshot";
 
 /**
  * The whole portfolio.
@@ -121,7 +122,7 @@ export const addFromIntake = mutation({
     sourceFileType: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "ideas.create");
+    await requireEditor(ctx);
     const name = args.name.trim();
     if (!name) throw new Error("An idea needs a name.");
 
@@ -144,10 +145,23 @@ export const addFromIntake = mutation({
     if (existing) {
       // Fill blanks rather than overwrite — a reviewer's edits outrank a
       // re-parse of the same document.
-      const patch: Record<string, unknown> = { ...file };
+      const patch: Record<string, unknown> = {};
+      if (!existing.sourceSnapshot) {
+        for (const [k, val] of Object.entries(file)) {
+          if (!(existing as Record<string, unknown>)[k]) patch[k] = val;
+        }
+      }
       for (const [k, val] of Object.entries(clean)) {
         if (val === "" || (existing as Record<string, unknown>)[k]) continue;
         patch[k] = val;
+      }
+      if (!existing.sourceSnapshot) {
+        patch.sourceSnapshot = captureSourceSnapshot({
+          ...existing,
+          ...patch,
+          source: existing.source ?? "external",
+          submissionType: existing.submissionType ?? "upload",
+        });
       }
       if (Object.keys(patch).length) await ctx.db.patch(existing._id, patch);
       return { status: "duplicate" as const, id: existing._id };
@@ -171,6 +185,12 @@ export const addFromIntake = mutation({
       source: "external",
       submissionType: "upload",
       ingestedAt: Date.now(),
+    });
+    await ctx.db.patch(id, {
+      sourceSnapshot: captureSourceSnapshot({
+        name, ...clean, ...file, origination: args.origination?.trim() || "External",
+        source: "external", submissionType: "upload",
+      }),
     });
 
     await ctx.db.insert("stageHistory", {
@@ -243,17 +263,25 @@ export const reconcileStages = internalMutation({
 export const add = mutation({
   args: { item: v.any() },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "ideas.create");
+    await requireEditor(ctx);
     const { _id, id, sheetRow, ...rest } = args.item;
     const existing = await ctx.db
       .query("portfolio")
       .withIndex("by_name", (q) => q.eq("name", rest.name))
       .first();
     if (existing) return existing._id;
-    const docId = await ctx.db.insert("portfolio", stripNulls(rest) as never);
-    if (typeof rest.stage === "string" && rest.stage) {
+    const item = stripNulls({
+      ...rest,
+      sourceSnapshot: captureSourceSnapshot(rest),
+      portfolioTab: "bank",
+      stage: "Idea",
+      evoStage: 0,
+      phase: rest.phase || "Awaiting Review",
+    });
+    const docId = await ctx.db.insert("portfolio", item as never);
+    if (typeof item.stage === "string" && item.stage) {
       await ctx.db.insert("stageHistory", {
-        portfolioId: docId, ventureName: rest.name, stage: rest.stage,
+        portfolioId: docId, ventureName: rest.name, stage: item.stage,
         enteredAt: Date.now(), source: "created",
       });
     }
@@ -268,18 +296,38 @@ export const add = mutation({
 export const update = mutation({
   args: { id: v.id("portfolio"), fields: v.any() },
   handler: async (ctx, args) => {
+    await requireEditor(ctx); // viewers are read-only
     const { _id, id, ...fields } = args.fields;
-    const changedKeys = Object.keys(fields);
-    const assessmentFields = ["assessmentStatus", "assessmentScore", "assessmentResult"];
-    const completingAssessment = changedKeys.some((key) => assessmentFields.includes(key));
-    if (completingAssessment) {
-      await requirePermission(ctx, "assess.complete");
-    }
-    if (changedKeys.some((key) => !assessmentFields.includes(key) && !(completingAssessment && key === "phase"))) {
-      await requirePermission(ctx, "ideas.edit");
-    }
-    if (changedKeys.length === 0) await requirePermission(ctx, "ideas.edit");
     const existing = await ctx.db.get(args.id);
+    if (!existing) throw new Error("Initiative not found.");
+    if (Object.prototype.hasOwnProperty.call(fields, "stage")
+      || Object.prototype.hasOwnProperty.call(fields, "evoStage")
+      || Object.prototype.hasOwnProperty.call(fields, "portfolioTab")) {
+      throw new Error("Stage and pipeline movement can only be changed from the Pipeline.");
+    }
+    assertSourceFieldsUnchanged(existing, fields);
+    if (Object.prototype.hasOwnProperty.call(fields, "lead") && fields.lead) {
+      const email = String(fields.lead).trim().toLowerCase();
+      const owners = await ctx.db.query("userRoles").collect();
+      const owner = owners.find((member) => member.email.trim().toLowerCase() === email);
+      if (!owner) throw new Error("Select an onboarded team member as the initiative owner.");
+      const authUsers = await ctx.db.query("users")
+        .withIndex("email", (q) => q.eq("email", email))
+        .take(1);
+      if (!authUsers.length) throw new Error("The selected owner has not completed onboarding.");
+      fields.lead = email;
+    }
+    const currentStage = typeof existing.evoStage === "number"
+      ? EVO_TO_STAGE[existing.evoStage] ?? existing.stage ?? ""
+      : existing.stage ?? "";
+    if (Object.prototype.hasOwnProperty.call(fields, "phase")
+      && existing.portfolioTab !== "bank"
+      && currentStage !== "Sunsetted") {
+      const allowedPhases = PHASES_BY_STAGE[currentStage];
+      if (!allowedPhases?.includes(String(fields.phase))) {
+        throw new Error(`Select a phase valid for ${currentStage || "the current stage"}.`);
+      }
+    }
     // Both halves of the position are reconciled before the write, so a move
     // recorded against one field can never leave the other stale.
     const patch = syncStageFields(stripNulls(fields), existing);
@@ -316,6 +364,178 @@ export const update = mutation({
   },
 });
 
+export const sendToPipeline = mutation({
+  args: { id: v.id("portfolio") },
+  handler: async (ctx, args) => {
+    await requireEditor(ctx);
+    const existing = await ctx.db.get(args.id);
+    if (!existing) throw new Error("Idea not found.");
+    if (existing.portfolioTab === "hidden") throw new Error("Hidden ideas cannot be sent to the Pipeline.");
+    const bankPhases = new Set(["awaiting review", "passed", "declined", "reserved", "passed - reserve"]);
+    const isLegacyBankItem = bankPhases.has((existing.phase ?? "").toLowerCase().trim())
+      && !(typeof existing.evoStage === "number"
+        && (!existing.assessmentStatus || existing.assessmentStatus === "not_assessed"));
+    if (existing.portfolioTab !== "bank" && !isLegacyBankItem) {
+      throw new Error("Only an Idea Bank item can be sent to the Pipeline.");
+    }
+
+    const sourceSnapshot = existing.sourceSnapshot ?? captureSourceSnapshot(existing as Record<string, unknown>);
+    const sourceLinks = [
+      ...(existing.attachmentUrls ?? []),
+      ...(existing.phaseGateLink ? [existing.phaseGateLink] : []),
+    ].filter((link): link is string => typeof link === "string" && /^https?:\/\//i.test(link));
+    const sourceFiles = existing.sourceFileId ? [{
+      fileId: existing.sourceFileId,
+      name: existing.sourceFileName || `${existing.name} - Original submission`,
+      mimeType: existing.sourceFileType,
+    }] : [];
+    const linkedDocs = await ctx.db.query("documents")
+      .withIndex("by_venture", (q) => q.eq("venture", existing.name))
+      .collect();
+    const docIds = new Set(linkedDocs.map((doc) => doc.fileId).filter(Boolean));
+    const docLinks = new Set(linkedDocs.map((doc) => doc.link).filter(Boolean));
+    for (const file of sourceFiles) {
+      if (docIds.has(file.fileId)) continue;
+      await ctx.db.insert("documents", {
+        name: file.name,
+        category: "Idea Submissions",
+        venture: existing.name,
+        ventureId: existing._id,
+        fileId: file.fileId,
+        mimeType: file.mimeType,
+        notes: "Original file attached to the Idea Bank submission.",
+      });
+    }
+    for (const link of sourceLinks) {
+      if (docLinks.has(link)) continue;
+      await ctx.db.insert("documents", {
+        name: `${existing.name} - Source document`,
+        category: "Idea Submissions",
+        venture: existing.name,
+        ventureId: existing._id,
+        link,
+        notes: "Original source link carried forward from the Idea Bank submission.",
+      });
+    }
+
+    const existingEvidenceLink = existing.phaseGateLink ?? "";
+    const phaseGateLink = /^https?:\/\//i.test(existingEvidenceLink) || existingEvidenceLink.startsWith("/")
+      ? existingEvidenceLink
+      : sourceLinks[0] || ((sourceFiles.length || linkedDocs.length) ? "/investor-relations#document-vault" : undefined);
+    const snapshotData = sourceSnapshot as { capturedAt?: number; fields?: Record<string, unknown> };
+    const pipelineSnapshot = phaseGateLink
+      ? { ...snapshotData, fields: { ...snapshotData.fields, phaseGateLink } }
+      : sourceSnapshot;
+    await ctx.db.patch(args.id, {
+      portfolioTab: "active",
+      stage: "Idea",
+      evoStage: 0,
+      phase: "Sourcing",
+      sourceSnapshot: pipelineSnapshot,
+      ...(phaseGateLink ? { phaseGateLink } : {}),
+    });
+    await ctx.db.insert("stageHistory", {
+      portfolioId: args.id,
+      ventureName: existing.name,
+      stage: "Idea",
+      enteredAt: Date.now(),
+      source: "pipeline",
+    });
+    await emitEvent(ctx, {
+      type: "venture.stage_changed",
+      entity: "portfolio",
+      entityId: args.id as unknown as string,
+      entityName: existing.name,
+      payload: { from: "Idea Bank", to: "Idea / Sourcing" },
+    });
+    return { id: args.id, stage: "Idea", evoStage: 0, phase: "Sourcing" };
+  },
+});
+
+export const moveStage = mutation({
+  args: {
+    id: v.id("portfolio"),
+    toEvoStage: v.number(),
+    gateConfirmed: v.boolean(),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await requireEditor(ctx);
+    const existing = await ctx.db.get(args.id);
+    if (!existing || existing.portfolioTab === "bank" || existing.portfolioTab === "hidden") {
+      throw new Error("Only active Pipeline initiatives can change stage.");
+    }
+    const from = existing.evoStage ?? STAGE_TO_EVO[existing.stage ?? ""] ?? 0;
+    const to = args.toEvoStage;
+    if ((existing.phase ?? "").trim().toLowerCase() === "sunsetted") {
+      throw new Error("Sunsetted initiatives cannot move through the Pipeline.");
+    }
+    if (!Number.isInteger(from) || from < 0 || from >= EVO_TO_STAGE.length
+      || !Number.isInteger(to) || to < 0 || to >= EVO_TO_STAGE.length || Math.abs(to - from) !== 1) {
+      throw new Error("Pipeline initiatives can move only one stage at a time.");
+    }
+    if (to > from && !args.gateConfirmed) throw new Error("Complete the gate review before moving forward.");
+
+    if (to > from) {
+      const ownerEmail = (existing.lead ?? "").trim().toLowerCase();
+      const members = await ctx.db.query("userRoles").collect();
+      const owner = members.find((member) => member.email.trim().toLowerCase() === ownerEmail);
+      const authUsers = ownerEmail
+        ? await ctx.db.query("users").withIndex("email", (q) => q.eq("email", ownerEmail)).take(1)
+        : [];
+      if (!owner || !authUsers.length) throw new Error("Assign an onboarded team member before moving the initiative.");
+
+      const docs = await ctx.db.query("documents")
+        .withIndex("by_venture", (q) => q.eq("venture", existing.name))
+        .collect();
+      if (to >= 2 && docs.length === 0) throw new Error("Attach at least one document in the Vault before entering Discovery.");
+
+      if (from === 3 && to === 4) {
+        const diligence = await ctx.db.query("diligence")
+          .withIndex("by_venture", (q) => q.eq("venture", existing.name))
+          .collect();
+        if (diligence.length < 7 || diligence.some((row) => row.status !== "Complete")) {
+          throw new Error("Complete all seven due-diligence domains before moving to MVP Build.");
+        }
+        if (diligence.some((row) => row.riskRating === "Critical")) {
+          throw new Error("Resolve all Critical diligence risks before moving to MVP Build.");
+        }
+      }
+
+      if (from === 6 && to === 7) {
+        const memos = await ctx.db.query("icMemos")
+          .withIndex("by_venture", (q) => q.eq("venture", existing.name))
+          .collect();
+        if (!memos.some((memo) => memo.status === "Approved")) {
+          throw new Error("An approved Investment Committee memo is required before investment.");
+        }
+      }
+    }
+
+    const stage = EVO_TO_STAGE[to];
+    await ctx.db.patch(args.id, {
+      evoStage: to,
+      stage,
+      phase: PHASE_BY_EVO[to],
+    });
+    await ctx.db.insert("stageHistory", {
+      portfolioId: args.id,
+      ventureName: existing.name,
+      stage,
+      enteredAt: Date.now(),
+      source: to > from ? "gate" : "demotion",
+    });
+    await emitEvent(ctx, {
+      type: "venture.stage_changed",
+      entity: "portfolio",
+      entityId: args.id as unknown as string,
+      entityName: existing.name,
+      payload: { from, to, phase: PHASE_BY_EVO[to], note: args.note },
+    });
+    return { stage, evoStage: to, phase: PHASE_BY_EVO[to] };
+  },
+});
+
 export const remove = mutation({
   args: { id: v.id("portfolio") },
   handler: async (ctx, args) => {
@@ -329,10 +549,27 @@ export const remove = mutation({
   },
 });
 
+export const hide = mutation({
+  args: { id: v.id("portfolio") },
+  handler: async (ctx, args) => {
+    await requireEditor(ctx);
+    const existing = await ctx.db.get(args.id);
+    if (!existing) throw new Error("Initiative not found.");
+    await ctx.db.patch(args.id, { portfolioTab: "hidden" });
+    await emitEvent(ctx, {
+      type: "venture.updated",
+      entity: "portfolio",
+      entityId: args.id as unknown as string,
+      entityName: existing.name,
+      payload: { changed: ["portfolioTab"], hidden: true },
+    });
+  },
+});
+
 export const fixTabs = mutation({
   args: { idsToBank: v.array(v.id("portfolio")) },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "ideas.edit");
+    await requireEditor(ctx); // viewers are read-only
     for (const id of args.idsToBank) {
       await ctx.db.patch(id, { portfolioTab: "bank" });
     }
@@ -346,8 +583,7 @@ export const cleanupAndFix = mutation({
     idsToBank:   v.array(v.id("portfolio")),
   },
   handler: async (ctx, args) => {
-    if (args.idsToDelete.length) await requireSuperAdmin(ctx);
-    if (args.idsToBank.length) await requirePermission(ctx, "ideas.edit");
+    await requireEditor(ctx); // viewers are read-only
     for (const id of args.idsToDelete) await ctx.db.delete(id);
     for (const id of args.idsToBank)   await ctx.db.patch(id, { portfolioTab: "bank" });
     return { deleted: args.idsToDelete.length, moved: args.idsToBank.length };
@@ -357,9 +593,8 @@ export const cleanupAndFix = mutation({
 export const bulkImport = mutation({
   args: { items: v.array(v.any()), tab: v.optional(v.string()), replace: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "data.import");
+    await requireEditor(ctx); // viewers are read-only
     if (args.replace) {
-      await requireSuperAdmin(ctx);
       const all = await ctx.db.query("portfolio").collect();
       for (const item of all) await ctx.db.delete(item._id);
     }

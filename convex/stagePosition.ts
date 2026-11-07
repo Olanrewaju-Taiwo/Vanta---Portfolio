@@ -48,6 +48,25 @@ export const STAGE_TO_EVO: Record<string, number> = {
   "Venture/Platform (Invested)": 7,
 };
 
+export const PHASES_BY_STAGE: Record<string, readonly string[]> = {
+  "Idea": ["Sourcing", "Triage"],
+  "Pretotype": ["Predevelopment", "In development", "Sunsetted"],
+  "MVP": ["Predevelopment", "In development", "Live", "Sunsetted"],
+  "Venture/Platform (Built)": ["In development", "Live", "Sunsetted"],
+  "Venture/Platform (Invested)": ["In development", "Live", "Sunsetted"],
+};
+
+export const PHASE_BY_EVO = [
+  "Sourcing",
+  "Triage",
+  "Predevelopment",
+  "In development",
+  "Predevelopment",
+  "Live",
+  "In development",
+  "Live",
+] as const;
+
 /**
  * Reconcile a patch so both fields agree after it is applied.
  *

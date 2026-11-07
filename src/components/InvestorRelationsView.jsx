@@ -302,7 +302,7 @@ export default function InvestorRelationsView({
         </div>
 
         {/* ── Document Vault ── */}
-        <div style={{ ...card, ...span(5) }}>
+        <div id="document-vault" style={{ ...card, ...span(5), scrollMarginTop: 24 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
             <div style={{ fontSize: 16, fontWeight: 800 }}>Document Vault</div>
             {isEditor && (
@@ -337,8 +337,8 @@ export default function InvestorRelationsView({
                 {docs.slice(0, 4).map((d) => (
                   <div key={d._id || d.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: 12.5, padding: "4px 0", color: "var(--textMuted)" }}>
                     <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{d.name}</span>
-                    {d.link && (
-                      <a href={d.link} target="_blank" rel="noreferrer" style={{ color: "var(--accent)", fontWeight: 700, textDecoration: "none", flexShrink: 0, fontSize: 11.5 }}>
+                    {(d.link || d.fileUrl) && (
+                      <a href={d.link || d.fileUrl} target="_blank" rel="noreferrer" style={{ color: "var(--accent)", fontWeight: 700, textDecoration: "none", flexShrink: 0, fontSize: 11.5 }}>
                         Open
                       </a>
                     )}

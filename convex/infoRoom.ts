@@ -14,10 +14,11 @@
 import { query, mutation, internalMutation } from "./_generated/server";
 import { v } from "convex/values";
 import { Id, Doc } from "./_generated/dataModel";
-import { emitEvent, LIST_CAP } from "./lib_crud";
-import { requirePermission } from "./authz";
+import { requireAuth, emitEvent, LIST_CAP } from "./lib_crud";
+import { requireEditor } from "./authz";
 import { upsertContactByEmail } from "./contacts";
 import { parseAddresses } from "./emailIngest";
+import { captureSourceSnapshot } from "./sourceSnapshot";
 
 // ── Classification ───────────────────────────────────────────────────────────
 
@@ -169,7 +170,7 @@ export const list = query({
     limit:    v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "documents.view");
+    await requireAuth(ctx);
     const limit = args.limit ?? 200;
 
     let rows: Doc<"inboxMessages">[];
@@ -220,7 +221,7 @@ export const list = query({
 export const counts = query({
   args: {},
   handler: async (ctx) => {
-    await requirePermission(ctx, "documents.view");
+    await requireAuth(ctx);
     const all = await ctx.db.query("inboxMessages").withIndex("by_received").take(2000);
     const by = (s: string) => all.filter((r) => r.status === s).length;
 
@@ -250,7 +251,7 @@ export const counts = query({
 export const get = query({
   args: { id: v.id("inboxMessages") },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "documents.view");
+    await requireAuth(ctx);
     const msg = await ctx.db.get(args.id);
     if (!msg) return null;
 
@@ -272,7 +273,7 @@ export const get = query({
 export const setStatus = mutation({
   args: { id: v.id("inboxMessages"), status: v.string() },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "documents.manage");
+    await requireEditor(ctx);
     const identity = await ctx.auth.getUserIdentity();
     const who = (identity?.email as string) ?? undefined;
 
@@ -286,7 +287,7 @@ export const setStatus = mutation({
 export const setCategory = mutation({
   args: { id: v.id("inboxMessages"), category: v.string() },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "documents.manage");
+    await requireEditor(ctx);
     await ctx.db.patch(args.id, { category: args.category });
   },
 });
@@ -305,7 +306,7 @@ export const addSenderToContacts = mutation({
     alsoRecipients: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "documents.manage");
+    await requireEditor(ctx);
     const msg = await ctx.db.get(args.id);
     if (!msg) throw new Error("That message no longer exists.");
     if (msg.contactId) return { id: msg.contactId, created: false };
@@ -365,13 +366,8 @@ async function fileAttachments(
 /**
  * Turn a submission into an initiative.
  *
- * `destination` decides placement:
- *   bank       — the archive of ideas not being progressed
- *   pipeline   — live sourcing, awaiting review
- *   assessment — sourcing, explicitly queued for scoring
- *
- * Attachments travel with it. A deck that stays in the inbox while the
- * initiative sits in the pipeline is the failure this feature exists to stop.
+ * Every submission starts in the Idea Bank. An editor can explicitly send it
+ * to the Pipeline after triage; intake cannot skip that decision.
  */
 export const routeToIdea = mutation({
   args: {
@@ -384,7 +380,7 @@ export const routeToIdea = mutation({
     alsoAddContact: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "documents.manage");
+    await requireEditor(ctx);
     const identity = await ctx.auth.getUserIdentity();
     const who = (identity?.email as string) ?? undefined;
 
@@ -393,6 +389,7 @@ export const routeToIdea = mutation({
 
     const name = args.name.trim();
     if (!name) throw new Error("Give the initiative a name before routing it.");
+    if (args.destination !== "bank") throw new Error("New initiatives must enter through the Idea Bank.");
 
     // Same dedupe rule the Monday route uses, so two channels carrying one
     // submission do not produce two initiatives.
@@ -403,7 +400,6 @@ export const routeToIdea = mutation({
       venture = all.find((p) => (p.name || "").toLowerCase().trim() === name.toLowerCase()) ?? null;
     }
 
-    const bank = args.destination === "bank";
     let ventureId: Id<"portfolio">;
     let duplicate = false;
 
@@ -411,14 +407,30 @@ export const routeToIdea = mutation({
       duplicate = true;
       ventureId = venture._id;
     } else {
-      ventureId = await ctx.db.insert("portfolio", {
+      const sourceFields = {
         name,
         description: args.description?.trim() || msg.text?.slice(0, 1200),
         sector: args.sector?.trim() || undefined,
-        evoStage: bank ? undefined : 0,
+        source: "external",
+        origination: `Info Room · ${msg.fromEmail}`,
+        submissionType: "inforoom",
+        submitterName: msg.fromName,
+        submitterEmail: msg.fromEmail,
+        submissionData: {
+          messageId: msg._id,
+          subject: msg.subject,
+          receivedAt: msg.receivedAt,
+          attachmentNames: (msg.attachments ?? []).map((attachment) => attachment.name),
+        },
+        phaseGateLink: msg.attachments?.length ? "/investor-relations#document-vault" : undefined,
+      };
+      ventureId = await ctx.db.insert("portfolio", {
+        ...sourceFields,
+        sourceSnapshot: captureSourceSnapshot(sourceFields),
+        evoStage: 0,
         stage: "Idea",
-        phase: bank ? "Parked" : "Awaiting Review",
-        portfolioTab: bank ? "bank" : "active",
+        phase: "Awaiting Review",
+        portfolioTab: "bank",
         assessmentStatus: "not_assessed",
         rag: "Amber",
         source: "external",
@@ -461,7 +473,7 @@ export const attachToVenture = mutation({
     attachmentIds: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "documents.manage");
+    await requireEditor(ctx);
     const identity = await ctx.auth.getUserIdentity();
     const msg = await ctx.db.get(args.id);
     if (!msg) throw new Error("That message no longer exists.");
@@ -485,7 +497,7 @@ export const attachToVenture = mutation({
 export const saveNote = mutation({
   args: { id: v.id("inboxMessages"), notes: v.string() },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "documents.manage");
+    await requireEditor(ctx);
     await ctx.db.patch(args.id, { notes: args.notes.trim() || undefined });
   },
 });
@@ -493,7 +505,7 @@ export const saveNote = mutation({
 export const remove = mutation({
   args: { id: v.id("inboxMessages") },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "documents.manage");
+    await requireEditor(ctx);
     const msg = await ctx.db.get(args.id);
     if (!msg) return;
 

@@ -31,25 +31,25 @@
  *   onGatePassed {Function} — (decisionRecord) → records the gate decision
  */
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { EVO_STAGES, EVO_FROM_LEGACY, EVO_KILL_RULES, RAG_META } from "../constants.js";
 import { fmt } from "../utils.js";
 import { card, lbl, btn, IS } from "../styles.js";
 import { confirmDialog } from "./ui/DialogHost.jsx";
-import { RecordForm } from "./RecordManager.jsx";
-import Pagination, { PAGE_SIZE } from "./ui/Pagination.jsx";
 
 /**
  * Computes the hard (auto-evaluated) requirements for passing gate `fromIdx`.
  * Returns [{ ok, label }] — all must be ok before the gate can be passed.
  */
-function hardRequirements(item, fromIdx, { diligence = [], icMemos = [], documents = [] }) {
+function hardRequirements(item, fromIdx, { diligence = [], icMemos = [], documents = [], initiativeOwners = [] }) {
   const reqs = [];
   const name = (item.name || "").toLowerCase().trim();
 
   reqs.push({
-    ok: !!(item.lead && item.lead.trim() && item.lead.trim() !== "—"),
-    label: "Venture Lead (P&L owner) assigned",
+    ok: initiativeOwners.some((owner) => owner.email === String(item.lead || "").toLowerCase()),
+    label: "Onboarded Venture Lead (P&L owner) assigned",
+    action: "Open initiative to assign an owner",
+    destination: "owner",
   });
 
   if (fromIdx + 1 >= 2) {
@@ -57,6 +57,8 @@ function hardRequirements(item, fromIdx, { diligence = [], icMemos = [], documen
     reqs.push({
       ok: docCount > 0,
       label: `At least one document attached in the vault (${EVO_STAGES[fromIdx].artefact})`,
+      action: "Open the Document Vault",
+      destination: "vault",
     });
   }
 
@@ -65,10 +67,14 @@ function hardRequirements(item, fromIdx, { diligence = [], icMemos = [], documen
     reqs.push({
       ok: dd.length >= 7 && dd.every((d) => d.status === "Complete"),
       label: `All 7 due-diligence domains complete (${dd.filter((d) => d.status === "Complete").length}/7 done)`,
+      action: "Open due diligence",
+      destination: "diligence",
     });
     reqs.push({
       ok: dd.length > 0 && !dd.some((d) => d.riskRating === "Critical"),
       label: "No unmitigated Critical risk rating in diligence",
+      action: "Review due diligence",
+      destination: "diligence",
     });
   }
 
@@ -76,7 +82,12 @@ function hardRequirements(item, fromIdx, { diligence = [], icMemos = [], documen
     const approved = icMemos.some(
       (m) => (m.venture || "").toLowerCase().trim() === name && m.status === "Approved"
     );
-    reqs.push({ ok: approved, label: "Approved Investment Committee memo (Scale Investment Memo)" });
+    reqs.push({
+      ok: approved,
+      label: "Approved Investment Committee memo (Scale Investment Memo)",
+      action: "Open Investment Committee",
+      destination: "committee",
+    });
   }
 
   return reqs;
@@ -87,9 +98,23 @@ const evoIndexOf = (p) =>
     ? Math.max(0, Math.min(EVO_STAGES.length - 1, p.evoStage))
     : (EVO_FROM_LEGACY[p.stage] ?? 0);
 
+function criterionDestination(criterion) {
+  const text = criterion.toLowerCase();
+  if (/committee|memo|board resolution|scale plan/.test(text)) {
+    return { view: "committee", label: "Open Investment Committee" };
+  }
+  if (/regulatory|risk|technical|feasibility|cac|ltv|economics|mitigation/.test(text)) {
+    return { view: "diligence", label: "Open due diligence" };
+  }
+  if (/agreement|checklist|evidence|interview|prototype|experiment|dashboard|artefact/.test(text)) {
+    return { view: "ir", anchor: "document-vault", label: "Open the Document Vault" };
+  }
+  return { view: "owner", label: "Open initiative details" };
+}
+
 // ── GATE REVIEW MODAL ──────────────────────────────────────────────────────────
 
-function GateReviewModal({ item, fromIdx, context, onConfirm, onClose }) {
+function GateReviewModal({ item, fromIdx, context, onConfirm, onClose, onNavigateTo, onSelectIdea }) {
   const toIdx = fromIdx + 1;
   const stage = EVO_STAGES[fromIdx];
   const next  = EVO_STAGES[toIdx];
@@ -136,7 +161,21 @@ function GateReviewModal({ item, fromIdx, context, onConfirm, onClose }) {
               }}
             >
               <span style={{ fontWeight: 900 }}>{r.ok ? "✓" : "✗"}</span>
-              {r.label}
+              <span style={{ flex: 1 }}>{r.label}</span>
+              {!r.ok && r.action && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    if (r.destination === "owner") onSelectIdea(item);
+                    else if (r.destination === "vault") onNavigateTo("ir", "document-vault");
+                    else onNavigateTo(r.destination);
+                  }}
+                  style={{ border: 0, background: "transparent", color: "var(--accent)", cursor: "pointer", font: "inherit", fontWeight: 800, textDecoration: "underline", textUnderlineOffset: 3, textAlign: "right", flexShrink: 0 }}
+                >
+                  {r.action} ↗
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -149,26 +188,42 @@ function GateReviewModal({ item, fromIdx, context, onConfirm, onClose }) {
 
         <div style={{ ...lbl }}>Go / No-Go criteria — {stage.name}</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 16 }}>
-          {stage.gate.map((c, i) => (
-            <label
+          {stage.gate.map((c, i) => {
+            const destination = criterionDestination(c);
+            return (
+            <div
               key={i}
               style={{
-                display: "flex", gap: 10, alignItems: "flex-start", cursor: "pointer",
+                display: "flex", gap: 10, alignItems: "flex-start",
                 background: checks[i] ? "var(--accentBg)" : "var(--inputBg)",
                 border: `1px solid ${checks[i] ? "var(--accentBorder)" : "var(--inputBorder)"}`,
                 borderRadius: 10, padding: "10px 12px", fontSize: 13, lineHeight: 1.45,
                 color: checks[i] ? "var(--text)" : "var(--textMuted)", transition: "all 0.15s",
               }}
             >
-              <input
-                type="checkbox"
-                checked={checks[i]}
-                onChange={() => setChecks((prev) => prev.map((v, j) => (j === i ? !v : v)))}
-                style={{ marginTop: 2, accentColor: "#F97316" }}
-              />
-              {c}
-            </label>
-          ))}
+              <label style={{ display: "flex", gap: 10, alignItems: "flex-start", cursor: "pointer", flex: 1 }}>
+                <input
+                  type="checkbox"
+                  checked={checks[i]}
+                  onChange={() => setChecks((prev) => prev.map((v, j) => (j === i ? !v : v)))}
+                  style={{ marginTop: 2, accentColor: "#F97316" }}
+                />
+                {c}
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  if (destination.view === "owner") onSelectIdea(item);
+                  else onNavigateTo(destination.view, destination.anchor);
+                }}
+                style={{ border: 0, background: "transparent", color: "var(--accent)", cursor: "pointer", font: "inherit", fontWeight: 800, textDecoration: "underline", textUnderlineOffset: 3, textAlign: "right", flexShrink: 0 }}
+              >
+                {destination.label} ↗
+              </button>
+            </div>
+            );
+          })}
         </div>
 
         <div style={{ ...lbl }}>Evidence / decision note (optional)</div>
@@ -196,7 +251,7 @@ function GateReviewModal({ item, fromIdx, context, onConfirm, onClose }) {
 
 // ── PIPELINE CARD ──────────────────────────────────────────────────────────────
 
-function PipelineCard({ item, idx, isEditor, onOpen, onForward, onBack, onEdit }) {
+function PipelineCard({ item, idx, isEditor, onOpen, onForward, onBack }) {
   const [hov, setHov] = useState(false);
   const rag = RAG_META[item.rag] || RAG_META.Amber;
   const stalled = (item.daysInStage ?? 0) > 90;
@@ -242,10 +297,10 @@ function PipelineCard({ item, idx, isEditor, onOpen, onForward, onBack, onEdit }
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid var(--cardBorder)", paddingTop: 9 }}>
         <div style={{ fontSize: 11, color: "var(--textMuted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-          {item.lead && item.lead !== "—" ? item.lead : "Unassigned"}
+          {item.leadName && item.leadName !== "—" ? item.leadName : "Unassigned"}
           {stalled && <span style={{ color: "var(--danger)", fontWeight: 700 }}> · {item.daysInStage}d in stage</span>}
         </div>
-        {isEditor && (
+        {isEditor && (item.phase || "").toLowerCase() !== "sunsetted" && (
           <div style={{ display: "flex", gap: 4, flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
             {idx > 0 && (
               <button title="Move back one stage" onClick={() => onBack(item, idx)}
@@ -259,10 +314,6 @@ function PipelineCard({ item, idx, isEditor, onOpen, onForward, onBack, onEdit }
                 ›
               </button>
             )}
-            <button title="Edit this venture" onClick={() => onEdit?.(item)}
-              style={{ background: "var(--inputBg)", border: "1px solid var(--inputBorder)", borderRadius: 6, width: 24, height: 24, cursor: "pointer", color: "var(--textMuted)", fontSize: 11, fontWeight: 700 }}>
-              ✎
-            </button>
           </div>
         )}
       </div>
@@ -272,35 +323,14 @@ function PipelineCard({ item, idx, isEditor, onOpen, onForward, onBack, onEdit }
 
 // ── MAIN VIEW ──────────────────────────────────────────────────────────────────
 
-/** Editable fields for a venture in the pipeline. */
-const VENTURE_FIELDS = [
-  { key: "name",            label: "Venture",         type: "text" },
-  { key: "sector",          label: "Sector",          type: "text" },
-  { key: "lead",            label: "Lead",            type: "text" },
-  { key: "rag",             label: "RAG",             type: "select", options: ["Green", "Amber", "Red"] },
-  { key: "ragDriver",       label: "RAG driver",      type: "text" },
-  { key: "capitalDeployed", label: "Capital deployed", type: "money" },
-  { key: "capitalNeeded",   label: "Capital needed",  type: "money" },
-  { key: "burnRate",        label: "Burn rate",       type: "money" },
-  { key: "revenueMTD",      label: "Revenue MTD",     type: "money" },
-  { key: "daysInStage",     label: "Days in stage",   type: "number" },
-  { key: "nextStep",        label: "Next step",       type: "longtext" },
-  { key: "milestones",      label: "Milestones",      type: "longtext" },
-  { key: "valueDrivers",    label: "Value drivers",   type: "longtext" },
-];
-
 export default function PipelineView({
-  portfolio, diligence = [], icMemos = [], documents = [],
-  isEditor, isSuperAdmin, isMobile, onSelectIdea, onUpdate, onGatePassed, onDelete,
+  portfolio, diligence = [], icMemos = [], documents = [], initiativeOwners = [],
+  isEditor, onSelectIdea, onNavigateTo, onMoveStage, onGatePassed,
 }) {
   const [search, setSearch]   = useState("");
   const [fSector, setFSector] = useState("All");
-  const [sort, setSort]       = useState("name");
-  const [stagePages, setStagePages] = useState({});
   const [gateReview, setGateReview] = useState(null); // { item, fromIdx }
   const [showRules, setShowRules]   = useState(false);
-  const [editingItem, setEditingItem] = useState(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const sectors = useMemo(
     () => ["All", ...new Set(portfolio.map((p) => p.sector).filter(Boolean))],
@@ -315,22 +345,16 @@ export default function PipelineView({
     );
   });
 
-  const columns = EVO_STAGES.map((_, i) => filtered
-    .filter((p) => evoIndexOf(p) === i)
-    .sort((a, b) => sort === "capital"
-      ? (Number(b.capitalNeeded) || 0) - (Number(a.capitalNeeded) || 0)
-      : String(a.name || "").localeCompare(String(b.name || ""))));
-  const columnPages = columns.map((items, index) => {
-    const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
-    const page = Math.min(stagePages[index] || 0, pageCount - 1);
-    return { page, pageCount, items: items.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE) };
-  });
-  useEffect(() => { setStagePages({}); }, [search, fSector, sort]);
+  const columns = EVO_STAGES.map((_, i) => filtered.filter((p) => evoIndexOf(p) === i));
   const totalNeeded = filtered.reduce((s, p) => s + (p.capitalNeeded || 0), 0);
 
   const moveTo = async (item, toIdx, note, gatePassed) => {
-    const changes = { evoStage: toIdx, stage: EVO_STAGES[toIdx].legacy };
-    await onUpdate(item._id || item.id, changes);
+    await onMoveStage({
+      id: item._id || item.id,
+      toEvoStage: toIdx,
+      gateConfirmed: gatePassed,
+      note,
+    });
     if (gatePassed && onGatePassed) {
       onGatePassed({
         venture: item.name,
@@ -372,10 +396,6 @@ export default function PipelineView({
           />
           <select value={fSector} onChange={(e) => setFSector(e.target.value)} style={{ ...IS, width: 160, padding: "8px 12px", fontSize: 13 }}>
             {sectors.map((s) => <option key={s} value={s}>{s === "All" ? "All sectors" : s}</option>)}
-          </select>
-          <select aria-label="Sort initiatives" value={sort} onChange={(e) => setSort(e.target.value)} style={{ ...IS, width: "auto", padding: "8px 12px", fontSize: 13 }}>
-            <option value="name">Name A–Z</option>
-            <option value="capital">Highest capital needed</option>
           </select>
           <button style={btn(false, false, true)} onClick={() => setShowRules((r) => !r)}>
             {showRules ? "Hide kill rules" : "Kill rules"}
@@ -435,7 +455,7 @@ export default function PipelineView({
                     No initiatives at {stage.name}.
                   </div>
                 ) : (
-                  columnPages[i].items.map((item) => (
+                  columns[i].map((item) => (
                     <PipelineCard
                       key={item._id || item.id}
                       item={item}
@@ -444,18 +464,9 @@ export default function PipelineView({
                       onOpen={onSelectIdea}
                       onForward={handleForward}
                       onBack={handleBack}
-                      onEdit={setEditingItem}
                     />
                   ))
                 )}
-              </div>
-              <div style={{ padding: "0 10px 8px" }}>
-                <Pagination
-                  page={columnPages[i].page}
-                  pageCount={columnPages[i].pageCount}
-                  itemCount={columns[i].length}
-                  onPageChange={(page) => setStagePages((previous) => ({ ...previous, [i]: page }))}
-                />
               </div>
 
               {/* Gate footer */}
@@ -468,56 +479,14 @@ export default function PipelineView({
         </div>
       </div>
 
-      {/* ── Inline editor for the card whose pencil was pressed ── */}
-      {editingItem && (
-        <div style={{
-          marginTop: 18, background: "var(--card)", border: "1px solid var(--cardBorder)",
-          borderRadius: 16, boxShadow: "var(--cardShadowSm)", padding: "4px 24px 20px",
-        }}>
-          <RecordForm
-            embedded
-            title={`Edit ${editingItem.name}`}
-            fields={VENTURE_FIELDS}
-            initial={editingItem}
-            isMobile={isMobile}
-            onCancel={() => { setEditingItem(null); setConfirmDelete(false); }}
-            onSave={async (payload) => {
-              await onUpdate?.(editingItem._id ?? editingItem.id, payload);
-              setEditingItem(null);
-            }}
-          />
-          {isSuperAdmin && onDelete && (
-            <div style={{ borderTop: "1px solid var(--cardBorder)", paddingTop: 14, marginTop: 6, display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {confirmDelete ? (
-                <>
-                  <span style={{ fontSize: 12.5, color: "var(--danger)", alignSelf: "center" }}>
-                    Delete {editingItem.name} permanently?
-                  </span>
-                  <button onClick={async () => {
-                            await onDelete(editingItem._id ?? editingItem.id);
-                            setConfirmDelete(false); setEditingItem(null);
-                          }}
-                          style={{ ...btn(false), color: "var(--danger)", borderColor: "var(--danger)" }}>
-                    Confirm
-                  </button>
-                  <button onClick={() => setConfirmDelete(false)} style={btn(false)}>Cancel</button>
-                </>
-              ) : (
-                <button onClick={() => setConfirmDelete(true)} style={{ ...btn(false), color: "var(--danger)" }}>
-                  Delete venture
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
       {/* ── Gate review modal ── */}
       {gateReview && (
         <GateReviewModal
           item={gateReview.item}
           fromIdx={gateReview.fromIdx}
-          context={{ diligence, icMemos, documents }}
+          context={{ diligence, icMemos, documents, initiativeOwners }}
+          onNavigateTo={onNavigateTo}
+          onSelectIdea={onSelectIdea}
           onClose={() => setGateReview(null)}
           onConfirm={async (note) => {
             const { item, fromIdx } = gateReview;

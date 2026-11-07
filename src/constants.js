@@ -32,6 +32,14 @@ export const STAGES = [
   "Venture/Platform (Invested)",
 ];
 
+export const PHASES_BY_STAGE = {
+  "Idea": ["Sourcing", "Triage"],
+  "Pretotype": ["Predevelopment", "In development", "Sunsetted"],
+  "MVP": ["Predevelopment", "In development", "Live", "Sunsetted"],
+  "Venture/Platform (Built)": ["In development", "Live", "Sunsetted"],
+  "Venture/Platform (Invested)": ["In development", "Live", "Sunsetted"],
+};
+
 // ── STAGE METADATA ─────────────────────────────────────────────────────────────
 
 /**

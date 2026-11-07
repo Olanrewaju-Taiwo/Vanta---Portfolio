@@ -245,9 +245,9 @@ function IdeaCard({ idea, meta, idx, total, onSelect, isSunset }) {
             padding: "2px 8px", borderRadius: 20,
           }}>Sunsetted</span>
         )}
-        {idea.lead && (
+        {(idea.leadName || idea.lead) && (
           <span style={{ fontSize: 11, color: "var(--textDim)" }}>
-            {idea.lead}
+            {idea.leadName || idea.lead}
           </span>
         )}
         {idea.capitalDeployed > 0 && (
@@ -375,7 +375,7 @@ function Spotlight({ stories, onSelect }) {
               <RagDot rag={idea.rag} size={13} />
 
             </span>
-            {idea.lead && <span style={{ fontSize: 11, color: "var(--textDim)" }}>{idea.lead}</span>}
+            {(idea.leadName || idea.lead) && <span style={{ fontSize: 11, color: "var(--textDim)" }}>{idea.leadName || idea.lead}</span>}
           </div>
 
           {idea.milestones && (
@@ -551,7 +551,7 @@ function AttentionTile({ icon, iconColor, title, sub, onClick, dashed }) {
 export default function Dashboard({
   portfolio, bank, dark, decisions, actions,
   onSelectIdea, onNav, onImport, isMobile, bp, isAdmin, isEditor,
-  isSuperAdmin = false, onDeleteItem, onMoveToBank,
+  onDeleteItem,
 }) {
   const canEdit = isAdmin || isEditor;
   const isTablet = bp === "tablet";
@@ -674,7 +674,7 @@ export default function Dashboard({
                   Active Portfolio — {portfolio.length} items
                 </div>
                 <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 2 }}>
-                  Select items to move to bank or permanently delete
+                  Select items to permanently delete
                 </div>
               </div>
               <button
@@ -711,10 +711,7 @@ export default function Dashboard({
                     </div>
                   </div>
                   <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                    <button onClick={() => onMoveToBank(p)} style={{ ...btn(false), fontSize: 12, padding: "4px 12px" }}>
-                      → Bank
-                    </button>
-                    {isSuperAdmin && <button
+                    <button
                       onClick={async () => {
                         const ok = await confirmDialog({
                           title: "Delete initiative?",
@@ -724,7 +721,7 @@ export default function Dashboard({
                         if (ok) onDeleteItem(p._id || p.id);
                       }}
                       style={{ ...btn(false, true), fontSize: 12, padding: "4px 12px" }}
-                    >Delete</button>}
+                    >Delete</button>
                   </div>
                 </div>
               ))}
@@ -739,10 +736,6 @@ export default function Dashboard({
                   {mgrSelected.size} selected
                 </span>
                 <button
-                  onClick={() => { [...mgrSelected].forEach((id) => { const p = portfolio.find((x) => x.id === id); if (p) onMoveToBank(p); }); setMgrSelected(new Set()); }}
-                  style={{ ...btn(false), fontSize: 13 }}
-                >Move all to Bank</button>
-                {isSuperAdmin && <button
                   onClick={async () => {
                     const ok = await confirmDialog({
                       title: `Delete ${mgrSelected.size} initiatives?`,
@@ -752,7 +745,7 @@ export default function Dashboard({
                     if (ok) { [...mgrSelected].forEach((id) => onDeleteItem(id)); setMgrSelected(new Set()); setShowManager(false); }
                   }}
                   style={{ ...btn(false, true), fontSize: 13 }}
-                >Delete selected</button>}
+                >Delete selected</button>
               </div>
             )}
           </div>

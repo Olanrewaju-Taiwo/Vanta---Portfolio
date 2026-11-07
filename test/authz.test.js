@@ -53,6 +53,7 @@ function makeCtx({ users = [], userRoles = [] } = {}) {
           },
           first: async () => run(filters)[0] ?? null,
           collect: async () => run(filters),
+          take: async (limit) => run(filters).slice(0, limit),
         });
         return build([]);
       },
@@ -95,8 +96,8 @@ describe("removed users clear no other gate", () => {
   it.each([
     ["requireAdmin", requireAdmin, /admin only/],
     ["requireSuperAdmin", requireSuperAdmin, /super admin only/],
-    ["requireEditor", requireEditor, /workspace\.edit permission required/],
-    ["requireAssessorOrEditor", requireAssessorOrEditor, /assess\.submit permission required/],
+    ["requireEditor", requireEditor, /edit permission required/],
+    ["requireAssessorOrEditor", requireAssessorOrEditor, /assess.submit permission required/],
   ])("%s rejects them", async (_label, guard, message) => {
     await expect(guard(removed())).rejects.toThrow(message);
   });

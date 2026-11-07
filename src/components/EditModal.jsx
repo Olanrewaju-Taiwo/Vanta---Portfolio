@@ -21,7 +21,7 @@
 import React, { useMemo, useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
-import { STAGES } from "../constants.js";
+import { EVO_STAGES, PHASES_BY_STAGE } from "../constants.js";
 import { IS, lbl, btn } from "../styles.js";
 
 // ── EDITABLE DROPDOWN OPTIONS ──────────────────────────────────────────────────
@@ -29,9 +29,7 @@ import { IS, lbl, btn } from "../styles.js";
 // field's options are customised they live in the Convex appConfig row
 // "fieldOptions" and override these defaults everywhere, instantly.
 const DEFAULT_FIELD_OPTIONS = {
-  phase:     ["IC", "In-development", "Live", "Sunsetted", "Reserved", "Awaiting Review"],
   ragDriver: ["Product", "Tech", "GTM", "People", "Legal/Regulatory", "Other"],
-  source:    ["internal", "external"],
 };
 
 const miniBtn = (active) => ({
@@ -156,7 +154,7 @@ function EditableSelect({ field, label, value, onChange, options, onSaveOptions,
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
-export default function EditModal({ idea, dark, isMobile, onSave, onClose }) {
+export default function EditModal({ idea, dark, isMobile, onSave, onClose, initiativeOwners = [] }) {
   // Draft copy of the initiative — all edits happen here before saving
   const [draft,  setDraft]  = useState({ ...idea });
   const [saving, setSaving] = useState(false);
@@ -180,6 +178,11 @@ export default function EditModal({ idea, dark, isMobile, onSave, onClose }) {
     setErr(String(m).includes("Forbidden")
       ? "Only super admins can edit dropdown options."
       : "Could not save options: " + m);
+  const isSourceLocked = (field) =>
+    Object.prototype.hasOwnProperty.call(idea.sourceSnapshot?.fields || {}, field);
+  const phaseStage = typeof idea.evoStage === "number"
+    ? EVO_STAGES[idea.evoStage]?.legacy || idea.stage
+    : idea.stage;
 
   /** Editable-options dropdown bound to a draft field. */
   const ES = (field, label) => (
@@ -199,7 +202,7 @@ export default function EditModal({ idea, dark, isMobile, onSave, onClose }) {
   // Returns a labelled form control (input, textarea, or select)
   const F = (field, label, type = "text", options) => (
     <div key={field}>
-      <label style={lbl}>{label}</label>
+      <label style={lbl}>{label}{isSourceLocked(field) ? " · Original submission (locked)" : ""}</label>
       {options ? (
         // Dropdown select for fields with a fixed set of allowed values
         <select
@@ -207,6 +210,7 @@ export default function EditModal({ idea, dark, isMobile, onSave, onClose }) {
           onChange={(e) =>
             setDraft((d) => ({ ...d, [field]: e.target.value }))
           }
+          disabled={isSourceLocked(field)}
           style={{ ...IS, resize: "none", cursor: "pointer" }}
         >
           {draft[field] != null && draft[field] !== "" && !options.includes(draft[field]) && (
@@ -225,6 +229,7 @@ export default function EditModal({ idea, dark, isMobile, onSave, onClose }) {
           onChange={(e) =>
             setDraft((d) => ({ ...d, [field]: e.target.value }))
           }
+          disabled={isSourceLocked(field)}
           style={{ ...IS, minHeight: 70 }}
         />
       ) : (
@@ -241,6 +246,7 @@ export default function EditModal({ idea, dark, isMobile, onSave, onClose }) {
                   : e.target.value,
             }))
           }
+          disabled={isSourceLocked(field)}
           style={{ ...IS, resize: "none" }}
         />
       )}
@@ -344,8 +350,21 @@ export default function EditModal({ idea, dark, isMobile, onSave, onClose }) {
               {F("origination",   "Origination channel")}
               {F("inceptionYear", "Inception year", "number")}
               {F("sector",        "Sector / Theme")}
-              {F("lead",          "Lead")}
-              {ES("source",       "Source")}
+              <div>
+                <label style={lbl}>Lead</label>
+                <select
+                  value={initiativeOwners.some((owner) => owner.email === String(draft.lead || "").toLowerCase()) ? String(draft.lead).toLowerCase() : ""}
+                  onChange={(event) => setDraft((current) => ({ ...current, lead: event.target.value }))}
+                  style={{ ...IS, cursor: "pointer" }}
+                >
+                  <option value="">
+                    {draft.lead && !initiativeOwners.some((owner) => owner.email === String(draft.lead).toLowerCase())
+                      ? `Legacy owner: ${draft.lead} — select an onboarded member`
+                      : "Select an onboarded team member"}
+                  </option>
+                  {initiativeOwners.map((owner) => <option key={owner.email} value={owner.email}>{owner.name}</option>)}
+                </select>
+              </div>
             </div>
           </div>
 
@@ -360,8 +379,7 @@ export default function EditModal({ idea, dark, isMobile, onSave, onClose }) {
               Stage & Status
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-              {F("stage",            "Stage",             undefined, STAGES)}
-              {ES("phase",           "Phase")}
+              {F("phase",           "Phase", undefined, PHASES_BY_STAGE[phaseStage] || ["Sunsetted"])}
               {F("rag",              "RAG Status",        undefined, ["Green", "Amber", "Red"])}
               {ES("ragDriver",       "RAG Driver")}
               {F("rating",           "Rating (1–5)",      "number")}

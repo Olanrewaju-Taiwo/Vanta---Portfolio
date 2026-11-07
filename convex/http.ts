@@ -152,14 +152,14 @@ function apiRoute(path: string, scope: "read" | "write", handle: (ctx: any, req:
  * echo back.
  *
  * Register two triggers on the idea board, both pointing at this URL:
- *   "When an item is created"          → creates the idea
+ *   "When an item is created"          → creates the venture
  *   "When a column value changes"      → fills in the form answers
  * The second one matters. Monday creates a form item before it writes the
  * answers, so creation alone can arrive empty. All other event types are
  * acknowledged and ignored.
  *
- * Ideas land in the Idea Bank, awaiting assessment. The assessment queue
- * reads this state independently of the portfolio pipeline.
+ * Ideas land in the Pipeline at Sourcing, awaiting assessment — not the Idea
+ * Bank, which is where set-aside ideas go.
  */
 http.route({
   path: "/integrations/monday",
@@ -218,7 +218,7 @@ http.route({
 
     if (token && itemId) {
       const query =
-        "query ($ids: [ID!]) { items (ids: $ids) { name column_values { text column { title } } } }";
+        "query ($ids: [ID!]) { items (ids: $ids) { name column_values { text value column { title } } } }";
       const fetchItem = async () => {
         const resp = await fetch("https://api.monday.com/v2", {
           method: "POST",
@@ -251,6 +251,13 @@ http.route({
             const raw   = String(cv?.column?.title ?? "");
             const title = raw.toLowerCase();
             const text  = String(cv?.text ?? "").trim();
+            const rawValue = String(cv?.value ?? "").trim();
+            if (/file|attachment|document|deck/.test(title)) {
+              const urls = [text, ...(rawValue.match(/https?:\/\/[^"\s\\]+/g) ?? [])];
+              for (const url of urls) {
+                if (/^https?:\/\//i.test(url) && !files.includes(url)) files.push(url);
+              }
+            }
             if (!text || !title) continue;
 
             // Order matters: the specific patterns have to be tested before the
@@ -286,7 +293,9 @@ http.route({
             else if (/link to assessment/.test(title))               fields.phaseGateLink = text;
             else if (/node coordinator/.test(title))                 fields.lead = text;
             else if (/^status$/.test(title))                         statusText = text;
-            else if (/upload file|^files?$/.test(title))             files.push(text);
+            else if (/file|attachment|document|deck/.test(title)) {
+              if (!/^https?:\/\//i.test(text)) files.push(text);
+            }
             else if (/additional details/.test(title))               extras.push(text);
             else                                                     extras.push(`${raw}: ${text}`);
           }

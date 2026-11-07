@@ -3,8 +3,7 @@ import type { MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { findMembershipByEmail, requirePermission, requireSuperAdmin, validatePermissions } from "./authz";
-import { defaultPermissionsForRole } from "./permissionCatalog";
+import { findMembershipByEmail, requireAuth, requireAdmin, requireSuperAdmin } from "./authz";
 
 export const getCurrentRole = query({
   args: {},
@@ -20,7 +19,7 @@ export const getCurrentRole = query({
 export const list = query({
   args: {},
   handler: async (ctx) => {
-    await requirePermission(ctx, "team.view");
+    await requireAdmin(ctx);
     return await ctx.db.query("userRoles").collect();
   },
 });
@@ -28,7 +27,7 @@ export const list = query({
 export const listAssessors = query({
   args: {},
   handler: async (ctx) => {
-    await requirePermission(ctx, "assess.view");
+    await requireAuth(ctx);
     return await ctx.db
       .query("userRoles")
       .withIndex("by_isAssessor", (q) => q.eq("isAssessor", true))
@@ -36,10 +35,25 @@ export const listAssessors = query({
   },
 });
 
+export const listInitiativeOwners = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireEditor(ctx);
+    const members = await ctx.db.query("userRoles").take(1000);
+    const users = await ctx.db.query("users").take(1000);
+    return members.flatMap((member) => {
+      const email = member.email.trim().toLowerCase();
+      const user = users.find((row) => row.email?.trim().toLowerCase() === email);
+      if (!email || !user) return [];
+      return [{ email, name: member.name?.trim() || user.name?.trim() || email }];
+    });
+  },
+});
+
 export const getByEmail = query({
   args: { email: v.string() },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "team.view");
+    await requireAdmin(ctx);
     return await findMembershipByEmail(ctx.db, args.email);
   },
 });
@@ -50,35 +64,37 @@ export const set = mutation({
     role:       v.union(v.literal("superAdmin"), v.literal("admin"), v.literal("viewer")),
     name:       v.optional(v.string()),
     isAssessor: v.optional(v.boolean()),
+    permissions: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
     await requireSuperAdmin(ctx);
     const email = args.email.trim().toLowerCase();
     // Viewers are never assessors — enforce server-side regardless of what was sent
     const isAssessor = args.role === "viewer" ? false : (args.isAssessor ?? false);
-    const permissions = defaultPermissionsForRole(args.role, isAssessor);
     const existing = await findMembershipByEmail(ctx.db, email);
     if (existing) {
-      const patch: Record<string, unknown> = { email, role: args.role, isAssessor, permissions };
+      const patch: Record<string, unknown> = { email, role: args.role, isAssessor };
       if (args.name !== undefined) patch.name = args.name;
+      if (args.permissions !== undefined) patch.permissions = args.permissions;
       await ctx.db.patch(existing._id, patch);
     } else {
       await ctx.db.insert("userRoles", {
-        email, role: args.role, isAssessor, permissions,
+        email, role: args.role, isAssessor,
         ...(args.name ? { name: args.name } : {}),
+        ...(args.permissions !== undefined ? { permissions: args.permissions } : {}),
       });
     }
   },
 });
 
-/** Apply an explicit allow-list immediately; only super admins can assign rights. */
+/** Apply an explicit allow-list immediately. Super admins retain full access. */
 export const setPermissions = mutation({
   args: { email: v.string(), permissions: v.array(v.string()) },
   handler: async (ctx, args) => {
     await requireSuperAdmin(ctx);
-    const member = await findMembershipByEmail(ctx.db, args.email.trim().toLowerCase());
+    const member = await findMembershipByEmail(ctx.db, args.email);
     if (!member) throw new Error("Team member not found");
-    await ctx.db.patch(member._id, { permissions: validatePermissions(args.permissions, member.role) });
+    await ctx.db.patch(member._id, { permissions: [...new Set(args.permissions)] });
   },
 });
 
@@ -96,21 +112,9 @@ export const invite = mutation({
     const isAssessor = args.role === "viewer" ? false : (args.isAssessor ?? false);
     const existing = await findMembershipByEmail(ctx.db, email);
     if (existing) {
-      const sameAccessLevel = existing.role === args.role && Boolean(existing.isAssessor) === isAssessor;
-      const permissions = sameAccessLevel
-        ? existing.permissions
-        : defaultPermissionsForRole(args.role, isAssessor);
-      await ctx.db.patch(existing._id, {
-        email, role: args.role, isAssessor,
-        ...(permissions ? { permissions } : {}),
-        ...(args.name?.trim() ? { name: args.name.trim() } : {}),
-      });
+      await ctx.db.patch(existing._id, { email, role: args.role, isAssessor, ...(args.name?.trim() ? { name: args.name.trim() } : {}) });
     } else {
-      await ctx.db.insert("userRoles", {
-        email, role: args.role, isAssessor,
-        permissions: defaultPermissionsForRole(args.role, isAssessor),
-        ...(args.name?.trim() ? { name: args.name.trim() } : {}),
-      });
+      await ctx.db.insert("userRoles", { email, role: args.role, isAssessor, ...(args.name?.trim() ? { name: args.name.trim() } : {}) });
     }
 
     // Revoke every still-usable invitation (pending or delivery-failed) so

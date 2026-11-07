@@ -3,8 +3,25 @@
  * packs), optionally linked to a venture. Standard CRUD via makeCrud; every
  * write emits onto the event bus.
  */
-import { makeCrud } from "./lib_crud";
+import { query } from "./_generated/server";
+import { LIST_CAP, makeCrud } from "./lib_crud";
+import { requireAuth } from "./authz";
 
-export const { list, add, update, remove, bulkImport } = makeCrud("documents", "document", "name", {
-  view: "documents.view", manage: "documents.manage", import: "data.import",
+const crud = makeCrud("documents", "document", "name");
+
+export const list = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAuth(ctx);
+    let rows = await ctx.db.query("documents").take(LIST_CAP + 1);
+    if (rows.length > LIST_CAP) {
+      console.warn(`[documents] exceeded ${LIST_CAP} rows on a full-list read; showing the first ${LIST_CAP}.`);
+      rows = rows.slice(0, LIST_CAP);
+    }
+    return await Promise.all(rows.map(async (row) => (
+      row.fileId ? { ...row, fileUrl: await ctx.storage.getUrl(row.fileId) } : row
+    )));
+  },
 });
+
+export const { add, update, remove, bulkImport } = crud;

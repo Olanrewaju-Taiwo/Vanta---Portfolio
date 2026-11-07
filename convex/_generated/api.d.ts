@@ -62,6 +62,7 @@ import type * as search from "../search.js";
 import type * as seed from "../seed.js";
 import type * as seedOps from "../seedOps.js";
 import type * as services from "../services.js";
+import type * as sourceSnapshot from "../sourceSnapshot.js";
 import type * as stagePosition from "../stagePosition.js";
 import type * as userInvites from "../userInvites.js";
 import type * as userRoles from "../userRoles.js";
@@ -128,6 +129,7 @@ declare const fullApi: ApiFromModules<{
   seed: typeof seed;
   seedOps: typeof seedOps;
   services: typeof services;
+  sourceSnapshot: typeof sourceSnapshot;
   stagePosition: typeof stagePosition;
   userInvites: typeof userInvites;
   userRoles: typeof userRoles;

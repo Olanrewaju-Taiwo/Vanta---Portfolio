@@ -20,6 +20,7 @@
 import { internalMutation } from "./_generated/server";
 import { v } from "convex/values";
 import { LIST_CAP, emitEvent } from "./lib_crud";
+import { captureSourceSnapshot } from "./sourceSnapshot";
 
 /**
  * File an externally-submitted idea into the Pipeline at Sourcing.
@@ -67,29 +68,39 @@ export const ingestIdea = internalMutation({
       // usually carries more detail than the first pass. Fill blanks rather
       // than overwrite, so anything a reviewer has typed in Vanta survives.
       const patch: Record<string, unknown> = {};
-      const existingName = String((existing as Record<string, unknown>).name ?? "");
-      if (
-        /^(incoming form answer|new item|untitled)$/i.test(existingName) &&
-        name &&
-        !/^(incoming form answer|new item|untitled)$/i.test(name)
-      ) {
-        patch.name = name;
-      }
       for (const [k, val] of Object.entries(args.fields ?? {})) {
         if (val === undefined || val === null || val === "") continue;
         if ((existing as Record<string, unknown>)[k]) continue;
         patch[k] = val;
       }
       if (args.itemId && !existing.externalItemId) patch.externalItemId = args.itemId;
-      if (args.boardId && !existing.externalBoardId) patch.externalBoardId = args.boardId;
-      if (args.url && !existing.externalUrl) patch.externalUrl = args.url;
+      if (!existing.sourceSnapshot) {
+        patch.sourceSnapshot = captureSourceSnapshot({
+          ...existing,
+          ...patch,
+          source: "external",
+          submissionType: args.source,
+          externalItemId: args.itemId ?? existing.externalItemId,
+          externalBoardId: args.boardId ?? existing.externalBoardId,
+          externalUrl: args.url ?? existing.externalUrl,
+        });
+      }
       if (Object.keys(patch).length) await ctx.db.patch(existing._id, patch);
       return { status: "duplicate", id: existing._id, enriched: Object.keys(patch).length };
     }
 
-    const id = await ctx.db.insert("portfolio", {
+    const sourceFields = {
       name,
       ...args.fields,
+      source: "external",
+      submissionType: args.source,
+      externalItemId: args.itemId,
+      externalBoardId: args.boardId,
+      externalUrl: args.url,
+    };
+    const id = await ctx.db.insert("portfolio", {
+      ...sourceFields,
+      sourceSnapshot: captureSourceSnapshot(sourceFields),
 
       /**
        * A submission lands in the Idea Bank, not the portfolio.
@@ -122,11 +133,6 @@ export const ingestIdea = internalMutation({
       assessmentStatus: "not_assessed",
       rag:              "Amber",
 
-      source:           "external",
-      submissionType:   args.source,
-      externalItemId:   args.itemId,
-      externalBoardId:  args.boardId,
-      externalUrl:      args.url,
       ingestedAt:       Date.now(),
     });
 

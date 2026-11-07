@@ -56,6 +56,8 @@ export default defineSchema({
     role:       v.union(v.literal("superAdmin"), v.literal("admin"), v.literal("viewer")),
     name:       v.optional(v.string()),
     isAssessor: v.optional(v.boolean()),
+    // An explicit per-user allow-list. Undefined preserves the role defaults
+    // for existing members; once set, changes apply on the next request.
     permissions: v.optional(v.array(v.string())),
   })
     .index("by_email", ["email"])
@@ -245,6 +247,7 @@ export default defineSchema({
     // Provenance for items pushed in by an external tool. The item id is the
     // only stable handle Monday gives us: names get edited on both sides, so
     // deduping on name alone re-imports an item the moment someone renames it.
+    sourceSnapshot:    v.optional(v.any()),
     externalItemId:    v.optional(v.string()),
     externalBoardId:   v.optional(v.string()),
     externalUrl:       v.optional(v.string()),
