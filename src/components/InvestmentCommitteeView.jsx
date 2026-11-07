@@ -27,6 +27,7 @@ import { fmt } from "../utils.js";
 import { card, lbl, btn, IS } from "../styles.js";
 import { RecordForm } from "./RecordManager.jsx";
 import { guard } from "../toast.js";
+import Pagination, { usePaginatedItems } from "./ui/Pagination.jsx";
 
 const norm = (s) => (s || "").toLowerCase().trim();
 
@@ -309,6 +310,9 @@ export default function InvestmentCommitteeView({ portfolio, diligence, isEditor
   const memos = (memosRaw ?? []).map((m) => ({ ...m, id: m._id }));
   const [selectedId, setSelectedId] = useState(null);
   const [adding, setAdding] = useState(false);
+  const [memoSearch, setMemoSearch] = useState("");
+  const [memoStatus, setMemoStatus] = useState("");
+  const [memoSort, setMemoSort] = useState("recent");
   const [draft, setDraft] = useState({
     venture: "", title: "", amountRequested: 0, tranche: "Build Tranche (₦20–80m)",
     summary: "", recommendation: "", status: "Draft",
@@ -320,6 +324,15 @@ export default function InvestmentCommitteeView({ portfolio, diligence, isEditor
     return m;
   }, [allVotes]);
 
+  const filteredMemos = memos
+    .filter((memo) => !memoStatus || memo.status === memoStatus)
+    .filter((memo) => !memoSearch.trim() || `${memo.venture} ${memo.title}`.toLowerCase().includes(memoSearch.trim().toLowerCase()))
+    .sort((a, b) => memoSort === "amount"
+      ? (b.amountRequested || 0) - (a.amountRequested || 0)
+      : memoSort === "venture"
+        ? (a.venture || "").localeCompare(b.venture || "")
+        : b._creationTime - a._creationTime);
+  const memoPagination = usePaginatedItems(filteredMemos, `${memoSearch}|${memoStatus}|${memoSort}`);
   const selected = memos.find((m) => m._id === selectedId);
   if (selected) {
     return (
@@ -415,6 +428,18 @@ export default function InvestmentCommitteeView({ portfolio, diligence, isEditor
 
       {/* ── Memo table ── */}
       <div style={{ ...card, padding: 0, overflow: "hidden" }}>
+        <div style={{ display: "flex", gap: 8, padding: 12, flexWrap: "wrap", borderBottom: "1px solid var(--cardBorder)" }}>
+          <input aria-label="Search investment memos" style={{ ...IS, maxWidth: 260 }} value={memoSearch} onChange={(e) => setMemoSearch(e.target.value)} placeholder="Search venture or memo…" />
+          <select aria-label="Filter memos by status" style={{ ...IS, width: "auto" }} value={memoStatus} onChange={(e) => setMemoStatus(e.target.value)}>
+            <option value="">All statuses</option>
+            {["Draft", "In Review", "Approved", "Rejected"].map((status) => <option key={status} value={status}>{status}</option>)}
+          </select>
+          <select aria-label="Sort investment memos" style={{ ...IS, width: "auto" }} value={memoSort} onChange={(e) => setMemoSort(e.target.value)}>
+            <option value="recent">Newest first</option>
+            <option value="venture">Venture A–Z</option>
+            <option value="amount">Amount requested</option>
+          </select>
+        </div>
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
             <thead>
@@ -429,7 +454,7 @@ export default function InvestmentCommitteeView({ portfolio, diligence, isEditor
               </tr>
             </thead>
             <tbody>
-              {memos.sort((a, b) => b._creationTime - a._creationTime).map((m) => (
+              {memoPagination.visibleItems.map((m) => (
                 <tr key={m._id} style={{ borderTop: "1px solid var(--cardBorder)", cursor: "pointer" }} onClick={() => setSelectedId(m._id)}>
                   <td style={{ padding: "12px 22px", fontWeight: 800 }}>{m.venture || "—"}</td>
                   <td style={{ padding: "12px 12px", color: "var(--textMuted)" }}>{m.title || "Untitled"}</td>
@@ -447,6 +472,9 @@ export default function InvestmentCommitteeView({ portfolio, diligence, isEditor
               )}
             </tbody>
           </table>
+        </div>
+        <div style={{ padding: "0 16px 12px" }}>
+          <Pagination {...memoPagination} itemCount={filteredMemos.length} onPageChange={memoPagination.setPage} />
         </div>
       </div>
     </div>

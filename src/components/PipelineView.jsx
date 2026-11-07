@@ -31,12 +31,13 @@
  *   onGatePassed {Function} — (decisionRecord) → records the gate decision
  */
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { EVO_STAGES, EVO_FROM_LEGACY, EVO_KILL_RULES, RAG_META } from "../constants.js";
 import { fmt } from "../utils.js";
 import { card, lbl, btn, IS } from "../styles.js";
 import { confirmDialog } from "./ui/DialogHost.jsx";
 import { RecordForm } from "./RecordManager.jsx";
+import Pagination, { PAGE_SIZE } from "./ui/Pagination.jsx";
 
 /**
  * Computes the hard (auto-evaluated) requirements for passing gate `fromIdx`.
@@ -294,6 +295,8 @@ export default function PipelineView({
 }) {
   const [search, setSearch]   = useState("");
   const [fSector, setFSector] = useState("All");
+  const [sort, setSort]       = useState("name");
+  const [stagePages, setStagePages] = useState({});
   const [gateReview, setGateReview] = useState(null); // { item, fromIdx }
   const [showRules, setShowRules]   = useState(false);
   const [editingItem, setEditingItem] = useState(null);
@@ -312,7 +315,17 @@ export default function PipelineView({
     );
   });
 
-  const columns = EVO_STAGES.map((_, i) => filtered.filter((p) => evoIndexOf(p) === i));
+  const columns = EVO_STAGES.map((_, i) => filtered
+    .filter((p) => evoIndexOf(p) === i)
+    .sort((a, b) => sort === "capital"
+      ? (Number(b.capitalNeeded) || 0) - (Number(a.capitalNeeded) || 0)
+      : String(a.name || "").localeCompare(String(b.name || ""))));
+  const columnPages = columns.map((items, index) => {
+    const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+    const page = Math.min(stagePages[index] || 0, pageCount - 1);
+    return { page, pageCount, items: items.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE) };
+  });
+  useEffect(() => { setStagePages({}); }, [search, fSector, sort]);
   const totalNeeded = filtered.reduce((s, p) => s + (p.capitalNeeded || 0), 0);
 
   const moveTo = async (item, toIdx, note, gatePassed) => {
@@ -359,6 +372,10 @@ export default function PipelineView({
           />
           <select value={fSector} onChange={(e) => setFSector(e.target.value)} style={{ ...IS, width: 160, padding: "8px 12px", fontSize: 13 }}>
             {sectors.map((s) => <option key={s} value={s}>{s === "All" ? "All sectors" : s}</option>)}
+          </select>
+          <select aria-label="Sort initiatives" value={sort} onChange={(e) => setSort(e.target.value)} style={{ ...IS, width: "auto", padding: "8px 12px", fontSize: 13 }}>
+            <option value="name">Name A–Z</option>
+            <option value="capital">Highest capital needed</option>
           </select>
           <button style={btn(false, false, true)} onClick={() => setShowRules((r) => !r)}>
             {showRules ? "Hide kill rules" : "Kill rules"}
@@ -418,7 +435,7 @@ export default function PipelineView({
                     No initiatives at {stage.name}.
                   </div>
                 ) : (
-                  columns[i].map((item) => (
+                  columnPages[i].items.map((item) => (
                     <PipelineCard
                       key={item._id || item.id}
                       item={item}
@@ -431,6 +448,14 @@ export default function PipelineView({
                     />
                   ))
                 )}
+              </div>
+              <div style={{ padding: "0 10px 8px" }}>
+                <Pagination
+                  page={columnPages[i].page}
+                  pageCount={columnPages[i].pageCount}
+                  itemCount={columns[i].length}
+                  onPageChange={(page) => setStagePages((previous) => ({ ...previous, [i]: page }))}
+                />
               </div>
 
               {/* Gate footer */}

@@ -1,7 +1,18 @@
-import { query, mutation } from "./_generated/server";
+import { query, mutation, internalAction, internalMutation } from "./_generated/server";
 import { v } from "convex/values";
-import { requireEditor, requireAssessorOrEditor, requireSuperAdmin, requirePermission, findMembershipByEmail } from "./authz";
+import { internal } from "./_generated/api";
+import {
+  requireEditor,
+  requireAssessorOrEditor,
+  requirePermission,
+  findMembershipByEmail,
+} from "./authz";
 import { canonicalAssessorName } from "./assessorNames";
+import { sendEmail } from "./emailProvider";
+import { renderEmail, renderText, escapeHtml } from "./emailTemplate";
+
+const SUPER_ADMIN_EMAIL = "olanrewaju.taiwo@trium.ng";
+const APP_URL = () => (process.env.VANTA_APP_URL || "https://vanta.trium.ng").replace(/\/$/, "");
 
 function gradeFor(score: number) {
   if (score >= 86) return "A*";
@@ -350,6 +361,14 @@ export const save = mutation({
         ...derivePeriod(args.date),
         source: "app",
       });
+      await ctx.scheduler.runAfter(0, internal.assessments.notifySuperAdmin, {
+        ideaName: args.ideaName,
+        assessorName,
+        assessorEmail: email,
+        date: args.date,
+        humanTotal: args.humanTotal,
+        humanGrade: args.humanGrade,
+      });
       if (idea && idea.assessmentStatus !== "assessed") await ctx.db.patch(idea._id, { assessmentStatus: "in_progress" });
       if (queued) await ctx.db.patch(queued._id, { assessmentStatus: "in_progress" });
       await updateIdeaAverage(ctx, args.ideaName);
@@ -357,10 +376,78 @@ export const save = mutation({
   },
 });
 
+export const recordSubmissionEmail = internalMutation({
+  args: {
+    subject: v.string(),
+    body: v.string(),
+    status: v.string(),
+    error: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.insert("emailQueue", {
+      to: SUPER_ADMIN_EMAIL,
+      subject: args.subject,
+      body: args.body,
+      status: args.status,
+      attempts: 1,
+      lastError: args.error,
+      eventType: "assessment.submitted",
+      sentAt: args.status === "Sent" ? Date.now() : undefined,
+      ts: Date.now(),
+    });
+  },
+});
+
+export const notifySuperAdmin = internalAction({
+  args: {
+    ideaName: v.string(),
+    assessorName: v.string(),
+    assessorEmail: v.string(),
+    date: v.string(),
+    humanTotal: v.number(),
+    humanGrade: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const subject = `Assessment submitted: ${args.ideaName}`;
+    const content = {
+      preheader: `${args.assessorName} submitted an assessment for ${args.ideaName}.`,
+      title: "Vanta assessment submitted",
+      heading: "A new assessment is ready",
+      lead: [
+        `<strong>${escapeHtml(args.assessorName)}</strong> has submitted an assessment for <strong>${escapeHtml(args.ideaName)}</strong>.`,
+      ],
+      sections: [{
+        heading: "Assessment summary",
+        bullets: [
+          `Assessor: ${escapeHtml(args.assessorName)} (${escapeHtml(args.assessorEmail)})`,
+          `Date: ${escapeHtml(args.date)}`,
+          `Score: ${args.humanTotal} (${escapeHtml(args.humanGrade)})`,
+        ],
+      }],
+      cta: { label: "Open the assessment tab", url: `${APP_URL()}/assess` },
+      footnotes: ["This notification was sent automatically by Vanta."],
+    };
+    const text = renderText(content);
+    const result = await sendEmail({
+      to: SUPER_ADMIN_EMAIL,
+      subject,
+      html: renderEmail(content),
+      text,
+    });
+    await ctx.runMutation(internal.assessments.recordSubmissionEmail, {
+      subject,
+      body: text,
+      status: result.ok ? "Sent" : (result.provider === null ? "No Provider" : "Failed"),
+      error: result.ok ? undefined : result.error,
+    });
+    if (!result.ok) console.error("Assessment submission email failed:", result.error);
+  },
+});
+
 export const completeIdea = mutation({
   args: { ideaName: v.string() },
   handler: async (ctx, args) => {
-    await requireSuperAdmin(ctx);
+    await requirePermission(ctx, "assess.complete");
     const ideaName = args.ideaName.trim();
     if (!ideaName) throw new Error("Idea name is required");
     const average = await currentAverage(ctx, ideaName);
@@ -384,7 +471,7 @@ export const completeIdea = mutation({
 export const setSelected = mutation({
   args: { ideaName: v.string(), selected: v.boolean() },
   handler: async (ctx, args) => {
-    await requireSuperAdmin(ctx);
+    await requirePermission(ctx, "assess.manage");
     const ideaName = args.ideaName.trim();
     if (!ideaName) throw new Error("Idea name is required");
     const fields = { assessmentSelected: args.selected };

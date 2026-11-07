@@ -27,9 +27,15 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import * as XLSX from "xlsx";
 import { useQuery, useMutation, useAction } from "convex/react";
 import { api } from "../../convex/_generated/api";
+import {
+  countOutstandingForAssessor,
+  getAssessableIdeas,
+  getAssessedIdeaKeysForAssessor,
+} from "../../convex/assessmentWorkload";
 import { callClaude, parseJSON, authFetch } from "../utils.js";
 import { card, cardSm, IS, lbl, btn } from "../styles.js";
 import StageBadge from "./ui/StageBadge.jsx";
+import Pagination, { PAGE_SIZE, usePaginatedItems } from "./ui/Pagination.jsx";
 import { confirmDialog, notifyDialog } from "./ui/DialogHost.jsx";
 import { toastSuccess, toastError, friendlyError } from "../toast.js";
 
@@ -378,6 +384,8 @@ export default function AssessmentHub({
 
   // Log tab state
   const [logSearch,    setLogSearch]    = useState("");
+  const [logPage,      setLogPage]      = useState(0);
+  const [logSort,      setLogSort]      = useState("recent");
   const [nodeFilter,   setNodeFilter]   = useState("All");
   const [logScoreType, setLogScoreType] = useState("human");
 
@@ -415,7 +423,7 @@ export default function AssessmentHub({
   const portfolioQueue = portfolio.filter((p) => p.assessmentStatus !== "assessed");
   // Convex-queued uploaded ideas not already in the active portfolio
   const uploadQueue    = cvxQueueItems.filter(
-    (q) => !portfolio.find((p) => p.name.toLowerCase() === q.name.toLowerCase())
+    (q) => !portfolio.find((p) => (p.name || "").trim().toLowerCase() === (q.name || "").trim().toLowerCase())
   );
   const allQueue = [
     ...portfolioQueue.map((p) => ({ ...p, _source: "portfolio" })),
@@ -423,17 +431,14 @@ export default function AssessmentHub({
   ];
 
   // Ideas this assessor has already submitted (by name match)
-  const myAssessedIdeas = sessionAssessorName
-    ? new Set(
-        allAssessments
-          .filter((a) => a.assessorName.toLowerCase() === sessionAssessorName.toLowerCase())
-          .map((a) => a.ideaName)
-      )
-    : new Set();
+  const myAssessedIdeas = getAssessedIdeaKeysForAssessor(
+    { name: currentMembership?.name, email: currentMembership?.email },
+    allAssessments,
+  );
 
   // Queue filtered to show only ideas the current assessor hasn't yet scored
   const selectedQueue = allQueue.filter((q) => q.assessmentSelected === true);
-  const myQueue = selectedQueue.filter((q) => !myAssessedIdeas.has(q.name));
+  const myQueue = selectedQueue.filter((q) => !myAssessedIdeas.has((q.name || "").trim().toLowerCase()));
 
   // Every reviewer can inspect all ideas. Their work view leads with released
   // ideas and removes the ones they have already assessed.
@@ -476,6 +481,11 @@ export default function AssessmentHub({
   const displayQueue = nodeQueue.filter((idea) =>
     !normalizedQueueSearch || (idea.name || "").toLowerCase().includes(normalizedQueueSearch)
   );
+  const queuePagination = usePaginatedItems(
+    displayQueue,
+    `${queueView}|${nodeFilter}|${normalizedQueueSearch}`,
+  );
+  useEffect(() => { setLogPage(0); }, [logSearch, logYear, logQuarter, logSort]);
 
   // Aggregate stats for the Queue tab header
   const qCount = queueView === "all" ? allQueue.length : (isSuperAdmin ? selectedQueue.length : myQueue.length);
@@ -1186,7 +1196,7 @@ Reply ONLY with valid JSON (no markdown):
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {displayQueue.map((idea) => (
+          {queuePagination.visibleItems.map((idea) => (
             <div key={idea._id ?? idea.id}
               style={{ ...card, padding: "16px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}
             >
@@ -1340,6 +1350,7 @@ Reply ONLY with valid JSON (no markdown):
           ))}
         </div>
       )}
+      <Pagination {...queuePagination} itemCount={displayQueue.length} onPageChange={queuePagination.setPage} />
     </div>
   );
 
@@ -2032,9 +2043,22 @@ Reply ONLY with valid JSON (no markdown):
     });
     const totalIdeas = passed + reserved + declined;
 
-    const filteredIdeas = logSearch
+    const filteredIdeas = (logSearch
       ? ideaOrder.filter((name) => name.toLowerCase().includes(logSearch.toLowerCase()))
-      : ideaOrder;
+      : ideaOrder).sort((a, b) => {
+        if (logSort === "name") return a.localeCompare(b);
+        if (logSort === "score") {
+          const average = (name) => {
+            const scores = ideaAvgScores[name] || [];
+            return scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : 0;
+          };
+          return average(b) - average(a);
+        }
+        return ideaOrder.indexOf(a) - ideaOrder.indexOf(b);
+      });
+    const logPageCount = Math.max(1, Math.ceil(filteredIdeas.length / PAGE_SIZE));
+    const currentLogPage = Math.min(logPage, logPageCount - 1);
+    const visibleIdeas = filteredIdeas.slice(currentLogPage * PAGE_SIZE, (currentLogPage + 1) * PAGE_SIZE);
 
     // Lookup: ideaName → assessorName → record
     const lookup = {};
@@ -2088,6 +2112,11 @@ Reply ONLY with valid JSON (no markdown):
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <input style={{ ...IS, maxWidth: 240 }} value={logSearch} onChange={(e) => setLogSearch(e.target.value)} placeholder="Search by idea…" />
+            <select aria-label="Sort assessment log" style={{ ...IS, width: "auto", fontSize: 13 }} value={logSort} onChange={(e) => setLogSort(e.target.value)}>
+              <option value="recent">Most recently assessed</option>
+              <option value="name">Idea name A–Z</option>
+              <option value="score">Highest average score</option>
+            </select>
             {/* Period filters. Years are drawn from the data, so uploading
                 history for an earlier year makes that year selectable without
                 anything else changing. */}
@@ -2199,7 +2228,7 @@ Reply ONLY with valid JSON (no markdown):
                 </tr>
               </thead>
               <tbody>
-                {filteredIdeas.map((ideaName) => {
+                {visibleIdeas.map((ideaName) => {
                   const byAssessor = lookup[ideaName] || {};
                   const assessorSet = [...allAssessorNames];
                   Object.keys(byAssessor).forEach((n) => { if (!assessorSet.includes(n)) assessorSet.push(n); });
@@ -2263,6 +2292,12 @@ Reply ONLY with valid JSON (no markdown):
                 })}
               </tbody>
             </table>
+            <Pagination
+              page={currentLogPage}
+              pageCount={logPageCount}
+              itemCount={filteredIdeas.length}
+              onPageChange={setLogPage}
+            />
           </div>
         )}
       </div>
@@ -2271,34 +2306,35 @@ Reply ONLY with valid JSON (no markdown):
 
   // ── PROGRESS SUB-VIEW (super admin only) ──────────────────────────────────
   const renderProgress = () => {
-    const totalIdeas = new Set([
-      ...portfolio.map((idea) => idea.name),
-      ...cvxQueueItems.map((idea) => idea.name),
-      ...allAssessments.map((assessment) => assessment.ideaName),
-    ].filter(Boolean)).size;
+    const availableIdeas = getAssessableIdeas(portfolio, cvxQueueItems);
+    const totalIdeas = availableIdeas.length;
 
-    // Merge configured assessors + any ad-hoc names from assessment records
-    const assessorSet = new Set(allAssessorNames);
-    allAssessments.forEach((a) => { if (a.assessorName) assessorSet.add(a.assessorName); });
-    const assessorList = [...assessorSet];
+    const assessorList = allAssessorNames;
 
     // Count unique ideas assessed per assessor
     const assessorStats = assessorList.map((name) => {
-      const uniqueIdeas = new Set(
-        allAssessments
-          .filter((a) => a.assessorName.toLowerCase() === name.toLowerCase())
-          .map((a) => a.ideaName)
+      const membership = (cvxUsers ?? []).find((user) =>
+        canonicalAssessorName(user.name || user.email).toLowerCase() === name.toLowerCase(),
       );
+      const outstanding = countOutstandingForAssessor(
+        availableIdeas,
+        { name, email: membership?.email },
+        allAssessments,
+      );
+      const assessed = totalIdeas - outstanding;
       return {
         name,
-        assessed: uniqueIdeas.size,
+        assessed,
         total: totalIdeas,
-        pct: totalIdeas > 0 ? Math.round((uniqueIdeas.size / totalIdeas) * 100) : 0,
+        pct: totalIdeas > 0 ? Math.round((assessed / totalIdeas) * 100) : 0,
       };
     });
     assessorStats.sort((a, b) => b.assessed - a.assessed);
 
-    const uniqueIdeasAssessed = new Set(allAssessments.map((a) => a.ideaName)).size;
+    const availableIdeaNames = new Set(availableIdeas.map((idea) => (idea.name || "").trim().toLowerCase()));
+    const uniqueIdeasAssessed = new Set(allAssessments
+      .filter((assessment) => availableIdeaNames.has((assessment.ideaName || "").trim().toLowerCase()))
+      .map((assessment) => (assessment.ideaName || "").trim().toLowerCase())).size;
     const avgPct = assessorStats.length > 0
       ? Math.round(assessorStats.reduce((s, a) => s + a.pct, 0) / assessorStats.length)
       : 0;

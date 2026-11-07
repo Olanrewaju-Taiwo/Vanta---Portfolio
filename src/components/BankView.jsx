@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { fmt } from "../utils.js";
 import { IS, btn } from "../styles.js";
 import ImportButton from "./ui/ImportButton.jsx";
+import Pagination, { PAGE_SIZE } from "./ui/Pagination.jsx";
 import { RecordForm } from "./RecordManager.jsx";
 import { confirmDialog } from "./ui/DialogHost.jsx";
 
@@ -162,6 +163,8 @@ export default function BankView({
   const [search, setSearch] = useState("");
   const [sector, setSector] = useState("All");
   const [node, setNode]     = useState("All");
+  const [sort, setSort]     = useState("name-asc");
+  const [lanePages, setLanePages] = useState({});
   const [selected, setSelected] = useState(null);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -188,7 +191,12 @@ export default function BankView({
     return (!query || haystack.filter(Boolean).some((value) => value.toLowerCase().includes(query)))
       && (sector === "All" || (idea.sector || "").includes(sector))
       && (node === "All" || (idea.ideaNode || "").trim() === node);
-  });
+  }).sort((a, b) => sort === "name-desc"
+    ? String(b.name || "").localeCompare(String(a.name || ""))
+    : sort === "newest"
+      ? (b._creationTime || b.createdAt || 0) - (a._creationTime || a.createdAt || 0)
+      : String(a.name || "").localeCompare(String(b.name || "")));
+  useEffect(() => { setLanePages({}); }, [search, sector, node, sort]);
   /**
    * What the bulk send would actually act on.
    *
@@ -244,6 +252,11 @@ export default function BankView({
         <select aria-label="Filter ideas by idea node" value={node} onChange={(event) => setNode(event.target.value)} style={{ ...IS, width: "auto", margin: 0, cursor: "pointer" }}>
           {nodes.map((item) => <option key={item} value={item}>{item === "All" ? "All idea nodes" : item}</option>)}
         </select>
+        <select aria-label="Sort ideas" value={sort} onChange={(event) => setSort(event.target.value)} style={{ ...IS, width: "auto", margin: 0, cursor: "pointer" }}>
+          <option value="name-asc">Name A–Z</option>
+          <option value="name-desc">Name Z–A</option>
+          <option value="newest">Newest first</option>
+        </select>
         <span style={{ color: "var(--textDim)", fontSize: 12, fontWeight: 700, padding: "0 6px" }}>{filtered.length} ideas</span>
 
         {/*
@@ -295,6 +308,9 @@ export default function BankView({
         }}>
           {LANES.map((lane) => {
             const ideas = filtered.filter((idea) => normaliseResult(idea) === lane.key);
+            const pageCount = Math.max(1, Math.ceil(ideas.length / PAGE_SIZE));
+            const page = Math.min(lanePages[lane.key] || 0, pageCount - 1);
+            const visibleIdeas = ideas.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
             return (
               // minWidth:0 for the same reason as the tile: without it the
               // lane inherits the widest thing inside it as a floor and the
@@ -304,25 +320,20 @@ export default function BankView({
                   <span style={{ color: toneOf(lane).fg, fontSize: 12, fontWeight: 900 }}>{lane.label}</span>
                   <span style={{ color: toneOf(lane).fg, fontSize: 11, fontWeight: 800 }}>{ideas.length}</span>
                 </div>
-                {/*
-                  Each lane scrolls inside itself.
-
-                  The lanes are wildly unbalanced — awaiting review holds well
-                  over a hundred while the decided lanes hold a handful — so an
-                  uncapped column ran metres down the page while Passed ended
-                  after two tiles, which is what made one lane look like it had
-                  swallowed the space beside the others. Capping the height
-                  keeps the four columns comparable and puts the overflow where
-                  it belongs, inside the lane it came from.
-                */}
                 <div style={{
                   display: "grid", gap: 10,
-                  maxHeight: "min(68vh, 700px)", overflowY: "auto", overflowX: "hidden",
+                  overflowX: "hidden",
                   paddingRight: 2,
                 }}>
-                  {ideas.map((idea) => <IdeaTile key={idea.id} idea={idea} lane={lane} selected={selectedIdea?.id === idea.id} onSelect={setSelected} />)}
+                  {visibleIdeas.map((idea) => <IdeaTile key={idea.id} idea={idea} lane={lane} selected={selectedIdea?.id === idea.id} onSelect={setSelected} />)}
                   {!ideas.length && <div style={{ fontSize: 12, color: "var(--textDim)", padding: "20px 10px", textAlign: "center" }}>No ideas in this lane</div>}
                 </div>
+                <Pagination
+                  page={page}
+                  pageCount={pageCount}
+                  itemCount={ideas.length}
+                  onPageChange={(nextPage) => setLanePages((previous) => ({ ...previous, [lane.key]: nextPage }))}
+                />
               </div>
             );
           })}
