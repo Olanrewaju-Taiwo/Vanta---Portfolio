@@ -330,6 +330,12 @@ export default function AssessmentHub({
 
   // Idea detail drawer
   const [showIdeaDetail, setShowIdeaDetail] = useState(false);
+  const [expandedIdeaDetails, setExpandedIdeaDetails] = useState({});
+
+  const openIdeaDetails = () => {
+    setExpandedIdeaDetails({});
+    setShowIdeaDetail(true);
+  };
 
   // Manual idea entry form
   const [showManual, setShowManual] = useState(false);
@@ -1411,7 +1417,7 @@ Reply ONLY with valid JSON (no markdown):
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button
-              onClick={() => setShowIdeaDetail(true)}
+              onClick={openIdeaDetails}
               style={{ ...btn(false), padding: "7px 16px", fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}
             >
               📄 Idea Details
@@ -1478,19 +1484,55 @@ Reply ONLY with valid JSON (no markdown):
                 <button onClick={() => setShowIdeaDetail(false)} style={{ background: "none", border: "none", color: "var(--textMuted)", cursor: "pointer", fontSize: 20, lineHeight: 1, padding: 4 }}>✕</button>
               </div>
               <div style={{ padding: "16px 24px", flex: 1 }}>
-                {submissionAnswerEntries(idea.submissionData, idea).map(([question, answer], index) => (
-                  <section
-                    key={`${question}-${index}`}
-                    style={{ padding: "12px 0", borderBottom: "1px solid var(--cardBorder)" }}
-                  >
-                    <div style={{ fontSize: 12, fontWeight: 800, color: "var(--textMuted)", marginBottom: 5 }}>
-                      {question || `Response ${index + 1}`}
-                    </div>
-                    <div style={{ fontSize: 13, color: "var(--text)", lineHeight: 1.65 }}>
-                      <SubmissionAnswer value={answer} />
-                    </div>
-                  </section>
-                ))}
+                {submissionAnswerEntries(idea.submissionData, idea).map(([question, answer], index) => {
+                  const detailId = `idea-detail-${index}`;
+                  const isExpanded = Boolean(expandedIdeaDetails[detailId]);
+                  return (
+                    <section
+                      key={`${question}-${index}`}
+                      style={{ marginBottom: 8, borderRadius: 10, border: "1px solid var(--cardBorder)", overflow: "hidden" }}
+                    >
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        aria-controls={detailId}
+                        onClick={() => setExpandedIdeaDetails((current) => ({
+                          ...current,
+                          [detailId]: !current[detailId],
+                        }))}
+                        style={{
+                          width: "100%", display: "flex", alignItems: "center", gap: 12,
+                          padding: "12px 14px", background: isExpanded ? "var(--accentBg)" : "var(--inputBg)",
+                          border: "none", cursor: "pointer", textAlign: "left",
+                        }}
+                      >
+                        <span style={{ flex: 1, fontSize: 13, fontWeight: 700, color: "var(--text)" }}>
+                          {question || `Response ${index + 1}`}
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            fontSize: 16, color: "var(--textMuted)",
+                            transform: isExpanded ? "rotate(90deg)" : "none",
+                            transition: "transform 0.15s",
+                          }}
+                        >›</span>
+                      </button>
+                      {isExpanded && (
+                        <div
+                          id={detailId}
+                          style={{
+                            padding: "12px 14px 14px", background: "var(--card)",
+                            borderTop: "1px solid var(--cardBorder)",
+                            fontSize: 13, color: "var(--text)", lineHeight: 1.65,
+                          }}
+                        >
+                          <SubmissionAnswer value={answer} />
+                        </div>
+                      )}
+                    </section>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -1520,7 +1562,7 @@ Reply ONLY with valid JSON (no markdown):
                   }
                 </div>
                 <button
-                  onClick={() => setShowIdeaDetail(true)}
+                  onClick={openIdeaDetails}
                   style={{ ...btn(false), fontSize: 12, padding: "5px 14px", border: "1px solid var(--accent)", color: "var(--accent)", whiteSpace: "nowrap" }}
                 >
                   Read Full Details ›
