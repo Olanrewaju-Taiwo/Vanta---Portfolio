@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { findMembershipByEmail, requirePermission, requireSuperAdmin, validatePermissions } from "./authz";
+import { defaultPermissionsForRole } from "./permissionCatalog";
 
 export const getCurrentRole = query({
   args: {},
@@ -55,14 +56,15 @@ export const set = mutation({
     const email = args.email.trim().toLowerCase();
     // Viewers are never assessors — enforce server-side regardless of what was sent
     const isAssessor = args.role === "viewer" ? false : (args.isAssessor ?? false);
+    const permissions = defaultPermissionsForRole(args.role, isAssessor);
     const existing = await findMembershipByEmail(ctx.db, email);
     if (existing) {
-      const patch: Record<string, unknown> = { email, role: args.role, isAssessor };
+      const patch: Record<string, unknown> = { email, role: args.role, isAssessor, permissions };
       if (args.name !== undefined) patch.name = args.name;
       await ctx.db.patch(existing._id, patch);
     } else {
       await ctx.db.insert("userRoles", {
-        email, role: args.role, isAssessor,
+        email, role: args.role, isAssessor, permissions,
         ...(args.name ? { name: args.name } : {}),
       });
     }
@@ -76,7 +78,7 @@ export const setPermissions = mutation({
     await requireSuperAdmin(ctx);
     const member = await findMembershipByEmail(ctx.db, args.email.trim().toLowerCase());
     if (!member) throw new Error("Team member not found");
-    await ctx.db.patch(member._id, { permissions: validatePermissions(args.permissions) });
+    await ctx.db.patch(member._id, { permissions: validatePermissions(args.permissions, member.role) });
   },
 });
 
@@ -94,9 +96,21 @@ export const invite = mutation({
     const isAssessor = args.role === "viewer" ? false : (args.isAssessor ?? false);
     const existing = await findMembershipByEmail(ctx.db, email);
     if (existing) {
-      await ctx.db.patch(existing._id, { email, role: args.role, isAssessor, ...(args.name?.trim() ? { name: args.name.trim() } : {}) });
+      const sameAccessLevel = existing.role === args.role && Boolean(existing.isAssessor) === isAssessor;
+      const permissions = sameAccessLevel
+        ? existing.permissions
+        : defaultPermissionsForRole(args.role, isAssessor);
+      await ctx.db.patch(existing._id, {
+        email, role: args.role, isAssessor,
+        ...(permissions ? { permissions } : {}),
+        ...(args.name?.trim() ? { name: args.name.trim() } : {}),
+      });
     } else {
-      await ctx.db.insert("userRoles", { email, role: args.role, isAssessor, ...(args.name?.trim() ? { name: args.name.trim() } : {}) });
+      await ctx.db.insert("userRoles", {
+        email, role: args.role, isAssessor,
+        permissions: defaultPermissionsForRole(args.role, isAssessor),
+        ...(args.name?.trim() ? { name: args.name.trim() } : {}),
+      });
     }
 
     // Revoke every still-usable invitation (pending or delivery-failed) so

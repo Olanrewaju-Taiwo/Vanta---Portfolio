@@ -13,6 +13,8 @@ import type * as activity from "../activity.js";
 import type * as appConfig from "../appConfig.js";
 import type * as assessQueue from "../assessQueue.js";
 import type * as assessmentReminders from "../assessmentReminders.js";
+import type * as assessmentWorkload from "../assessmentWorkload.js";
+import type * as assessmentWorksheet from "../assessmentWorksheet.js";
 import type * as assessments from "../assessments.js";
 import type * as assessorNames from "../assessorNames.js";
 import type * as auth from "../auth.js";
@@ -77,6 +79,8 @@ declare const fullApi: ApiFromModules<{
   appConfig: typeof appConfig;
   assessQueue: typeof assessQueue;
   assessmentReminders: typeof assessmentReminders;
+  assessmentWorkload: typeof assessmentWorkload;
+  assessmentWorksheet: typeof assessmentWorksheet;
   assessments: typeof assessments;
   assessorNames: typeof assessorNames;
   auth: typeof auth;

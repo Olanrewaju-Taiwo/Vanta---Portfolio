@@ -1,7 +1,12 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
-import { isPermissionKey, roleHasPermission, type PermissionKey } from "./permissionCatalog";
+import {
+  defaultPermissionsForRole,
+  isPermissionKey,
+  roleHasPermission,
+  type PermissionKey,
+} from "./permissionCatalog";
 
 type Role = "superAdmin" | "admin" | "viewer";
 type Ctx = QueryCtx | MutationCtx;
@@ -72,7 +77,7 @@ export async function requirePermission(ctx: Ctx, permission: PermissionKey) {
   return member;
 }
 
-export function validatePermissions(permissions: string[]) {
+export function validatePermissions(permissions: string[], role?: Role) {
   const invalid = permissions.filter((permission) => !isPermissionKey(permission));
   if (invalid.length) {
     throw new Error(`Unknown permission: ${invalid.join(", ")}`);
@@ -80,6 +85,11 @@ export function validatePermissions(permissions: string[]) {
   const normalized = [...new Set(permissions)];
   if (!normalized.includes("workspace.view")) {
     throw new Error("workspace.view is required for active team members; remove their access to revoke sign-in");
+  }
+  if (role === "viewer" && normalized.some((permission) =>
+    !defaultPermissionsForRole("viewer").includes(permission as PermissionKey),
+  )) {
+    throw new Error("Viewer roles can only be granted view permissions");
   }
   return normalized;
 }

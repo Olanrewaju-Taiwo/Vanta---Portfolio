@@ -74,6 +74,24 @@ export const PERMISSION_KEYS: PermissionKey[] = PERMISSION_GROUPS.flatMap(
   (group) => group.permissions.map(({ key }) => key),
 );
 
+export function defaultPermissionsForRole(
+  role: "superAdmin" | "admin" | "viewer" | undefined,
+  isAssessor = false,
+): PermissionKey[] {
+  if (!role) return [];
+  if (role === "superAdmin") return [...PERMISSION_KEYS];
+  if (role === "viewer") {
+    return PERMISSION_KEYS.filter((permission) =>
+      (permission.endsWith(".view") && permission !== "team.view" && permission !== "audit.view") ||
+      permission === "workspace.view",
+    );
+  }
+  return PERMISSION_KEYS.filter((permission) =>
+    !["team.manage", "settings.manage", "integrations.manage", "monday.sync"].includes(permission) &&
+    (permission !== "assess.submit" || isAssessor),
+  );
+}
+
 export function roleHasPermission(
   role: "superAdmin" | "admin" | "viewer" | undefined,
   permissions: string[] | undefined,
@@ -82,15 +100,10 @@ export function roleHasPermission(
 ) {
   if (!role) return false;
   if (role === "superAdmin") return true;
+  const defaults = defaultPermissionsForRole(role, isAssessor);
+  if (role === "viewer" && !defaults.includes(permission)) return false;
   if (permissions !== undefined) return permissions.includes(permission);
-  if (permission === "assess.submit" && isAssessor) return true;
-  if (role === "admin") {
-    return !["team.manage", "settings.manage", "integrations.manage", "monday.sync"].includes(permission);
-  }
-  return (
-    (permission.endsWith(".view") && permission !== "team.view" && permission !== "audit.view") ||
-    permission === "workspace.view"
-  );
+  return defaults.includes(permission);
 }
 
 export function isPermissionKey(value: string): value is PermissionKey {

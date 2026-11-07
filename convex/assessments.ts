@@ -5,9 +5,14 @@ import {
   requireEditor,
   requireAssessorOrEditor,
   requirePermission,
+  requireSuperAdmin,
   findMembershipByEmail,
 } from "./authz";
 import { canonicalAssessorName } from "./assessorNames";
+import {
+  normalizeWorksheetIdeaName,
+  outcomeForWorksheetScore,
+} from "./assessmentWorksheet";
 import { sendEmail } from "./emailProvider";
 import { renderEmail, renderText, escapeHtml } from "./emailTemplate";
 
@@ -291,6 +296,93 @@ export const importBatch = mutation({
     }
 
     return { created, updated, linked, undated: undated.length, undatedNames: undated.slice(0, 10) };
+  },
+});
+
+/** Apply authoritative scores from the supplied assessment worksheet. */
+export const applyWorksheetScores = mutation({
+  args: {
+    rows: v.array(v.object({
+      ideaName: v.string(),
+      score: v.number(),
+    })),
+  },
+  handler: async (ctx, args) => {
+    await requireSuperAdmin(ctx);
+    if (args.rows.length > 200) throw new Error("A worksheet import is limited to 200 rows");
+
+    const portfolioRows = await ctx.db.query("portfolio").take(5000);
+    const queueRows = await ctx.db.query("assessQueue").collect();
+    const byName = <T extends { name: string }>(rows: T[]) => {
+      const grouped = new Map<string, T[]>();
+      for (const row of rows) {
+        const key = normalizeWorksheetIdeaName(row.name);
+        const matches = grouped.get(key) ?? [];
+        matches.push(row);
+        grouped.set(key, matches);
+      }
+      return grouped;
+    };
+    const portfolioByName = byName(portfolioRows);
+    const queueByName = byName(queueRows);
+    const seen = new Set<string>();
+    const updatedPortfolio: string[] = [];
+    const updatedQueue: string[] = [];
+    const missing: string[] = [];
+    const ambiguous: string[] = [];
+
+    for (const row of args.rows) {
+      const ideaName = row.ideaName.trim();
+      const key = normalizeWorksheetIdeaName(ideaName);
+      if (!ideaName || !key) continue;
+      if (seen.has(key)) throw new Error(`Duplicate worksheet idea: ${ideaName}`);
+      seen.add(key);
+
+      const portfolioMatches = portfolioByName.get(key) ?? [];
+      const queueMatches = queueByName.get(key) ?? [];
+      if (portfolioMatches.length > 1 || queueMatches.length > 1) {
+        ambiguous.push(ideaName);
+        continue;
+      }
+      const portfolioIdea = portfolioMatches[0];
+      const queueIdea = queueMatches[0];
+      if (!portfolioIdea && !queueIdea) {
+        missing.push(ideaName);
+        continue;
+      }
+
+      const { grade, result, phase } = outcomeForWorksheetScore(row.score);
+      if (portfolioIdea) {
+        await ctx.db.patch(portfolioIdea._id, {
+          assessmentStatus: "assessed",
+          assessmentComplete: true,
+          assessmentSelected: false,
+          assessmentScore: row.score,
+          assessmentGrade: grade,
+          assessmentResult: result,
+          phase,
+        });
+        updatedPortfolio.push(portfolioIdea.name);
+      }
+      if (queueIdea) {
+        await ctx.db.patch(queueIdea._id, {
+          assessmentStatus: "assessed",
+          assessmentComplete: true,
+          assessmentSelected: false,
+          assessmentScore: row.score,
+          assessmentGrade: grade,
+        });
+        updatedQueue.push(queueIdea.name);
+      }
+    }
+
+    return {
+      updatedPortfolio: updatedPortfolio.length,
+      updatedQueue: updatedQueue.length,
+      missing,
+      ambiguous,
+      names: updatedPortfolio.concat(updatedQueue).slice(0, 100),
+    };
   },
 });
 
