@@ -1,14 +1,19 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { btn, card, IS, lbl } from "../styles.js";
 
 export default function ProfileView({ profile }) {
+  const cropSize = 256;
+  const cropDrag = useRef(null);
   const [form, setForm] = useState({
     firstName: "", title: "", department: "", bio: "", phone: "", location: "",
   });
   const [avatarId, setAvatarId] = useState(undefined);
   const [avatarPreview, setAvatarPreview] = useState("");
+  const [cropImage, setCropImage] = useState(null);
+  const [cropZoom, setCropZoom] = useState(1);
+  const [cropPan, setCropPan] = useState({ x: 0, y: 0 });
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState("");
@@ -30,6 +35,14 @@ export default function ProfileView({ profile }) {
     setAvatarPreview(profile.avatarUrl || "");
   }, [profile]);
 
+  useEffect(() => () => {
+    if (cropImage?.src) URL.revokeObjectURL(cropImage.src);
+  }, [cropImage?.src]);
+
+  useEffect(() => () => {
+    if (avatarPreview.startsWith("blob:")) URL.revokeObjectURL(avatarPreview);
+  }, [avatarPreview]);
+
   const setField = (field) => (event) => {
     setForm((current) => ({ ...current, [field]: event.target.value }));
     setMessage("");
@@ -49,25 +62,85 @@ export default function ProfileView({ profile }) {
       event.target.value = "";
       return;
     }
+    const src = URL.createObjectURL(file);
+    setCropImage({ src, name: file.name, width: 0, height: 0 });
+    setCropZoom(1);
+    setCropPan({ x: 0, y: 0 });
+    setMessage("");
+    event.target.value = "";
+  };
+
+  const cropScale = cropImage?.width && cropImage?.height
+    ? cropSize / Math.min(cropImage.width, cropImage.height) * cropZoom
+    : 1;
+  const cropImageLeft = cropImage?.width ? (cropSize - cropImage.width * cropScale) / 2 + cropPan.x : 0;
+  const cropImageTop = cropImage?.height ? (cropSize - cropImage.height * cropScale) / 2 + cropPan.y : 0;
+  const clampPan = (x, y, zoom = cropZoom) => {
+    if (!cropImage?.width || !cropImage?.height) return { x, y };
+    const scale = cropSize / Math.min(cropImage.width, cropImage.height) * zoom;
+    return {
+      x: Math.max(-(cropImage.width * scale - cropSize) / 2, Math.min((cropImage.width * scale - cropSize) / 2, x)),
+      y: Math.max(-(cropImage.height * scale - cropSize) / 2, Math.min((cropImage.height * scale - cropSize) / 2, y)),
+    };
+  };
+
+  const uploadCroppedAvatar = async () => {
+    if (!cropImage?.width || !cropImage?.height) return;
+    setError("");
     setUploading(true);
     try {
+      const sourceSize = cropSize / cropScale;
+      const sourceX = (cropSize / 2 - cropPan.x - (cropSize - cropImage.width * cropScale) / 2) / cropScale - sourceSize / 2;
+      const sourceY = (cropSize / 2 - cropPan.y - (cropSize - cropImage.height * cropScale) / 2) / cropScale - sourceSize / 2;
+      const image = new Image();
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = () => reject(new Error("The selected picture could not be read."));
+        image.src = cropImage.src;
+      });
+      const canvas = document.createElement("canvas");
+      canvas.width = 512;
+      canvas.height = 512;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Your browser could not prepare the profile picture.");
+      context.drawImage(
+        image, sourceX, sourceY, sourceSize, sourceSize,
+        0, 0, canvas.width, canvas.height,
+      );
+      const croppedFile = await new Promise((resolve, reject) => {
+        canvas.toBlob((blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error("The cropped picture could not be prepared."));
+        }, "image/png");
+      });
       const uploadUrl = await generateUploadUrl();
       const response = await fetch(uploadUrl, {
         method: "POST",
-        headers: { "Content-Type": file.type },
-        body: file,
+        headers: { "Content-Type": "image/png" },
+        body: croppedFile,
       });
       if (!response.ok) throw new Error("The profile picture could not be uploaded.");
       const { storageId } = await response.json();
       setAvatarId(storageId);
-      setAvatarPreview(URL.createObjectURL(file));
+      setAvatarPreview(URL.createObjectURL(croppedFile));
+      setCropImage(null);
       setMessage("Profile picture uploaded. Save your profile to apply it.");
     } catch (uploadError) {
       setError(uploadError?.message || "The profile picture could not be uploaded.");
     } finally {
       setUploading(false);
-      event.target.value = "";
     }
+  };
+
+  const moveCropWithKeyboard = (event) => {
+    const offsets = {
+      ArrowLeft: [-8, 0], ArrowRight: [8, 0],
+      ArrowUp: [0, -8], ArrowDown: [0, 8],
+    };
+    const offset = offsets[event.key];
+    if (!offset) return;
+    event.preventDefault();
+    setCropPan((current) => clampPan(current.x + offset[0], current.y + offset[1]));
   };
 
   const submit = async (event) => {
@@ -169,8 +242,78 @@ export default function ProfileView({ profile }) {
         <label style={{ display: "grid", gap: 7 }}>
           <span style={lbl}>Profile picture</span>
           <input type="file" accept="image/*" onChange={uploadAvatar} disabled={uploading} />
-          <span style={{ fontSize: 11, color: "var(--textMuted)" }}>Image files up to 5 MB.</span>
+          <span style={{ fontSize: 11, color: "var(--textMuted)" }}>Image files up to 5 MB. Position and zoom your face in the circular frame before applying.</span>
         </label>
+
+        {cropImage && (
+          <div style={{ display: "grid", justifyItems: "start", gap: 12, padding: 16, borderRadius: 12, background: "var(--inputBg)" }}>
+            <div style={{ fontSize: 13, fontWeight: 800 }}>Position your profile picture</div>
+            <div
+              role="application"
+              aria-label="Profile picture crop area. Drag to reposition, or use the arrow keys."
+              tabIndex={0}
+              onKeyDown={moveCropWithKeyboard}
+              onPointerDown={(event) => {
+                if (!cropImage.width || !cropImage.height) return;
+                event.currentTarget.setPointerCapture(event.pointerId);
+                cropDrag.current = { x: event.clientX, y: event.clientY, pan: cropPan };
+              }}
+              onPointerMove={(event) => {
+                if (!cropDrag.current) return;
+                setCropPan(clampPan(
+                  cropDrag.current.pan.x + event.clientX - cropDrag.current.x,
+                  cropDrag.current.pan.y + event.clientY - cropDrag.current.y,
+                ));
+              }}
+              onPointerUp={() => { cropDrag.current = null; }}
+              onPointerCancel={() => { cropDrag.current = null; }}
+              style={{
+                position: "relative", width: cropSize, height: cropSize, overflow: "hidden",
+                borderRadius: "50%", border: "3px solid var(--accent)", cursor: "grab",
+                touchAction: "none", background: "var(--bgSub)", outlineOffset: 3,
+              }}
+            >
+              <img
+                src={cropImage.src}
+                alt="Adjustable profile picture crop"
+                draggable="false"
+                onLoad={(event) => setCropImage((current) => current?.src === cropImage.src
+                  ? { ...current, width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight }
+                  : current)}
+                style={{
+                  position: "absolute", maxWidth: "none", maxHeight: "none", userSelect: "none",
+                  width: cropImage.width ? cropImage.width * cropScale : "auto",
+                  height: cropImage.height ? cropImage.height * cropScale : "auto",
+                  left: cropImageLeft, top: cropImageTop, pointerEvents: "none",
+                }}
+              />
+            </div>
+            <label style={{ display: "grid", gap: 5, width: "min(100%, 256px)" }}>
+              <span style={{ ...lbl, textTransform: "none" }}>Zoom</span>
+              <input
+                type="range" min="1" max="3" step="0.01" value={cropZoom}
+                aria-label="Zoom profile picture"
+                onChange={(event) => {
+                  const zoom = Number(event.target.value);
+                  setCropZoom(zoom);
+                  setCropPan((current) => clampPan(current.x, current.y, zoom));
+                }}
+              />
+            </label>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <button type="button" onClick={() => setCropPan({ x: 0, y: 0 })} style={{ ...btn(false), padding: "8px 12px" }}>
+                Center image
+              </button>
+              <button type="button" onClick={() => setCropImage(null)} disabled={uploading} style={{ ...btn(false), padding: "8px 12px" }}>
+                Cancel
+              </button>
+              <button type="button" onClick={uploadCroppedAvatar} disabled={uploading || !cropImage.width} style={{ ...btn(true), padding: "8px 12px", opacity: uploading || !cropImage.width ? 0.65 : 1 }}>
+                {uploading ? "Uploading…" : "Use this picture"}
+              </button>
+            </div>
+            <span style={{ fontSize: 11, color: "var(--textMuted)" }}>Drag the image inside the circle, adjust zoom, then apply. You can also use arrow keys to position it.</span>
+          </div>
+        )}
 
         {error && <div role="alert" style={{ fontSize: 12, color: "var(--danger)" }}>{error}</div>}
         {message && <div role="status" style={{ fontSize: 12, color: "var(--success)" }}>{message}</div>}
