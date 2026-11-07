@@ -112,6 +112,25 @@ function canonicalAssessorName(raw) {
   return name;
 }
 
+function submissionAnswerEntries(data) {
+  if (Array.isArray(data)) {
+    return data
+      .filter((entry) => entry && typeof entry === "object")
+      .map((entry) => [String(entry.question ?? ""), entry.answer]);
+  }
+  return data && typeof data === "object" ? Object.entries(data) : [];
+}
+
+function SubmissionAnswer({ value }) {
+  const url = value && typeof value === "object" && /^https?:\/\//i.test(String(value.url ?? ""))
+    ? String(value.url).trim()
+    : (typeof value === "string" && /^https?:\/\//i.test(value.trim()) ? value.trim() : "");
+  const label = value && typeof value === "object" ? (value.text || value.url) : value;
+  return url
+    ? <a href={url} target="_blank" rel="noreferrer" style={{ color: "var(--accent)", overflowWrap: "anywhere" }}>{label || url}</a>
+    : <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{String(label ?? "").trim() || "—"}</span>;
+}
+
 // ── EXCEL PARSER ───────────────────────────────────────────────────────────────
 
 /**
@@ -141,7 +160,8 @@ function parseIdeaExcel(file) {
         }
         if (headerIdx < 0) { reject(new Error("Could not detect header row")); return; }
 
-        const headers = rows[headerIdx].map((h) => String(h).toLowerCase().trim());
+        const rawHeaders = rows[headerIdx].map((h) => String(h ?? "").trim());
+        const headers = rawHeaders.map((h) => h.toLowerCase());
         // Find the index of the first header that includes any of the given patterns
         const col = (ps) => headers.findIndex((h) => ps.some((p) => h.includes(p)));
 
@@ -170,6 +190,13 @@ function parseIdeaExcel(file) {
             // Skip rows with no name or with no substantive content
             if (name.length < 2) return null;
             if (!g(row, "desc") && !g(row, "problem") && !g(row, "sol")) return null;
+            const submissionData = rawHeaders
+              .map((question, column) => question ? ({
+                column,
+                question,
+                answer: String(row[column] ?? "").trim(),
+              }) : null)
+              .filter(Boolean);
             return {
               id: "upload_" + Date.now() + "_" + i,
               name, submitter: g(row, "sub"), sector: g(row, "sector"),
@@ -177,6 +204,7 @@ function parseIdeaExcel(file) {
               solution: g(row, "sol"), similarSolutions: g(row, "similar"),
               targetCustomer: g(row, "target"), goToMarket: g(row, "gtm"),
               monetization: g(row, "mono"), additional: g(row, "extra"),
+              submissionData,
               assessmentStatus: "not_assessed", _source: "upload",
             };
           })
@@ -352,7 +380,6 @@ export default function AssessmentHub({
   const saveAssessmentMut    = useMutation(api.assessments.save);
   const clearByIdeaMut       = useMutation(api.assessments.clearByIdea);
   const clearAllAssessments  = useMutation(api.assessments.clearAll);
-  const addToQueueMut        = useMutation(api.assessQueue.add);
   const uploadUrlMut         = useMutation(api.assessQueue.generateUploadUrl);
   const addFromIntakeMut     = useMutation(api.portfolio.addFromIntake);
   const pushToMondayAct      = useAction(api.mondayPush.pushEntry);
@@ -837,11 +864,19 @@ Reply ONLY with valid JSON (no markdown):
       const ideas = await parseIdeaExcel(file);
       if (!ideas.length) { notifyDialog({ title: "Nothing to import", message: "No valid ideas were found in that file. Check that it has a name column and at least one data row.", tone: "danger" }); return; }
       let added = 0;
+      let duplicates = 0;
       for (const idea of ideas) {
-        await addToQueueMut({ item: idea });
-        added++;
+        const { id: _id, _source: _source, assessmentStatus: _status, ...fields } = idea;
+        const result = await addFromIntakeMut({ name: idea.name, fields, origination: "External" });
+        if (result.status === "created") added++;
+        else duplicates++;
       }
-      notifyDialog({ title: "Upload complete", message: `${added} idea${added > 1 ? "s" : ""} added to the assessment queue.`, tone: "success" });
+      const detail = [
+        added ? `${added} new idea${added === 1 ? "" : "s"} added to the Idea Bank` : null,
+        duplicates ? `${duplicates} existing idea${duplicates === 1 ? "" : "s"} updated` : null,
+        "Choose which ideas to release to assessors.",
+      ].filter(Boolean).join(". ");
+      notifyDialog({ title: "Upload complete", message: detail, tone: "success" });
     } catch (e) { notifyDialog({ title: "Upload failed", message: friendlyError(e), tone: "danger" }); }
     e.target.value = "";
   };
@@ -1541,6 +1576,27 @@ Reply ONLY with valid JSON (no markdown):
                     </div>
                   );
                 })}
+                {submissionAnswerEntries(idea.submissionData).length > 0 && (
+                  <section style={{ marginTop: 18 }}>
+                    <div style={{ fontSize: 12, fontWeight: 800, color: "var(--textMuted)", marginBottom: 8 }}>
+                      Original submission responses
+                    </div>
+                    <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                      <tbody>
+                        {submissionAnswerEntries(idea.submissionData).map(([question, answer], index) => (
+                          <tr key={`${question}-${index}`} style={{ borderTop: "1px solid var(--cardBorder)", verticalAlign: "top" }}>
+                            <th scope="row" style={{ padding: "9px 12px 9px 0", width: "40%", textAlign: "left", fontSize: 12, color: "var(--textMuted)", fontWeight: 700 }}>
+                              {question || `Response ${index + 1}`}
+                            </th>
+                            <td style={{ padding: "9px 0", fontSize: 13, lineHeight: 1.6 }}>
+                              <SubmissionAnswer value={answer} />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </section>
+                )}
               </div>
             </div>
           </div>

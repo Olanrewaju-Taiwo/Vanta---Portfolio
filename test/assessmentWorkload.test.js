@@ -40,6 +40,18 @@ describe("assessment workload", () => {
     )]).toEqual(["idea a", "idea b"]);
   });
 
+  it("normalizes legacy assessor aliases and diacritics", () => {
+    const records = [
+      { ideaName: "Idea A", assessorName: "Séyi Ahmed" },
+      { ideaName: "Idea B", assessorName: "Elizabeth" },
+    ];
+
+    expect([...getAssessedIdeaKeysForAssessor({ name: "Oluwaseyi Ahmed" }, records)])
+      .toEqual(["idea a"]);
+    expect([...getAssessedIdeaKeysForAssessor({ name: "Elizabeth Olagunju" }, records)])
+      .toEqual(["idea b"]);
+  });
+
   it("calculates outstanding only from the actual released set", () => {
     const pending = getAssessableIdeas([
       { name: "Idea A", assessmentSelected: true },
