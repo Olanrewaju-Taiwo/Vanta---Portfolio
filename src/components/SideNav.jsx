@@ -64,6 +64,7 @@ const NAV_SECTIONS = (isAdmin, isSuperAdmin, canAccess) => {
     label: "Portfolio",
     items: [
       { id: "dashboard", icon: "dashboard",    label: "Portfolio" },
+      { id: "metrics",   icon: "query_stats",  label: "Metrics Search", locked: true },
       { id: "pipeline",  icon: "account_tree", label: "Pipeline" },
       { id: "bank_view", icon: "lightbulb",    label: "Idea Bank" },
       { id: "assess",    icon: "fact_check",   label: "Assessment" },
@@ -106,12 +107,6 @@ const NAV_SECTIONS = (isAdmin, isSuperAdmin, canAccess) => {
       { id: "report",   icon: "description", label: "Monthly Report" },
       { id: "research", icon: "travel_explore", label: "Company Research" },
       { id: "lpreports", icon: "lab_profile",   label: "LP Reports" },
-    ],
-  },
-  {
-    label: "Development",
-    items: [
-      { id: "metrics", icon: "query_stats", label: "Metrics Search", locked: true },
     ],
   },
   ...(isAdmin || isSuperAdmin || canAccess("team.view") || canAccess("audit.view") || canAccess("settings.manage") || canAccess("integrations.manage") ? [{
