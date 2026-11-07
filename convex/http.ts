@@ -1,6 +1,7 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { mondaySubmissionData } from "./mondaySubmission";
 import { Id } from "./_generated/dataModel";
 import { auth } from "./auth";
 
@@ -245,6 +246,7 @@ http.route({
         if (item) {
           if (item.name) name = String(item.name).trim() || name;
           sourceCreatedAt = item.created_at;
+          fields.submissionData = mondaySubmissionData(item, itemUrl);
           let submitter = "", email = "", teamEmail = "", phone = "", statusText = "";
           const extras: string[] = [];
           const files: string[]  = [];
@@ -359,6 +361,11 @@ http.route({
     if (!mapped) {
       const lines: string[] = [];
       const cols = event.columnValues ?? {};
+      fields.submissionData = mondaySubmissionData({
+        name,
+        created_at: sourceCreatedAt ?? event.triggerTime ?? event.createdAt ?? event.timestamp,
+        columnValues: cols as Record<string, unknown>,
+      }, itemUrl);
       for (const [key, raw] of Object.entries(cols as Record<string, any>)) {
         const text =
           raw?.text ??

@@ -34,6 +34,7 @@ import {
 } from "../../convex/assessmentWorkload";
 import { callClaude, parseJSON, authFetch } from "../utils.js";
 import { parseIdeaExcel } from "../utils/ideaExcel.js";
+import { submissionAnswerEntries } from "../utils/ideaDetails.js";
 import { averageScoresByIdea, latestAssessmentRows } from "../utils/assessmentExport.js";
 import { card, cardSm, IS, lbl, btn } from "../styles.js";
 import StageBadge from "./ui/StageBadge.jsx";
@@ -112,15 +113,6 @@ function canonicalAssessorName(raw) {
   if (key === "elizabeth") return "Elizabeth Olagunju";
   if (key === "seyi ahmed" || key === "oluwaseyi ahmed") return "Oluwaseyi Ahmed";
   return name;
-}
-
-function submissionAnswerEntries(data) {
-  if (Array.isArray(data)) {
-    return data
-      .filter((entry) => entry && typeof entry === "object")
-      .map((entry) => [String(entry.question ?? ""), entry.answer]);
-  }
-  return data && typeof data === "object" ? Object.entries(data) : [];
 }
 
 function SubmissionAnswer({ value }) {
@@ -338,7 +330,6 @@ export default function AssessmentHub({
 
   // Idea detail drawer
   const [showIdeaDetail, setShowIdeaDetail] = useState(false);
-  const [ideaDetailOpen, setIdeaDetailOpen] = useState(null);
 
   // Manual idea entry form
   const [showManual, setShowManual] = useState(false);
@@ -1420,7 +1411,7 @@ Reply ONLY with valid JSON (no markdown):
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button
-              onClick={() => { setShowIdeaDetail(true); setIdeaDetailOpen(null); }}
+              onClick={() => setShowIdeaDetail(true)}
               style={{ ...btn(false), padding: "7px 16px", fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}
             >
               📄 Idea Details
@@ -1476,7 +1467,7 @@ Reply ONLY with valid JSON (no markdown):
         {showIdeaDetail && (
           <div
             style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 1000, display: "flex", alignItems: "flex-start", justifyContent: "flex-end" }}
-            onClick={(e) => { if (e.target === e.currentTarget) { setShowIdeaDetail(false); setIdeaDetailOpen(null); } }}
+            onClick={(e) => { if (e.target === e.currentTarget) setShowIdeaDetail(false); }}
           >
             <div style={{ width: isMobile ? "100%" : "520px", height: "100%", background: "var(--card)", overflowY: "auto", boxShadow: "-4px 0 32px rgba(0,0,0,0.25)", display: "flex", flexDirection: "column" }}>
               <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--cardBorder)", display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: 0, background: "var(--card)", zIndex: 1 }}>
@@ -1484,60 +1475,22 @@ Reply ONLY with valid JSON (no markdown):
                   <div style={{ fontSize: 17, fontWeight: 900 }}>Full Idea Details</div>
                   <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 2 }}>{idea.name}</div>
                 </div>
-                <button onClick={() => { setShowIdeaDetail(false); setIdeaDetailOpen(null); }} style={{ background: "none", border: "none", color: "var(--textMuted)", cursor: "pointer", fontSize: 20, lineHeight: 1, padding: 4 }}>✕</button>
+                <button onClick={() => setShowIdeaDetail(false)} style={{ background: "none", border: "none", color: "var(--textMuted)", cursor: "pointer", fontSize: 20, lineHeight: 1, padding: 4 }}>✕</button>
               </div>
               <div style={{ padding: "16px 24px", flex: 1 }}>
-                {[
-                  ["Problem / Description", idea.description || idea.problem],
-                  ["Proposed Solution",     idea.solution],
-                  ["Target Customers",      idea.targetCustomer || idea.target],
-                  ["Go-to-Market",          idea.goToMarket || idea.gtm],
-                  ["Monetization",          idea.monetization || idea.expectedRevenue],
-                  ["Competitors / Similar", idea.similarSolutions || idea.similar],
-                  ["Value Proposition",     idea.valueProposition],
-                  ["Additional Context",    idea.additionalContext || idea.additional],
-                ].filter(([, v]) => v).map(([label, value]) => {
-                  const isOpen = ideaDetailOpen === label;
-                  return (
-                    <div key={label} style={{ marginBottom: 8, borderRadius: 10, border: "1px solid var(--cardBorder)", overflow: "hidden" }}>
-                      <button
-                        onClick={() => setIdeaDetailOpen(isOpen ? null : label)}
-                        style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", background: isOpen ? "var(--accentBg)" : "var(--inputBg)", border: "none", cursor: "pointer", textAlign: "left" }}
-                      >
-                        <div style={{ flex: 1 }}>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text)" }}>{label}</div>
-                        </div>
-                        <div style={{ fontSize: 14, color: "var(--textMuted)", transform: isOpen ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>›</div>
-                      </button>
-                      {isOpen && (
-                        <div style={{ padding: "14px 16px 16px", background: "var(--card)", borderTop: "1px solid var(--cardBorder)" }}>
-                          <div style={{ fontSize: 13, color: "var(--text)", lineHeight: 1.7, whiteSpace: "pre-wrap" }}>{value}</div>
-                        </div>
-                      )}
+                {submissionAnswerEntries(idea.submissionData, idea).map(([question, answer], index) => (
+                  <section
+                    key={`${question}-${index}`}
+                    style={{ padding: "12px 0", borderBottom: "1px solid var(--cardBorder)" }}
+                  >
+                    <div style={{ fontSize: 12, fontWeight: 800, color: "var(--textMuted)", marginBottom: 5 }}>
+                      {question || `Response ${index + 1}`}
                     </div>
-                  );
-                })}
-                {submissionAnswerEntries(idea.submissionData).length > 0 && (
-                  <section style={{ marginTop: 18 }}>
-                    <div style={{ fontSize: 12, fontWeight: 800, color: "var(--textMuted)", marginBottom: 8 }}>
-                      Original submission responses
+                    <div style={{ fontSize: 13, color: "var(--text)", lineHeight: 1.65 }}>
+                      <SubmissionAnswer value={answer} />
                     </div>
-                    <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                      <tbody>
-                        {submissionAnswerEntries(idea.submissionData).map(([question, answer], index) => (
-                          <tr key={`${question}-${index}`} style={{ borderTop: "1px solid var(--cardBorder)", verticalAlign: "top" }}>
-                            <th scope="row" style={{ padding: "9px 12px 9px 0", width: "40%", textAlign: "left", fontSize: 12, color: "var(--textMuted)", fontWeight: 700 }}>
-                              {question || `Response ${index + 1}`}
-                            </th>
-                            <td style={{ padding: "9px 0", fontSize: 13, lineHeight: 1.6 }}>
-                              <SubmissionAnswer value={answer} />
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
                   </section>
-                )}
+                ))}
               </div>
             </div>
           </div>
@@ -1567,7 +1520,7 @@ Reply ONLY with valid JSON (no markdown):
                   }
                 </div>
                 <button
-                  onClick={() => { setShowIdeaDetail(true); setIdeaDetailOpen(null); }}
+                  onClick={() => setShowIdeaDetail(true)}
                   style={{ ...btn(false), fontSize: 12, padding: "5px 14px", border: "1px solid var(--accent)", color: "var(--accent)", whiteSpace: "nowrap" }}
                 >
                   Read Full Details ›

@@ -1,5 +1,6 @@
 import { action, internalAction } from "./_generated/server";
 import { internal, api } from "./_generated/api";
+import { mondaySubmissionData } from "./mondaySubmission";
 
 async function syncConfiguredBoard(ctx: any) {
   const token = process.env.MONDAY_API_TOKEN;
@@ -25,6 +26,8 @@ async function syncConfiguredBoard(ctx: any) {
     const fields: Record<string, unknown> = {};
     const submittedAt = Date.parse(String(item?.created_at ?? ""));
     if (!Number.isNaN(submittedAt)) fields.submittedAt = submittedAt;
+    const itemUrl = `https://cx-team9.monday.com/boards/${boardId}/pulses/${item.id}`;
+    fields.submissionData = mondaySubmissionData(item, itemUrl);
     const extra: string[] = [];
     const attachmentUrls: string[] = [];
     for (const value of item?.column_values ?? []) {
@@ -51,7 +54,7 @@ async function syncConfiguredBoard(ctx: any) {
     if (attachmentUrls.length) fields.attachmentUrls = attachmentUrls;
     const result: any = await ctx.runMutation(internal.integrations.ingestIdea, {
       name, source: "monday", fields, itemId: String(item.id), boardId: String(boardId),
-      url: `https://cx-team9.monday.com/boards/${boardId}/pulses/${item.id}`,
+      url: itemUrl,
     });
     if (result?.status === "created") created++; else if (result?.status === "duplicate") duplicates++; else skipped++;
   }
