@@ -6,6 +6,7 @@ import { btn, card, IS, lbl } from "../styles.js";
 export default function ProfileView({ profile }) {
   const cropSize = 256;
   const cropDrag = useRef(null);
+  const avatarFileInput = useRef(null);
   const [form, setForm] = useState({
     firstName: "", title: "", department: "", bio: "", phone: "", location: "",
   });
@@ -14,6 +15,9 @@ export default function ProfileView({ profile }) {
   const [cropImage, setCropImage] = useState(null);
   const [cropZoom, setCropZoom] = useState(1);
   const [cropPan, setCropPan] = useState({ x: 0, y: 0 });
+  const [clearAvatar, setClearAvatar] = useState(false);
+  const [photoMenuOpen, setPhotoMenuOpen] = useState(false);
+  const [viewPhotoOpen, setViewPhotoOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState("");
@@ -33,6 +37,7 @@ export default function ProfileView({ profile }) {
     });
     setAvatarId(profile.avatarId);
     setAvatarPreview(profile.avatarUrl || "");
+    setClearAvatar(false);
   }, [profile]);
 
   useEffect(() => () => {
@@ -123,6 +128,7 @@ export default function ProfileView({ profile }) {
       const { storageId } = await response.json();
       setAvatarId(storageId);
       setAvatarPreview(URL.createObjectURL(croppedFile));
+      setClearAvatar(false);
       setCropImage(null);
       setMessage("Profile picture uploaded. Save your profile to apply it.");
     } catch (uploadError) {
@@ -149,7 +155,7 @@ export default function ProfileView({ profile }) {
     setMessage("");
     setSaving(true);
     try {
-      await saveProfile({ ...form, avatarId });
+      await saveProfile({ ...form, avatarId, clearAvatar });
       setMessage("Your profile has been saved.");
     } catch (saveError) {
       setError(saveError?.message || "Your profile could not be saved.");
@@ -170,15 +176,86 @@ export default function ProfileView({ profile }) {
     <div style={{ maxWidth: 860, margin: "0 auto", display: "grid", gap: 18 }}>
       <section style={{ ...card, padding: 24 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-          <div style={{
+          <button
+            type="button"
+            onClick={() => setPhotoMenuOpen(true)}
+            aria-label="Manage profile picture"
+            title="View, change or remove profile picture"
+            style={{
             width: 76, height: 76, borderRadius: "50%", overflow: "hidden", flexShrink: 0,
             display: "grid", placeItems: "center", background: "var(--accentBg)",
             color: "var(--accent)", fontSize: 24, fontWeight: 900,
+            padding: 0, border: "2px solid var(--cardBorder)", cursor: "pointer",
           }}>
             {avatarPreview
               ? <img src={avatarPreview} alt={`${profile.displayName} profile`} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
               : initials}
-          </div>
+          </button>
+          {photoMenuOpen && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Profile picture options"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) setPhotoMenuOpen(false);
+              }}
+              style={{
+                position: "fixed", inset: 0, zIndex: 1000, display: "grid",
+                placeItems: "center", padding: 20, background: "rgba(0,0,0,0.55)",
+              }}
+            >
+              <div style={{ ...card, width: "min(100%, 340px)", padding: 22, display: "grid", gap: 10 }}>
+                <div style={{ fontSize: 16, fontWeight: 850, marginBottom: 4 }}>Profile picture</div>
+                {avatarPreview && (
+                  <button type="button" onClick={() => { setPhotoMenuOpen(false); setViewPhotoOpen(true); }} style={{ ...btn(false), padding: "10px 12px", textAlign: "left" }}>
+                    View picture
+                  </button>
+                )}
+                <button type="button" onClick={() => { setPhotoMenuOpen(false); avatarFileInput.current?.click(); }} disabled={uploading} style={{ ...btn(false), padding: "10px 12px", textAlign: "left" }}>
+                  Change picture
+                </button>
+                {avatarPreview && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAvatarId(undefined);
+                      setAvatarPreview("");
+                      setClearAvatar(true);
+                      setPhotoMenuOpen(false);
+                      setMessage("Profile picture removed. Save your profile to apply the change.");
+                    }}
+                    disabled={uploading}
+                    style={{ ...btn(false), padding: "10px 12px", textAlign: "left", color: "var(--danger)" }}
+                  >
+                    Remove picture
+                  </button>
+                )}
+                <button type="button" onClick={() => setPhotoMenuOpen(false)} style={{ ...btn(false), padding: "10px 12px", textAlign: "left" }}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+          {viewPhotoOpen && avatarPreview && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Profile picture preview"
+              onClick={() => setViewPhotoOpen(false)}
+              onKeyDown={(event) => { if (event.key === "Escape") setViewPhotoOpen(false); }}
+              style={{
+                position: "fixed", inset: 0, zIndex: 1001, display: "grid",
+                placeItems: "center", padding: 24, background: "rgba(0,0,0,0.8)", cursor: "zoom-out",
+              }}
+            >
+              <img
+                src={avatarPreview}
+                alt={`${profile.displayName} profile picture`}
+                style={{ maxWidth: "min(90vw, 640px)", maxHeight: "80vh", borderRadius: "50%", objectFit: "contain", boxShadow: "0 16px 64px rgba(0,0,0,0.45)" }}
+              />
+              <span style={{ position: "absolute", bottom: 24, color: "white", fontSize: 12 }}>Click anywhere or press Escape to close</span>
+            </div>
+          )}
           <div style={{ flex: 1, minWidth: 220 }}>
             <div style={{ fontSize: 22, fontWeight: 900 }}>{profile.displayName}</div>
             <div style={{ color: "var(--textMuted)", fontSize: 13, marginTop: 4 }}>
@@ -241,7 +318,7 @@ export default function ProfileView({ profile }) {
 
         <label style={{ display: "grid", gap: 7 }}>
           <span style={lbl}>Profile picture</span>
-          <input type="file" accept="image/*" onChange={uploadAvatar} disabled={uploading} />
+          <input ref={avatarFileInput} type="file" accept="image/*" onChange={uploadAvatar} disabled={uploading} />
           <span style={{ fontSize: 11, color: "var(--textMuted)" }}>Image files up to 5 MB. Position and zoom your face in the circular frame before applying.</span>
         </label>
 
@@ -277,9 +354,13 @@ export default function ProfileView({ profile }) {
                 src={cropImage.src}
                 alt="Adjustable profile picture crop"
                 draggable="false"
-                onLoad={(event) => setCropImage((current) => current?.src === cropImage.src
-                  ? { ...current, width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight }
-                  : current)}
+                onLoad={(event) => {
+                  const { naturalWidth, naturalHeight } = event.currentTarget;
+                  const loadedSrc = event.currentTarget.getAttribute("src");
+                  setCropImage((current) => current?.src === loadedSrc
+                    ? { ...current, width: naturalWidth, height: naturalHeight }
+                    : current);
+                }}
                 style={{
                   position: "absolute", maxWidth: "none", maxHeight: "none", userSelect: "none",
                   width: cropImage.width ? cropImage.width * cropScale : "auto",

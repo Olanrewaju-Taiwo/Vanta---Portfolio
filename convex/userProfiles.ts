@@ -68,6 +68,7 @@ export const save = mutation({
     phone: v.string(),
     location: v.string(),
     avatarId: v.optional(v.id("_storage")),
+    clearAvatar: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     await requireAuth(ctx);
@@ -84,6 +85,11 @@ export const save = mutation({
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .first();
     const nameAtOnboarding = existing?.nameAtOnboarding || onboardingName;
+    const avatarFields = args.clearAvatar
+      ? { avatarId: undefined }
+      : args.avatarId || existing?.avatarId
+        ? { avatarId: args.avatarId || existing?.avatarId }
+        : {};
     const saved = {
       userId,
       email,
@@ -94,7 +100,7 @@ export const save = mutation({
       bio: args.bio.trim(),
       phone: args.phone.trim(),
       location: args.location.trim(),
-      ...(args.avatarId || existing?.avatarId ? { avatarId: args.avatarId || existing?.avatarId } : {}),
+      ...avatarFields,
       updatedAt: Date.now(),
     };
     if (existing) await ctx.db.patch(existing._id, saved);
