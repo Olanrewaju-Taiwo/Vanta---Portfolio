@@ -1,6 +1,6 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
-import { requireEditor, requireAssessorOrEditor, requireSuperAdmin, findMembershipByEmail } from "./authz";
+import { requireEditor, requireAssessorOrEditor, requireSuperAdmin, requirePermission, findMembershipByEmail } from "./authz";
 import { canonicalAssessorName } from "./assessorNames";
 
 function gradeFor(score: number) {
