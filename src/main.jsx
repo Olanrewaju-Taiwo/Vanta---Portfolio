@@ -6,6 +6,7 @@ import { useConvexAuth } from "convex/react";
 import { Analytics } from "@vercel/analytics/react";
 import App from "./App";
 import Landing from "./Landing";
+import ViewBoundary from "./components/ui/ViewBoundary.jsx";
 
 const CONVEX_URL = import.meta.env.VITE_CONVEX_URL;
 
@@ -46,7 +47,9 @@ if (!CONVEX_URL) {
     // or a refresh resolves without a hash.
     <BrowserRouter>
       <ConvexAuthProvider client={convex}>
-        <AuthGate />
+        <ViewBoundary label="Vanta">
+          <AuthGate />
+        </ViewBoundary>
         <Analytics />
       </ConvexAuthProvider>
     </BrowserRouter>

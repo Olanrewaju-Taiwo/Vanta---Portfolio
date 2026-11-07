@@ -3,7 +3,7 @@ import type { MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { findMembershipByEmail, requireAuth, requireAdmin, requireSuperAdmin } from "./authz";
+import { findMembershipByEmail, requireAuth, requireAdmin, requireEditor, requireSuperAdmin } from "./authz";
 
 export const getCurrentRole = query({
   args: {},
