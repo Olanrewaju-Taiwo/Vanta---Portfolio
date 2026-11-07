@@ -64,7 +64,9 @@ import type * as seedOps from "../seedOps.js";
 import type * as services from "../services.js";
 import type * as sourceSnapshot from "../sourceSnapshot.js";
 import type * as stagePosition from "../stagePosition.js";
+import type * as uploadedFiles from "../uploadedFiles.js";
 import type * as userInvites from "../userInvites.js";
+import type * as userProfiles from "../userProfiles.js";
 import type * as userRoles from "../userRoles.js";
 import type * as workload from "../workload.js";
 
@@ -131,7 +133,9 @@ declare const fullApi: ApiFromModules<{
   services: typeof services;
   sourceSnapshot: typeof sourceSnapshot;
   stagePosition: typeof stagePosition;
+  uploadedFiles: typeof uploadedFiles;
   userInvites: typeof userInvites;
+  userProfiles: typeof userProfiles;
   userRoles: typeof userRoles;
   workload: typeof workload;
 }>;

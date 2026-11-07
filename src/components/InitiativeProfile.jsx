@@ -27,6 +27,7 @@
  */
 
 import React, { useState } from "react";
+import DownloadLink from "./DownloadLink.jsx";
 import { EVO_STAGES, PHASES_BY_STAGE } from "../constants.js";
 import { fmt, authFetch } from "../utils.js";
 import { card, lbl, btn } from "../styles.js";
@@ -514,10 +515,10 @@ export default function InitiativeProfile({
               {(idea.sourceFileUrl || idea.externalUrl || idea.attachmentUrls?.length > 0) && (
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
                   {idea.sourceFileUrl && (
-                    <a href={idea.sourceFileUrl} target="_blank" rel="noreferrer"
+                    <DownloadLink href={idea.sourceFileUrl} fileName={idea.sourceFileName}
                        style={{ ...btn(false), fontSize: 12.5, textDecoration: "none" }}>
-                      {idea.sourceFileName || "Source document"}
-                    </a>
+                      {idea.sourceFileName || "Download source document"}
+                    </DownloadLink>
                   )}
                   {(idea.attachmentUrls ?? []).map((url, i) => (
                     <a key={url} href={url} target="_blank" rel="noreferrer"

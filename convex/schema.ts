@@ -64,6 +64,22 @@ export default defineSchema({
     .index("by_role", ["role"])
     .index("by_isAssessor", ["isAssessor"]),
 
+  userProfiles: defineTable({
+    userId: v.id("users"),
+    email: v.string(),
+    nameAtOnboarding: v.string(),
+    firstName: v.string(),
+    title: v.optional(v.string()),
+    department: v.optional(v.string()),
+    bio: v.optional(v.string()),
+    phone: v.optional(v.string()),
+    location: v.optional(v.string()),
+    avatarId: v.optional(v.id("_storage")),
+    updatedAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_email", ["email"]),
+
   invitations: defineTable({
     email:      v.string(),
     name:       v.optional(v.string()),
@@ -222,6 +238,7 @@ export default defineSchema({
     submitterPhone:   v.optional(v.string()),
     submitterTeam:    v.optional(v.string()),
     submitterLocation: v.optional(v.string()),
+    submittedAt:      v.optional(v.number()),
     // Files attached on the submission form. Held as a list rather than
     // flattened into the notes blob, which is where they used to go — a URL
     // inside a paragraph of free text is not a link anyone can click.
@@ -585,10 +602,24 @@ export default defineSchema({
   })
     .index("by_category", ["category"])
     .index("by_venture",  ["venture"])
+    .index("by_ventureId", ["ventureId"])
     // Deleting an Info Room message has to find what was already filed from it.
     // Without this it was a full scan of every document in the system, which
     // grows precisely as the feature gets used.
     .index("by_sourceMessage", ["sourceMessageId"]),
+
+  uploadedFiles: defineTable({
+    fileId: v.id("_storage"),
+    fileName: v.string(),
+    fileType: v.optional(v.string()),
+    fileSize: v.optional(v.number()),
+    source: v.string(),
+    uploadedAt: v.number(),
+    uploadedBy: v.optional(v.string()),
+    portfolioIds: v.array(v.id("portfolio")),
+  })
+    .index("by_file", ["fileId"])
+    .index("by_uploadedAt", ["uploadedAt"]),
 
   // ── Info Room ───────────────────────────────────────────────────────────────
   /**

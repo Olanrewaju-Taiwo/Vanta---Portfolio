@@ -18,6 +18,7 @@ const SOURCE_FIELDS = [
   "submitterPhone",
   "submitterTeam",
   "submitterLocation",
+  "submittedAt",
   "attachmentUrls",
   "phaseGateLink",
   "sourceFileId",

@@ -3,9 +3,9 @@
  * packs), optionally linked to a venture. Standard CRUD via makeCrud; every
  * write emits onto the event bus.
  */
-import { query } from "./_generated/server";
+import { query, mutation } from "./_generated/server";
 import { LIST_CAP, makeCrud } from "./lib_crud";
-import { requireAuth } from "./authz";
+import { requireAuth, requirePermission } from "./authz";
 
 const crud = makeCrud("documents", "document", "name");
 
@@ -21,6 +21,14 @@ export const list = query({
     return await Promise.all(rows.map(async (row) => (
       row.fileId ? { ...row, fileUrl: await ctx.storage.getUrl(row.fileId) } : row
     )));
+  },
+});
+
+export const generateUploadUrl = mutation({
+  args: {},
+  handler: async (ctx) => {
+    await requirePermission(ctx, "documents.manage");
+    return await ctx.storage.generateUploadUrl();
   },
 });
 

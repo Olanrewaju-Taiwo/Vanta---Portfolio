@@ -33,6 +33,8 @@ import {
   getAssessedIdeaKeysForAssessor,
 } from "../../convex/assessmentWorkload";
 import { callClaude, parseJSON, authFetch } from "../utils.js";
+import { parseIdeaExcel } from "../utils/ideaExcel.js";
+import { averageScoresByIdea, latestAssessmentRows } from "../utils/assessmentExport.js";
 import { card, cardSm, IS, lbl, btn } from "../styles.js";
 import StageBadge from "./ui/StageBadge.jsx";
 import Pagination, { PAGE_SIZE, usePaginatedItems } from "./ui/Pagination.jsx";
@@ -129,93 +131,6 @@ function SubmissionAnswer({ value }) {
   return url
     ? <a href={url} target="_blank" rel="noreferrer" style={{ color: "var(--accent)", overflowWrap: "anywhere" }}>{label || url}</a>
     : <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{String(label ?? "").trim() || "—"}</span>;
-}
-
-// ── EXCEL PARSER ───────────────────────────────────────────────────────────────
-
-/**
- * Reads a bulk-upload Excel file and returns an array of normalised idea objects.
- * Auto-detects the header row (first row with > 3 non-empty cells in the first 6 rows).
- * Uses flexible column matching so column names don't have to be exact.
- *
- * @param {File} file — xlsx or xls file
- * @returns {Promise<Array>}
- */
-function parseIdeaExcel(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      try {
-        const wb   = XLSX.read(e.target.result, { type: "array" });
-        const ws   = wb.Sheets[wb.SheetNames[0]];
-        const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
-
-        // Find header row: first row with more than 3 non-empty cells
-        let headerIdx = -1;
-        for (let i = 0; i < Math.min(6, rows.length); i++) {
-          if (rows[i].filter((c) => String(c).trim()).length > 3) {
-            headerIdx = i;
-            break;
-          }
-        }
-        if (headerIdx < 0) { reject(new Error("Could not detect header row")); return; }
-
-        const rawHeaders = rows[headerIdx].map((h) => String(h ?? "").trim());
-        const headers = rawHeaders.map((h) => h.toLowerCase());
-        // Find the index of the first header that includes any of the given patterns
-        const col = (ps) => headers.findIndex((h) => ps.some((p) => h.includes(p)));
-
-        // Map common column name variations to a single key
-        const fm = {
-          name:    col(["idea name", "idea's name", "name of idea"]),
-          sub:     col(["submitted by", "submitter", "your name"]),
-          sector:  col(["sector", "idea node", "theme", "industry"]),
-          desc:    col(["what is your idea", "description", "idea description"]),
-          problem: col(["problem", "what problem"]),
-          sol:     col(["solution", "what is your solution", "proposed solution"]),
-          similar: col(["similar solution", "competitor", "does a similar"]),
-          target:  col(["target customer", "who is the solution", "target user"]),
-          gtm:     col(["go to market", "go-to-market", "how will we go to market"]),
-          mono:    col(["monetiz", "revenue model", "how will we monetize"]),
-          extra:   col(["additional", "any additional", "other"]),
-        };
-
-        const g = (row, key) =>
-          fm[key] >= 0 ? String(row[fm[key]] || "").trim() : "";
-
-        const ideas = rows
-          .slice(headerIdx + 1)
-          .map((row, i) => {
-            const name = g(row, "name");
-            // Skip rows with no name or with no substantive content
-            if (name.length < 2) return null;
-            if (!g(row, "desc") && !g(row, "problem") && !g(row, "sol")) return null;
-            const submissionData = rawHeaders
-              .map((question, column) => question ? ({
-                column,
-                question,
-                answer: String(row[column] ?? "").trim(),
-              }) : null)
-              .filter(Boolean);
-            return {
-              id: "upload_" + Date.now() + "_" + i,
-              name, submitter: g(row, "sub"), sector: g(row, "sector"),
-              description: g(row, "desc"), problem: g(row, "problem"),
-              solution: g(row, "sol"), similarSolutions: g(row, "similar"),
-              targetCustomer: g(row, "target"), goToMarket: g(row, "gtm"),
-              monetization: g(row, "mono"), additional: g(row, "extra"),
-              submissionData,
-              assessmentStatus: "not_assessed", _source: "upload",
-            };
-          })
-          .filter(Boolean);
-
-        resolve(ideas);
-      } catch (e) { reject(e); }
-    };
-    reader.onerror = () => reject(new Error("File read error"));
-    reader.readAsArrayBuffer(file);
-  });
 }
 
 /**
@@ -388,6 +303,7 @@ export default function AssessmentHub({
   const removeFromQueueMut   = useMutation(api.assessQueue.remove);
   const completeIdeaMut      = useMutation(api.assessments.completeIdea);
   const setIdeaSelectedMut   = useMutation(api.assessments.setSelected);
+  const registerUploadedFileMut = useMutation(api.uploadedFiles.register);
 
   const assessments       = cvxAssessments ?? [];
   const allAssessments    = cvxAllAssessments ?? [];
@@ -747,41 +663,37 @@ Reply ONLY with valid JSON (no markdown):
    * @returns {Array<Array>}
    */
   const exportXLSX = () => {
-    if (!assessments.length) return;
+    if (!allAssessments.length) return;
     const headersTop = ["S/N", "Name of Idea", "Link to Idea", "Sector", "Full Name of Assessor", "Role of Assessor", "Assessment Date", "", "ASSESSMENT CRITERIA", "", "", "", "", "", "", "SCORING", "", "", "", "Assessor's Comments"];
-    const headersSub = ["", "", "", "", "", "", "", "", ...ASSESS_CRITERIA.map((c) => `${c.label} [${c.weight}]`), "Total Score (100)", "Individual Rating", "AVG. Score", "AVG. Rating", ""];
+    const headersSub = ["", "", "", "", "", "", "", "", ...ASSESS_CRITERIA.map((c) => `${c.label} [${c.weight}]`), "Total Score (100)", "Individual Rating", "AVG.\nScore", "AVG.\nRating", ""];
     const aoa = [headersTop, headersSub];
     const wb = XLSX.utils.book_new();
     const byIdea = new Map();
-    for (const a of assessments) {
+    const allLatestRows = latestAssessmentRows(allAssessments, (name) =>
+      canonicalAssessorName(name).toLowerCase()
+    );
+    for (const a of allLatestRows) {
       const ideaKey = a.ideaName;
       if (!byIdea.has(ideaKey)) byIdea.set(ideaKey, new Map());
       const byAssessor = byIdea.get(ideaKey);
       const assessorKey = canonicalAssessorName(a.assessorName).toLowerCase();
-      const previous = byAssessor.get(assessorKey);
-      if (!previous || a._creationTime > previous._creationTime) byAssessor.set(assessorKey, a);
+      byAssessor.set(assessorKey, a);
     }
     const merges = [
       ...[0, 1, 2, 3, 4, 5, 6, 19].map((c) => ({ s: { r: 0, c }, e: { r: 1, c } })),
       { s: { r: 0, c: 8 }, e: { r: 0, c: 14 } },
       { s: { r: 0, c: 15 }, e: { r: 0, c: 18 } },
     ];
-    const averages = new Map();
+    const averages = new Map([...averageScoresByIdea(
+      allAssessments,
+      (name) => canonicalAssessorName(name).toLowerCase(),
+    )].map(([name, average]) => [
+      name,
+      { ...average, grade: getGrade(average.score).grade },
+    ]));
     let serial = 1;
     for (const [ideaName, byAssessor] of byIdea) {
       const records = [...byAssessor.values()].sort((a, b) => a.assessorName.localeCompare(b.assessorName));
-      const allLatest = new Map();
-      for (const a of allAssessments.filter((row) => row.ideaName === ideaName)) {
-        const key = canonicalAssessorName(a.assessorName).toLowerCase();
-        const previous = allLatest.get(key);
-        if (!previous || a._creationTime > previous._creationTime) allLatest.set(key, a);
-      }
-      const averageRows = [...allLatest.values()];
-      const averageScore = averageRows.length
-        ? Math.round(averageRows.reduce((sum, row) => sum + (Number(row.humanTotal) || 0), 0) / averageRows.length * 10) / 10
-        : "";
-      const averageGrade = averageRows.length ? getGrade(averageScore).grade : "";
-      averages.set(ideaName, { score: averageScore, grade: averageGrade });
       const idea = portfolio.find((row) => row.name === ideaName)
         || cvxQueueItems.find((row) => row.name === ideaName)
         || {};
@@ -820,11 +732,9 @@ Reply ONLY with valid JSON (no markdown):
       const scoreAddress = XLSX.utils.encode_cell({ r: cursor, c: 17 });
       const ratingAddress = XLSX.utils.encode_cell({ r: cursor, c: 18 });
       const average = averages.get(ideaName);
-      if (rowsForIdea.length) {
-        if (typeof average?.score === "number") {
-          ws[scoreAddress] = { t: "n", v: average.score, f: `AVERAGE(P${start}:P${end})` };
-          ws[ratingAddress] = { t: "str", v: average.grade, f: `IF(R${start}>=86,"A*",IF(R${start}>=76,"A",IF(R${start}>=66,"B",IF(R${start}>=57,"C","D"))))` };
-        }
+      if (rowsForIdea.length && typeof average?.score === "number") {
+        ws[scoreAddress] = { t: "n", v: average.score, f: `AVERAGE(P${start}:P${end})` };
+        ws[ratingAddress] = { t: "str", v: average.grade, f: `IF(R${start}>=86,"A*",IF(R${start}>=76,"A",IF(R${start}>=66,"B",IF(R${start}>=57,"C","D"))))` };
       }
       cursor = end;
     }
@@ -863,17 +773,40 @@ Reply ONLY with valid JSON (no markdown):
     try {
       const ideas = await parseIdeaExcel(file);
       if (!ideas.length) { notifyDialog({ title: "Nothing to import", message: "No valid ideas were found in that file. Check that it has a name column and at least one data row.", tone: "danger" }); return; }
+      const uploadUrl = await uploadUrlMut();
+      const uploadResponse = await fetch(uploadUrl, {
+        method: "POST",
+        headers: { "Content-Type": file.type || "application/octet-stream" },
+        body: file,
+      });
+      if (!uploadResponse.ok) throw new Error("The workbook could not be saved to file storage.");
+      const { storageId } = await uploadResponse.json();
+      await registerUploadedFileMut({
+        fileId: storageId,
+        fileName: file.name,
+        fileType: file.type || "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        fileSize: file.size,
+        source: "Excel idea import",
+      });
       let added = 0;
       let duplicates = 0;
       for (const idea of ideas) {
-        const { id: _id, _source: _source, assessmentStatus: _status, ...fields } = idea;
-        const result = await addFromIntakeMut({ name: idea.name, fields, origination: "External" });
+        const { assessmentStatus: _status, ...fields } = idea;
+        const result = await addFromIntakeMut({
+          name: idea.name,
+          fields: { ...fields, submittedAt: idea.submittedAt || Date.now() },
+          origination: "External",
+          sourceFileId: storageId,
+          sourceFileName: file.name,
+          sourceFileType: file.type || "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        });
         if (result.status === "created") added++;
         else duplicates++;
       }
       const detail = [
         added ? `${added} new idea${added === 1 ? "" : "s"} added to the Idea Bank` : null,
         duplicates ? `${duplicates} existing idea${duplicates === 1 ? "" : "s"} updated` : null,
+        `Original workbook saved to Uploaded Files. ${ideas[0].submissionData.length} submission columns were retained for every idea.`,
         "Choose which ideas to release to assessors.",
       ].filter(Boolean).join(". ");
       notifyDialog({ title: "Upload complete", message: detail, tone: "success" });
@@ -983,7 +916,15 @@ Reply ONLY with valid JSON (no markdown):
         headers: { "Content-Type": file.type || "application/octet-stream" },
         body: file,
       });
+      if (!stored.ok) throw new Error("The source document could not be saved to file storage.");
       const { storageId } = await stored.json();
+      await registerUploadedFileMut({
+        fileId: storageId,
+        fileName: file.name,
+        fileType: file.type || "application/octet-stream",
+        fileSize: file.size,
+        source: "Idea document upload",
+      });
       setPendingFile({ fileId: storageId, fileName: file.name, fileType: file.type, fileSize: file.size });
 
       const res = await authFetch("/api/parse-doc", {
@@ -2241,7 +2182,7 @@ Reply ONLY with valid JSON (no markdown):
                 </button>
               </>
             )}
-            <button onClick={exportXLSX} disabled={!assessments.length} style={{ ...btn(true), opacity: assessments.length ? 1 : 0.4 }}>↓ Export Excel</button>
+            <button onClick={exportXLSX} disabled={!allAssessments.length} style={{ ...btn(true), opacity: allAssessments.length ? 1 : 0.4 }}>↓ Export Excel</button>
             {canManageAssessment && assessments.length > 0 && (
               <button
                 onClick={async () => {

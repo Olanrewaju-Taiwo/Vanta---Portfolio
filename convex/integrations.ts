@@ -21,6 +21,7 @@ import { internalMutation } from "./_generated/server";
 import { v } from "convex/values";
 import { LIST_CAP, emitEvent } from "./lib_crud";
 import { captureSourceSnapshot } from "./sourceSnapshot";
+import { attachIdeaSourceToVault } from "./portfolio";
 
 /**
  * File an externally-submitted idea into the Pipeline at Sourcing.
@@ -73,6 +74,9 @@ export const ingestIdea = internalMutation({
         if ((existing as Record<string, unknown>)[k]) continue;
         patch[k] = val;
       }
+      if (!existing.submittedAt && typeof args.fields?.submittedAt !== "number") {
+        patch.submittedAt = Date.now();
+      }
       if (args.itemId && !existing.externalItemId) patch.externalItemId = args.itemId;
       if (!existing.sourceSnapshot) {
         patch.sourceSnapshot = captureSourceSnapshot({
@@ -86,6 +90,7 @@ export const ingestIdea = internalMutation({
         });
       }
       if (Object.keys(patch).length) await ctx.db.patch(existing._id, patch);
+      await attachIdeaSourceToVault(ctx, existing._id, existing.name, args.fields ?? {});
       return { status: "duplicate", id: existing._id, enriched: Object.keys(patch).length };
     }
 
@@ -134,7 +139,9 @@ export const ingestIdea = internalMutation({
       rag:              "Amber",
 
       ingestedAt:       Date.now(),
+      submittedAt: typeof args.fields?.submittedAt === "number" ? args.fields.submittedAt : Date.now(),
     });
+    await attachIdeaSourceToVault(ctx, id, name, args.fields ?? {});
 
     await ctx.db.insert("activityLog", {
       email:  `${args.source}.integration`,

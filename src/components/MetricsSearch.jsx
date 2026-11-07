@@ -36,7 +36,7 @@ function inPeriod(date, period) {
 }
 
 function submissionDate(idea) {
-  const value = idea.ingestedAt ?? idea.submittedAt ?? idea.createdAt ?? idea._creationTime;
+  const value = idea.submittedAt ?? idea.ingestedAt ?? idea.createdAt ?? idea._creationTime;
   if (typeof value === "number") return new Date(value);
   return value ? new Date(value) : null;
 }
@@ -61,6 +61,8 @@ export default function MetricsSearch() {
   const [reportMonths, setReportMonths] = useState([]);
   const [reportSource, setReportSource] = useState("");
   const [reportNode, setReportNode] = useState("");
+  const [submissionSearch, setSubmissionSearch] = useState("");
+  const [submissionSort, setSubmissionSort] = useState({ key: "date", direction: "desc" });
   const assessments = useQuery(api.assessments.list, {}) ?? EMPTY_ROWS;
   const stageHistory = useQuery(api.portfolio.stageHistory) ?? EMPTY_ROWS;
   const outcomes = useQuery(api.portfolio.assessmentOutcomes) ?? EMPTY_ROWS;
@@ -76,21 +78,37 @@ export default function MetricsSearch() {
       const date = submissionDate(idea);
       if (date && !Number.isNaN(date.getTime())) years.add(String(date.getFullYear()));
       sources.add(submissionSource(idea));
-      if (idea.node) nodes.add(idea.node);
+      const node = idea.ideaNode || idea.node || idea.sector;
+      if (node) nodes.add(node);
     });
     return { years: [...years].sort((a, b) => b.localeCompare(a)), sources: [...sources].sort(), nodes: [...nodes].sort() };
   }, [portfolio]);
   const submissionRows = useMemo(() => portfolio.map((idea) => ({
     idea,
+    name: idea.name,
     date: submissionDate(idea),
     source: submissionSource(idea),
-    node: idea.node || "Unassigned",
-  })).filter(({ date, source, node }) => {
+    node: idea.ideaNode || idea.node || idea.sector || "Unassigned",
+    submitter: idea.submitterName || idea.innovatorName || idea.contactName || "—",
+    grade: gradeForIdea(idea),
+  })).filter(({ idea, date, source, node }) => {
     if (reportYear && (!date || String(date.getFullYear()) !== reportYear)) return false;
     if (reportQuarter && (!date || Math.floor(date.getMonth() / 3) + 1 !== Number(reportQuarter))) return false;
     if (reportMonths.length && (!date || !reportMonths.includes(date.getMonth()))) return false;
-    return (!reportSource || source === reportSource) && (!reportNode || node === reportNode);
-  }).sort((a, b) => (b.date?.getTime() || 0) - (a.date?.getTime() || 0)), [portfolio, reportYear, reportQuarter, reportMonths, reportSource, reportNode]);
+    if ((!reportSource || source === reportSource) && (!reportNode || node === reportNode)) {
+      const haystack = [idea.name, idea.submitterName, idea.innovatorName, idea.contactName, node, source, gradeForIdea(idea)]
+        .join(" ").toLowerCase();
+      return !submissionSearch.trim() || haystack.includes(submissionSearch.trim().toLowerCase());
+    }
+    return false;
+  }).sort((a, b) => {
+    const left = submissionSort.key === "date" ? a.date?.getTime() || 0 : String(a[submissionSort.key] || "").toLowerCase();
+    const right = submissionSort.key === "date" ? b.date?.getTime() || 0 : String(b[submissionSort.key] || "").toLowerCase();
+    const comparison = typeof left === "number" && typeof right === "number"
+      ? left - right
+      : String(left).localeCompare(String(right));
+    return submissionSort.direction === "asc" ? comparison : -comparison;
+  }), [portfolio, reportYear, reportQuarter, reportMonths, reportSource, reportNode, submissionSearch, submissionSort]);
   const showSubmissionReport = /idea|submission|submitter|origination/.test(query.toLowerCase()) || Boolean(reportYear || reportQuarter || reportMonths.length || reportSource || reportNode);
   const answer = useMemo(() => {
     const text = query.trim();
@@ -165,7 +183,7 @@ export default function MetricsSearch() {
           <select value={reportQuarter} onChange={(e) => setReportQuarter(e.target.value)} aria-label="Submission quarter"><option value="">All quarters</option>{[1,2,3,4].map((quarter) => <option key={quarter} value={quarter}>Q{quarter}</option>)}</select>
           <select value={reportSource} onChange={(e) => setReportSource(e.target.value)} aria-label="Submission source"><option value="">All sources</option>{submissionOptions.sources.map((source) => <option key={source}>{source}</option>)}</select>
           <select value={reportNode} onChange={(e) => setReportNode(e.target.value)} aria-label="Idea node"><option value="">All idea nodes</option>{submissionOptions.nodes.map((node) => <option key={node}>{node}</option>)}</select>
-          <button onClick={() => { setReportYear(""); setReportQuarter(""); setReportMonths([]); setReportSource(""); setReportNode(""); }} style={{ padding: "7px 10px", border: "1px solid var(--border)", borderRadius: 7, background: "transparent", color: "var(--textMuted)", cursor: "pointer" }}>Clear filters</button>
+          <button onClick={() => { setReportYear(""); setReportQuarter(""); setReportMonths([]); setReportSource(""); setReportNode(""); setSubmissionSearch(""); }} style={{ padding: "7px 10px", border: "1px solid var(--border)", borderRadius: 7, background: "transparent", color: "var(--textMuted)", cursor: "pointer" }}>Clear filters</button>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 10 }} aria-label="Submission months">
           {monthNames.map((month, index) => <button key={month} onClick={() => setReportMonths((current) => current.includes(index) ? current.filter((item) => item !== index) : [...current, index])} style={{ padding: "5px 7px", borderRadius: 6, border: "1px solid var(--border)", background: reportMonths.includes(index) ? "var(--accent)" : "transparent", color: reportMonths.includes(index) ? "#fff" : "var(--textMuted)", cursor: "pointer", fontSize: 11 }}>{month.slice(0, 3)}</button>)}
@@ -188,9 +206,26 @@ export default function MetricsSearch() {
       {showSubmissionReport && <section style={{ marginTop: 22, padding: 18, borderRadius: 14, border: "1px solid var(--border)", background: "var(--bgSub)", overflowX: "auto" }}>
         <div style={{ color: "var(--text)", fontWeight: 700, marginBottom: 4 }}>Idea submissions ({submissionRows.length})</div>
         <div style={{ color: "var(--textMuted)", fontSize: 12, marginBottom: 12 }}>Submitter, idea, assigned grade, source and idea node. Select any combination of months above.</div>
+        <input value={submissionSearch} onChange={(event) => setSubmissionSearch(event.target.value)} placeholder="Search submitter, idea, grade, source or node" aria-label="Search idea submissions" style={{ width: "100%", boxSizing: "border-box", padding: 9, marginBottom: 12, border: "1px solid var(--inputBorder)", borderRadius: 8, background: "var(--inputBg)", color: "var(--text)" }} />
         <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 680, fontSize: 13 }}>
-          <thead><tr>{["Submitted", "Submitter", "Idea", "Grade / score", "Source", "Idea node"].map((label) => <th key={label} style={{ textAlign: "left", padding: "8px", color: "var(--textMuted)", borderBottom: "1px solid var(--border)" }}>{label}</th>)}</tr></thead>
-          <tbody>{submissionRows.map(({ idea, date, source, node }) => <tr key={idea._id}><td style={{ padding: "9px 8px", borderBottom: "1px solid var(--border)", color: "var(--textMuted)" }}>{date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString() : "—"}</td><td style={{ padding: "9px 8px", borderBottom: "1px solid var(--border)" }}>{idea.submitterName || idea.innovatorName || idea.contactName || "—"}</td><td style={{ padding: "9px 8px", borderBottom: "1px solid var(--border)", color: "var(--text)" }}>{idea.name}</td><td style={{ padding: "9px 8px", borderBottom: "1px solid var(--border)" }}>{gradeForIdea(idea)}{typeof idea.assessmentScore === "number" ? ` (${idea.assessmentScore.toFixed(1)})` : ""}</td><td style={{ padding: "9px 8px", borderBottom: "1px solid var(--border)" }}>{source}</td><td style={{ padding: "9px 8px", borderBottom: "1px solid var(--border)" }}>{node}</td></tr>)}</tbody>
+          <thead><tr>{[
+            ["date", "Submitted"], ["submitter", "Submitter"], ["name", "Idea"],
+            ["grade", "Grade / score"], ["source", "Source"], ["node", "Idea node"],
+          ].map(([key, label]) => <th key={key} style={{ textAlign: "left", padding: "8px", color: "var(--textMuted)", borderBottom: "1px solid var(--border)" }}>
+            <button type="button" onClick={() => setSubmissionSort((current) => ({
+              key, direction: current.key === key && current.direction === "asc" ? "desc" : "asc",
+            }))} style={{ border: 0, padding: 0, background: "transparent", color: "inherit", cursor: "pointer", font: "inherit", fontWeight: 700 }}>
+              {label}{submissionSort.key === key ? (submissionSort.direction === "asc" ? " ↑" : " ↓") : ""}
+            </button>
+          </th>)}</tr></thead>
+          <tbody>{submissionRows.map(({ idea, date, source, node, submitter, grade }) => <tr key={idea._id}>
+            <td style={{ padding: "9px 8px", borderBottom: "1px solid var(--border)", color: "var(--textMuted)" }}>{date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString() : "—"}</td>
+            <td style={{ padding: "9px 8px", borderBottom: "1px solid var(--border)" }}>{submitter}</td>
+            <td style={{ padding: "9px 8px", borderBottom: "1px solid var(--border)", color: "var(--text)" }}>{idea.name}</td>
+            <td style={{ padding: "9px 8px", borderBottom: "1px solid var(--border)" }}>{grade}{typeof idea.assessmentScore === "number" ? ` (${idea.assessmentScore.toFixed(1)})` : ""}</td>
+            <td style={{ padding: "9px 8px", borderBottom: "1px solid var(--border)" }}>{source}</td>
+            <td style={{ padding: "9px 8px", borderBottom: "1px solid var(--border)" }}>{node}</td>
+          </tr>)}</tbody>
         </table>
       </section>}
     </div>

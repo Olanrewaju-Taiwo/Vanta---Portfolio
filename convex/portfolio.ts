@@ -1,9 +1,12 @@
 import { query, mutation, internalMutation } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
-import { emitEvent, requireAuth, stripNulls, LIST_CAP } from "./lib_crud";
+import { emitEvent, requireAuth, stripNulls, LIST_CAP, callerEmail } from "./lib_crud";
 import { requireEditor, requireSuperAdmin } from "./authz";
 import { syncStageFields, EVO_TO_STAGE, STAGE_TO_EVO, PHASES_BY_STAGE, PHASE_BY_EVO } from "./stagePosition";
 import { assertSourceFieldsUnchanged, captureSourceSnapshot } from "./sourceSnapshot";
+import { registerUploadedFile } from "./uploadedFiles";
 
 /**
  * The whole portfolio.
@@ -112,6 +115,47 @@ export function normaliseIntakeFields(fields: Record<string, unknown>): Record<s
   return out;
 }
 
+export async function attachIdeaSourceToVault(
+  ctx: MutationCtx,
+  portfolioId: Id<"portfolio">,
+  name: string,
+  file: {
+    sourceFileId?: Id<"_storage">;
+    sourceFileName?: string;
+    sourceFileType?: string;
+    attachmentUrls?: string[];
+    phaseGateLink?: string;
+  },
+) {
+  const existing = await ctx.db.query("documents")
+    .withIndex("by_ventureId", (q) => q.eq("ventureId", portfolioId))
+    .collect();
+  if (file.sourceFileId && file.sourceFileName
+    && !existing.some((document) => document.fileId === file.sourceFileId)) {
+    await ctx.db.insert("documents", {
+      name: file.sourceFileName,
+      category: "Idea Submissions",
+      venture: name,
+      ventureId: portfolioId,
+      fileId: file.sourceFileId,
+      ...(file.sourceFileType ? { mimeType: file.sourceFileType } : {}),
+    });
+  }
+  const links = [...new Set([...(file.attachmentUrls ?? []), file.phaseGateLink ?? ""]
+    .map((url) => String(url).trim())
+    .filter((url) => /^https?:\/\//i.test(url)))];
+  for (const [index, link] of links.entries()) {
+    if (existing.some((document) => document.link === link)) continue;
+    await ctx.db.insert("documents", {
+      name: `${name} source link ${index + 1}`,
+      category: "Idea Submissions",
+      venture: name,
+      ventureId: portfolioId,
+      link,
+    });
+  }
+}
+
 export const addFromIntake = mutation({
   args: {
     name:        v.string(),
@@ -146,10 +190,8 @@ export const addFromIntake = mutation({
       // Fill blanks rather than overwrite — a reviewer's edits outrank a
       // re-parse of the same document.
       const patch: Record<string, unknown> = {};
-      if (!existing.sourceSnapshot) {
-        for (const [k, val] of Object.entries(file)) {
-          if (!(existing as Record<string, unknown>)[k]) patch[k] = val;
-        }
+      for (const [k, val] of Object.entries(file)) {
+        if (!(existing as Record<string, unknown>)[k]) patch[k] = val;
       }
       for (const [k, val] of Object.entries(clean)) {
         if (val === "" || (existing as Record<string, unknown>)[k]) continue;
@@ -164,6 +206,20 @@ export const addFromIntake = mutation({
         });
       }
       if (Object.keys(patch).length) await ctx.db.patch(existing._id, patch);
+      if (args.sourceFileId && args.sourceFileName) {
+        await registerUploadedFile(ctx, {
+          fileId: args.sourceFileId,
+          fileName: args.sourceFileName,
+          fileType: args.sourceFileType,
+          source: args.origination?.trim() || "Idea intake",
+        }, existing._id, await callerEmail(ctx));
+      }
+      await attachIdeaSourceToVault(ctx, existing._id, existing.name, {
+        ...clean,
+        sourceFileId: args.sourceFileId,
+        sourceFileName: args.sourceFileName,
+        sourceFileType: args.sourceFileType,
+      });
       return { status: "duplicate" as const, id: existing._id };
     }
 
@@ -191,6 +247,20 @@ export const addFromIntake = mutation({
         name, ...clean, ...file, origination: args.origination?.trim() || "External",
         source: "external", submissionType: "upload",
       }),
+    });
+    if (args.sourceFileId && args.sourceFileName) {
+      await registerUploadedFile(ctx, {
+        fileId: args.sourceFileId,
+        fileName: args.sourceFileName,
+        fileType: args.sourceFileType,
+        source: args.origination?.trim() || "Idea intake",
+      }, id, await callerEmail(ctx));
+    }
+    await attachIdeaSourceToVault(ctx, id, name, {
+      ...clean,
+      sourceFileId: args.sourceFileId,
+      sourceFileName: args.sourceFileName,
+      sourceFileType: args.sourceFileType,
     });
 
     await ctx.db.insert("stageHistory", {

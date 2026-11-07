@@ -32,6 +32,7 @@ import { api } from "../convex/_generated/api";
 import { STAGES, STAGE_META, ADMIN_PIN, BANK_PHASES, JUNK_NAMES } from "./constants.js";
 import { fmt, isOverdue, isDone, LS, newAudit, authFetch } from "./utils.js";
 import { setToken } from "./authStore.js";
+import { btn } from "./styles.js";
 import useBreakpoint from "./hooks/useBreakpoint.js";
 import useTheme from "./hooks/useTheme.js";
 
@@ -85,6 +86,7 @@ const DueDiligenceView        = React.lazy(() => import("./components/DueDiligen
 const InvestmentCommitteeView = React.lazy(() => import("./components/InvestmentCommitteeView.jsx"));
 const AutomationsView         = React.lazy(() => import("./components/AutomationsView.jsx"));
 const MetricsSearch           = React.lazy(() => import("./components/MetricsSearch.jsx"));
+const ProfileView             = React.lazy(() => import("./components/ProfileView.jsx"));
 
 // ── CONSTANTS ──────────────────────────────────────────────────────────────────
 
@@ -126,6 +128,7 @@ const VIEW_LABELS = {
   diligence:   "Due Diligence",
   committee:   "Investment Committee",
   automations: "Automations & Notifications",
+  profile:     "My Profile",
 };
 
 /** Session timeout constants — inactivity thresholds. */
@@ -271,6 +274,7 @@ export default function App() {
   const PATH_TO_VIEW = {
     "/":            "home",
     "/dashboard":   "dashboard",
+    "/profile":     "profile",
     "/metrics":     "metrics",
     "/ideas":       "bank_view",
     "/intake":      "intake",
@@ -389,6 +393,16 @@ export default function App() {
   // admin      → editor everywhere; admin UI after PIN unlock
   // viewer     → strictly read-only
   const myRole = useQuery(api.userRoles.getCurrentRole);
+  const myProfile = useQuery(api.userProfiles.current);
+  const [showProfileReminder, setShowProfileReminder] = useState(false);
+  const [profileReminderHandled, setProfileReminderHandled] = useState(false);
+
+  useEffect(() => {
+    if (myProfile && myProfile.completion < 100 && !profileReminderHandled) {
+      setShowProfileReminder(true);
+      setProfileReminderHandled(true);
+    }
+  }, [myProfile, profileReminderHandled]);
 
   /**
    * A signed-in user with no role row has been removed from Team Access.
@@ -537,6 +551,7 @@ export default function App() {
   const cvxCapitalCalls = useQuery(api.capitalCalls.list);
   const cvxLpReports    = useQuery(api.lpReports.list);
   const cvxDocuments    = useQuery(api.documents.list);
+  const cvxUploadedFiles = useQuery(api.uploadedFiles.list, view === "ir" ? {} : "skip");
   const cvxDiligence    = useQuery(api.diligence.list);
   const cvxIcMemos      = useQuery(api.icMemos.list);
   const cvxCommitments  = useQuery(api.commitments.list);
@@ -552,6 +567,7 @@ export default function App() {
   const capitalCalls = withId(cvxCapitalCalls);
   const lpReports    = withId(cvxLpReports);
   const documents    = withId(cvxDocuments);
+  const uploadedFiles = cvxUploadedFiles ?? [];
 
   /** Everything past its date, platform-wide. Drives both Home and the view. */
   const overdueItems = useQuery(api.workload.overdue, { limit: 100 }) ?? [];
@@ -599,6 +615,7 @@ export default function App() {
   const addLpReportMut     = useMutation(api.lpReports.add);
   const updLpReportMut     = useMutation(api.lpReports.update);
   const addDocumentMut     = useMutation(api.documents.add);
+  const updDocumentMut     = useMutation(api.documents.update);
   const addDiligenceMut    = useMutation(api.diligence.add);
   const updDiligenceMut    = useMutation(api.diligence.update);
   const addCommitmentMut   = useMutation(api.commitments.add);
@@ -986,6 +1003,8 @@ export default function App() {
     switch (view) {
       case "metrics":
         return <MetricsSearch />;
+      case "profile":
+        return <ProfileView profile={myProfile} />;
       case "home":
         return (
           <Home
@@ -1198,6 +1217,8 @@ export default function App() {
             capitalCalls={capitalCalls}
             lpReports={lpReports}
             documents={documents}
+            uploadedFiles={uploadedFiles}
+            portfolio={portfolio}
             commitments={commitments}
             fundraising={fundraising}
             isEditor={isEditor}
@@ -1206,7 +1227,8 @@ export default function App() {
             onUpdateCall={(id, fields) => updCapitalCallMut({ id, fields })}
             onAddReport={(r) => addLpReportMut({ item: r })}
             onUpdateReport={(id, fields) => updLpReportMut({ id, fields })}
-            onAddDocument={(d) => addDocumentMut({ item: d })}
+            onAddDocument={guard("Add document", (d) => addDocumentMut({ item: d }), "Document saved")}
+            onUpdateDocument={guard("Link document", (id, fields) => updDocumentMut({ id, fields }), "Document linked")}
             onAddCommitment={(c) => addCommitmentMut({ item: c })}
             onUpdateCommitment={(id, fields) => updCommitmentMut({ id, fields })}
             onNav={(v) => navTo(v)}
@@ -1421,6 +1443,8 @@ export default function App() {
             isMobile={isMobile}
             onAdminAccess={() => { setShowPin(true); setPinErr(""); setPin(""); }}
             onExitAdmin={() => { setPinUnlocked(false); setShowPin(false); }}
+            profile={myProfile}
+            onProfile={() => navTo("profile")}
             onSearchPick={(hit) => {
               if (hit.type === "Venture") {
                 // Ventures open their profile directly rather than just the list.
@@ -1441,6 +1465,32 @@ export default function App() {
           </ViewBoundary>
         </div>
       </main>
+
+      {showProfileReminder && myProfile && (
+        <div style={{
+          position: "fixed", inset: 0, zIndex: 3000, background: "rgba(0,0,0,0.56)",
+          display: "flex", alignItems: "center", justifyContent: "center", padding: 18,
+        }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="profile-reminder-title" style={{
+            width: 430, maxWidth: "100%", padding: 24, borderRadius: 16,
+            background: "var(--card)", border: "1px solid var(--cardBorder)",
+            boxShadow: "0 24px 70px rgba(0,0,0,0.35)",
+          }}>
+            <div id="profile-reminder-title" style={{ fontSize: 18, fontWeight: 900, marginBottom: 8 }}>Complete your profile</div>
+            <div style={{ fontSize: 13, color: "var(--textMuted)", lineHeight: 1.55, marginBottom: 16 }}>
+              Add your title, department and profile details so your team can identify you across Vanta.
+            </div>
+            <div style={{ height: 7, borderRadius: 8, background: "var(--inputBg)", overflow: "hidden", marginBottom: 7 }}>
+              <div style={{ height: "100%", width: `${myProfile.completion}%`, background: "var(--accent)", transition: "width 0.2s" }} />
+            </div>
+            <div style={{ fontSize: 11, color: "var(--textMuted)", marginBottom: 18 }}>{myProfile.completion}% complete</div>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button onClick={() => setShowProfileReminder(false)} style={{ ...btn(false), padding: "8px 13px" }}>Later</button>
+              <button onClick={() => { setShowProfileReminder(false); navTo("profile"); }} style={{ ...btn(true), padding: "8px 13px" }}>Update profile</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Nothing may fail silently: every guarded action reports here */}
       <ToastHost />

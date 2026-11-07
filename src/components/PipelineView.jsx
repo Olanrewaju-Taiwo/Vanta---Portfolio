@@ -41,6 +41,16 @@ import { confirmDialog } from "./ui/DialogHost.jsx";
  * Computes the hard (auto-evaluated) requirements for passing gate `fromIdx`.
  * Returns [{ ok, label }] — all must be ok before the gate can be passed.
  */
+export function hasLinkedVaultDocument(item, documents = []) {
+  const normalize = (value) => String(value ?? "").trim().toLowerCase();
+  const ideaId = String(item._id ?? item.id ?? "");
+  const ideaName = normalize(item.name);
+  return documents.some((document) => (
+    (ideaId && String(document.ventureId ?? "") === ideaId)
+    || (ideaName && normalize(document.venture) === ideaName)
+  ));
+}
+
 function hardRequirements(item, fromIdx, { diligence = [], icMemos = [], documents = [], initiativeOwners = [] }) {
   const reqs = [];
   const name = (item.name || "").toLowerCase().trim();
@@ -53,9 +63,9 @@ function hardRequirements(item, fromIdx, { diligence = [], icMemos = [], documen
   });
 
   if (fromIdx + 1 >= 2) {
-    const docCount = documents.filter((d) => (d.venture || "").toLowerCase().trim() === name).length;
+    const hasVaultDocument = hasLinkedVaultDocument(item, documents);
     reqs.push({
-      ok: docCount > 0,
+      ok: hasVaultDocument,
       label: `At least one document attached in the vault (${EVO_STAGES[fromIdx].artefact})`,
       action: "Open the Document Vault",
       destination: "vault",

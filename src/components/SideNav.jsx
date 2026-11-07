@@ -399,6 +399,7 @@ export default function SideNav({
   onToggleTheme, onSignOut, dark, isAdmin, isSuperAdmin, isMobile, onAdminAccess, onExitAdmin,
   canAccess = () => true,
   onSearchPick,
+  profile, onProfile,
 }) {
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem(LS_KEY) === "1"; } catch { return false; }
@@ -583,6 +584,37 @@ export default function SideNav({
             }}>ADMIN</span>
           )}
           <NotificationBell iconBtn={iconBtn} />
+          <button
+            type="button"
+            onClick={onProfile}
+            aria-label={`My profile: ${profile?.displayName || profile?.email || "open profile"}`}
+            title={`${profile?.displayName || profile?.email || "My profile"}${profile?.title ? ` · ${profile.title}` : ""}`}
+            style={{
+              display: "flex", alignItems: "center", gap: 8, maxWidth: isMobile ? 40 : 220,
+              border: "1px solid var(--cardBorder)", borderRadius: 22, padding: "4px 8px 4px 4px",
+              background: "var(--inputBg)", cursor: "pointer", color: "var(--text)", fontFamily: "inherit",
+            }}
+          >
+            <span style={{
+              width: 30, height: 30, borderRadius: "50%", flexShrink: 0, overflow: "hidden",
+              display: "flex", alignItems: "center", justifyContent: "center",
+              background: "var(--accentBg)", color: "var(--accent)", fontSize: 12, fontWeight: 800,
+            }}>
+              {profile?.avatarUrl
+                ? <img src={profile.avatarUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                : String(profile?.displayName || profile?.email || "U").split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}
+            </span>
+            {!isMobile && (
+              <span style={{ display: "grid", textAlign: "left", minWidth: 0 }}>
+                <span style={{ fontSize: 11.5, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {profile?.displayName || "My profile"}
+                </span>
+                <span style={{ fontSize: 10, color: "var(--textMuted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {profile?.title || `${profile?.completion ?? 0}% profile complete`}
+                </span>
+              </span>
+            )}
+          </button>
         </div>
       </div>
     </>

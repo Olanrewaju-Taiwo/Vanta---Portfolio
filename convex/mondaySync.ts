@@ -10,7 +10,7 @@ async function syncConfiguredBoard(ctx: any) {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: token },
     body: JSON.stringify({
-      query: "query ($ids: [ID!]) { boards (ids: $ids) { items_page (limit: 500) { items { id name column_values { text value column { title } } } } } }",
+      query: "query ($ids: [ID!]) { boards (ids: $ids) { items_page (limit: 500) { items { id name created_at column_values { text value column { title } } } } } }",
       variables: { ids: [String(boardId)] },
     }),
   });
@@ -23,6 +23,8 @@ async function syncConfiguredBoard(ctx: any) {
     const name = String(item?.name ?? "").trim();
     if (!name || /^incoming form answer$/i.test(name)) { skipped++; continue; }
     const fields: Record<string, unknown> = {};
+    const submittedAt = Date.parse(String(item?.created_at ?? ""));
+    if (!Number.isNaN(submittedAt)) fields.submittedAt = submittedAt;
     const extra: string[] = [];
     const attachmentUrls: string[] = [];
     for (const value of item?.column_values ?? []) {

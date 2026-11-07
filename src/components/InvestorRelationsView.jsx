@@ -23,12 +23,15 @@
  */
 
 import React, { useMemo, useState } from "react";
+import { useMutation } from "convex/react";
+import { api } from "../../convex/_generated/api";
 import { fmt } from "../utils.js";
 import { card, lbl, btn, IS, orangePill } from "../styles.js";
+import DownloadLink from "./DownloadLink.jsx";
 
 const CALL_STATUSES   = ["Planned", "Notice Sent", "Collected"];
 const REPORT_STATUSES = ["Draft", "Published", "Archived"];
-const DOC_CATEGORIES  = ["Legal Agreements", "Tax Documents", "Reports", "IC Papers", "Board Packs", "Other"];
+const DOC_CATEGORIES  = ["Idea Submissions", "Legal Agreements", "Tax Documents", "Reports", "IC Papers", "Board Packs", "Other"];
 
 const sum = (rows, pick) => rows.reduce((s, r) => s + (pick(r) || 0), 0);
 
@@ -65,9 +68,9 @@ const REPORT_CHIP = {
 // ── MAIN VIEW ──────────────────────────────────────────────────────────────────
 
 export default function InvestorRelationsView({
-  investors, capitalCalls, lpReports, documents, commitments = [], fundraising = [],
+  investors, capitalCalls, lpReports, documents, uploadedFiles = [], portfolio = [], commitments = [], fundraising = [],
   isEditor, isMobile, onAddCall, onUpdateCall, onAddReport, onUpdateReport, onAddDocument,
-  onAddCommitment, onUpdateCommitment, onNav,
+  onUpdateDocument, onAddCommitment, onUpdateCommitment, onNav,
 }) {
   // ── Derived fund metrics ───────────────────────────────────────────────────
   const committed = sum(investors, (i) => i.totalCommitted);
@@ -96,6 +99,32 @@ export default function InvestorRelationsView({
     }
     return g;
   }, [documents]);
+  const vaultFiles = useMemo(() => {
+    const files = new Map();
+    const addFile = (file) => {
+      const key = String(file.fileId || file.url || `${file.name}-${files.size}`);
+      const current = files.get(key) || { ...file, ideas: [] };
+      current.name ||= file.name;
+      current.url ||= file.url;
+      current.uploadedAt ||= file.uploadedAt;
+      current.ideas = [...new Set([...current.ideas, ...(file.ideas || [])].filter(Boolean))];
+      files.set(key, current);
+    };
+    uploadedFiles.forEach((file) => addFile({
+      fileId: file.fileId, name: file.fileName, url: file.fileUrl,
+      uploadedAt: file.uploadedAt, ideas: (file.ideas || []).map((idea) => idea.name),
+    }));
+    documents.filter((document) => document.fileId).forEach((document) => addFile({
+      fileId: document.fileId, name: document.name, url: document.fileUrl,
+      ideas: [document.venture].filter(Boolean),
+    }));
+    portfolio.filter((idea) => idea.sourceFileId).forEach((idea) => addFile({
+      fileId: idea.sourceFileId, name: idea.sourceFileName || `${idea.name} source file`,
+      url: idea.sourceFileUrl, uploadedAt: idea.submittedAt || idea.ingestedAt,
+      ideas: [idea.name],
+    }));
+    return [...files.values()].sort((a, b) => (b.uploadedAt || 0) - (a.uploadedAt || 0));
+  }, [uploadedFiles, documents, portfolio]);
 
   // ── Form state ─────────────────────────────────────────────────────────────
   const [addingCall, setAddingCall] = useState(false);
@@ -103,7 +132,61 @@ export default function InvestorRelationsView({
   const [addingReport, setAddingReport] = useState(false);
   const [newReport, setNewReport] = useState({ period: "", status: "Draft", navImpact: "", link: "" });
   const [addingDoc, setAddingDoc] = useState(false);
-  const [newDoc, setNewDoc] = useState({ name: "", category: "Legal Agreements", link: "", size: "" });
+  const [newDoc, setNewDoc] = useState({
+    name: "", category: "Legal Agreements", link: "", size: "",
+    venture: "", ventureId: "", fileId: undefined, mimeType: undefined,
+  });
+  const [fileUploadError, setFileUploadError] = useState("");
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [uploadedFilesSearch, setUploadedFilesSearch] = useState("");
+  const [uploadedFilesPage, setUploadedFilesPage] = useState(0);
+  const uploadUrlMut = useMutation(api.documents.generateUploadUrl);
+  const registerUploadedFileMut = useMutation(api.uploadedFiles.register);
+  const filteredVaultFiles = useMemo(() => {
+    const term = uploadedFilesSearch.trim().toLowerCase();
+    return vaultFiles.filter((file) => !term || [
+      file.name, file.source, ...(file.ideas || []),
+    ].join(" ").toLowerCase().includes(term));
+  }, [vaultFiles, uploadedFilesSearch]);
+  const uploadedFilesPageCount = Math.max(1, Math.ceil(filteredVaultFiles.length / 10));
+  const currentUploadedFilesPage = Math.min(uploadedFilesPage, uploadedFilesPageCount - 1);
+  const visibleVaultFiles = filteredVaultFiles.slice(currentUploadedFilesPage * 10, currentUploadedFilesPage * 10 + 10);
+
+  const uploadVaultFile = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setUploadingDoc(true);
+    setFileUploadError("");
+    try {
+      const uploadUrl = await uploadUrlMut();
+      const response = await fetch(uploadUrl, {
+        method: "POST",
+        headers: { "Content-Type": file.type || "application/octet-stream" },
+        body: file,
+      });
+      if (!response.ok) throw new Error("The file could not be uploaded.");
+      const { storageId } = await response.json();
+      await registerUploadedFileMut({
+        fileId: storageId,
+        fileName: file.name,
+        fileType: file.type || "application/octet-stream",
+        fileSize: file.size,
+        source: "Document Vault",
+      });
+      setNewDoc((current) => ({
+        ...current,
+        name: current.name || file.name,
+        fileId: storageId,
+        mimeType: file.type || "application/octet-stream",
+        size: String(file.size),
+      }));
+    } catch (error) {
+      setFileUploadError(error?.message || "The file could not be uploaded.");
+    } finally {
+      setUploadingDoc(false);
+      event.target.value = "";
+    }
+  };
   const [addingCommit, setAddingCommit] = useState(false);
   const [newCommit, setNewCommit] = useState({ investor: "", round: "", amount: 0, status: "Soft", date: "", notes: "" });
 
@@ -315,14 +398,36 @@ export default function InvestorRelationsView({
           {addingDoc && (
             <div style={{ marginBottom: 14, display: "flex", flexDirection: "column", gap: 8 }}>
               <input style={IS} placeholder="Document name" value={newDoc.name} onChange={(e) => setNewDoc({ ...newDoc, name: e.target.value })} />
+              <select style={IS} value={newDoc.ventureId} onChange={(e) => {
+                const idea = portfolio.find((item) => String(item._id || item.id) === e.target.value);
+                setNewDoc({ ...newDoc, ventureId: e.target.value, venture: idea?.name || "" });
+              }}>
+                <option value="">Link to an initiative (required for pipeline gates)</option>
+                {portfolio.map((idea) => (
+                  <option key={idea._id || idea.id} value={idea._id || idea.id}>{idea.name}</option>
+                ))}
+              </select>
               <div style={{ display: "flex", gap: 8 }}>
                 <select style={IS} value={newDoc.category} onChange={(e) => setNewDoc({ ...newDoc, category: e.target.value })}>
                   {DOC_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
                 </select>
                 <input style={IS} placeholder="Link / location" value={newDoc.link} onChange={(e) => setNewDoc({ ...newDoc, link: e.target.value })} />
               </div>
-              <button style={btn(true)} onClick={() => { if (newDoc.name) { onAddDocument(newDoc); setAddingDoc(false); setNewDoc({ name: "", category: "Legal Agreements", link: "", size: "" }); } }}>
-                Save Document
+              <label style={{ fontSize: 12, color: "var(--textMuted)" }}>
+                Or upload a file to Vanta storage
+                <input type="file" onChange={uploadVaultFile} disabled={uploadingDoc} style={{ display: "block", marginTop: 6 }} />
+              </label>
+              {newDoc.fileId && <div style={{ fontSize: 12, color: "var(--success)" }}>Stored: {newDoc.name}</div>}
+              {fileUploadError && <div role="alert" style={{ fontSize: 12, color: "var(--danger)" }}>{fileUploadError}</div>}
+              <button style={btn(true)} disabled={uploadingDoc} onClick={async () => {
+                if (!newDoc.name.trim()) return;
+                const item = Object.fromEntries(Object.entries(newDoc).filter(([, value]) => value !== undefined && value !== ""));
+                const result = await onAddDocument(item);
+                if (result === undefined) return;
+                setAddingDoc(false);
+                setNewDoc({ name: "", category: "Legal Agreements", link: "", size: "", venture: "", ventureId: "", fileId: undefined, mimeType: undefined });
+              }}>
+                {uploadingDoc ? "Uploading…" : "Save Document"}
               </button>
             </div>
           )}
@@ -334,13 +439,32 @@ export default function InvestorRelationsView({
                   <div style={{ fontSize: 13, fontWeight: 800 }}>{cat}</div>
                   <span style={{ fontSize: 10.5, color: "var(--textMuted)", fontWeight: 700 }}>{docs.length} file{docs.length === 1 ? "" : "s"}</span>
                 </div>
-                {docs.slice(0, 4).map((d) => (
+                {docs.map((d) => (
                   <div key={d._id || d.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: 12.5, padding: "4px 0", color: "var(--textMuted)" }}>
                     <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{d.name}</span>
+                    {isEditor && (
+                      <select
+                        aria-label={`Link ${d.name} to an initiative`}
+                        value={d.ventureId || portfolio.find((idea) => idea.name === d.venture)?._id || ""}
+                        onChange={(event) => {
+                          const idea = portfolio.find((item) => String(item._id || item.id) === event.target.value);
+                          onUpdateDocument(d._id || d.id, {
+                            venture: idea?.name || "",
+                            ventureId: idea?._id || idea?.id,
+                          });
+                        }}
+                        style={{ maxWidth: 170, fontSize: 11, ...IS }}
+                      >
+                        {!d.ventureId && <option value="">Unlinked — choose initiative</option>}
+                        {portfolio.map((idea) => (
+                          <option key={idea._id || idea.id} value={idea._id || idea.id}>{idea.name}</option>
+                        ))}
+                      </select>
+                    )}
                     {(d.link || d.fileUrl) && (
-                      <a href={d.link || d.fileUrl} target="_blank" rel="noreferrer" style={{ color: "var(--accent)", fontWeight: 700, textDecoration: "none", flexShrink: 0, fontSize: 11.5 }}>
-                        Open
-                      </a>
+                      d.fileUrl
+                        ? <DownloadLink href={d.fileUrl} fileName={d.name} style={{ color: "var(--accent)", fontWeight: 700, textDecoration: "none", flexShrink: 0, fontSize: 11.5 }}>Download</DownloadLink>
+                        : <a href={d.link} target="_blank" rel="noreferrer" style={{ color: "var(--accent)", fontWeight: 700, textDecoration: "none", flexShrink: 0, fontSize: 11.5 }}>Open</a>
                     )}
                   </div>
                 ))}
@@ -348,6 +472,61 @@ export default function InvestorRelationsView({
             ))}
             {documents.length === 0 && <div style={{ fontSize: 12.5, color: "var(--textDim)" }}>Vault is empty — add LPAs, side letters, K-1s and reporting packs.</div>}
           </div>
+        </div>
+
+        <div style={{ ...card, ...span(12) }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+            <div>
+              <div style={{ fontSize: 16, fontWeight: 800 }}>Uploaded Files</div>
+              <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 3 }}>
+                Original idea workbooks and documents in Vanta storage, linked to their initiatives.
+              </div>
+            </div>
+              <span style={{ fontSize: 12, color: "var(--textMuted)" }}>{filteredVaultFiles.length} file{filteredVaultFiles.length === 1 ? "" : "s"}</span>
+          </div>
+            <input
+              value={uploadedFilesSearch}
+              onChange={(event) => { setUploadedFilesSearch(event.target.value); setUploadedFilesPage(0); }}
+              placeholder="Search files or linked initiatives"
+              aria-label="Search uploaded files"
+              style={{ ...IS, marginBottom: 10 }}
+            />
+            {vaultFiles.length ? (
+              <div style={{ display: "grid", gap: 8 }}>
+                {visibleVaultFiles.map((file, index) => (
+                  <div key={file.fileId || file.url || index} style={{
+                    display: "flex", justifyContent: "space-between", alignItems: "center",
+                    gap: 12, padding: "10px 12px", borderRadius: 9, background: "var(--inputBg)",
+                }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, overflowWrap: "anywhere" }}>{file.name}</div>
+                    <div style={{ fontSize: 11, color: "var(--textMuted)", marginTop: 3 }}>
+                      {[file.source, file.uploadedAt ? new Date(file.uploadedAt).toLocaleDateString() : ""].filter(Boolean).join(" · ")}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: "var(--textMuted)", marginTop: 3 }}>
+                      {file.ideas.length ? `Initiatives: ${file.ideas.join(", ")}` : "Not linked to an initiative yet"}
+                    </div>
+                  </div>
+                  {file.url && (
+                    <DownloadLink href={file.url} fileName={file.name}
+                      style={{ ...btn(false), fontSize: 12, textDecoration: "none", flexShrink: 0 }}>
+                      Download
+                    </DownloadLink>
+                  )}
+                </div>
+              ))}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, color: "var(--textMuted)" }}>
+                <span>Page {currentUploadedFilesPage + 1} of {uploadedFilesPageCount} · 10 files per page</span>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <button type="button" disabled={currentUploadedFilesPage === 0} onClick={() => setUploadedFilesPage((page) => Math.max(0, page - 1))} style={btn(false)}>Previous</button>
+                  <button type="button" disabled={currentUploadedFilesPage + 1 >= uploadedFilesPageCount} onClick={() => setUploadedFilesPage((page) => Math.min(uploadedFilesPageCount - 1, page + 1))} style={btn(false)}>Next</button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div style={{ fontSize: 12.5, color: "var(--textDim)" }}>Uploaded source files and documents will appear here.</div>
+          )}
+          {vaultFiles.length > 0 && !filteredVaultFiles.length && <div style={{ fontSize: 12.5, color: "var(--textDim)" }}>No files match your search.</div>}
         </div>
 
         {/* ── Commitments by round ── */}

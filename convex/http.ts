@@ -214,11 +214,12 @@ http.route({
     //    API when MONDAY_API_TOKEN is configured on the deployment ──────────
     const fields: Record<string, any> = {};
     let mapped = false;
+    let sourceCreatedAt: unknown;
     const token = process.env.MONDAY_API_TOKEN;
 
     if (token && itemId) {
       const query =
-        "query ($ids: [ID!]) { items (ids: $ids) { name column_values { text value column { title } } } }";
+        "query ($ids: [ID!]) { items (ids: $ids) { name created_at column_values { text value column { title } } } }";
       const fetchItem = async () => {
         const resp = await fetch("https://api.monday.com/v2", {
           method: "POST",
@@ -243,6 +244,7 @@ http.route({
 
         if (item) {
           if (item.name) name = String(item.name).trim() || name;
+          sourceCreatedAt = item.created_at;
           let submitter = "", email = "", teamEmail = "", phone = "", statusText = "";
           const extras: string[] = [];
           const files: string[]  = [];
@@ -257,6 +259,7 @@ http.route({
               for (const url of urls) {
                 if (/^https?:\/\//i.test(url) && !files.includes(url)) files.push(url);
               }
+
             }
             if (!text || !title) continue;
 
@@ -346,6 +349,11 @@ http.route({
         // API enrichment is best-effort; fall through to the flatten below
       }
     }
+
+    const sourceTimestamp = Date.parse(String(
+      sourceCreatedAt ?? event.triggerTime ?? event.createdAt ?? event.timestamp ?? "",
+    ));
+    if (!Number.isNaN(sourceTimestamp)) fields.submittedAt = sourceTimestamp;
 
     // ── Fallback: flatten whatever the webhook payload itself carried ──────
     if (!mapped) {
