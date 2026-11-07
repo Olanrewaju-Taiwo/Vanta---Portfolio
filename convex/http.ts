@@ -152,14 +152,14 @@ function apiRoute(path: string, scope: "read" | "write", handle: (ctx: any, req:
  * echo back.
  *
  * Register two triggers on the idea board, both pointing at this URL:
- *   "When an item is created"          → creates the venture
+ *   "When an item is created"          → creates the idea
  *   "When a column value changes"      → fills in the form answers
  * The second one matters. Monday creates a form item before it writes the
  * answers, so creation alone can arrive empty. All other event types are
  * acknowledged and ignored.
  *
- * Ideas land in the Pipeline at Sourcing, awaiting assessment — not the Idea
- * Bank, which is where set-aside ideas go.
+ * Ideas land in the Idea Bank, awaiting assessment. The assessment queue
+ * reads this state independently of the portfolio pipeline.
  */
 http.route({
   path: "/integrations/monday",

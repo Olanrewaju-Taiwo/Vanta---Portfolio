@@ -12,8 +12,8 @@
 import { query, mutation, action, internalQuery, internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
-import { requireAuth, emitEvent } from "./lib_crud";
-import { requireEditor, requireSuperAdmin } from "./authz";
+import { emitEvent } from "./lib_crud";
+import { requirePermission, requireSuperAdmin } from "./authz";
 import { sendEmail, resolveProvider, noProviderMessage } from "./emailProvider";
 import { renderEmail, renderText, escapeHtml } from "./emailTemplate";
 
@@ -22,7 +22,7 @@ import { renderEmail, renderText, escapeHtml } from "./emailTemplate";
 export const generateUploadUrl = mutation({
   args: {},
   handler: async (ctx) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "reports.manage");
     return await ctx.storage.generateUploadUrl();
   },
 });
@@ -32,7 +32,7 @@ export const generateUploadUrl = mutation({
 export const fileUrls = query({
   args: { ids: v.array(v.id("_storage")) },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "reports.view");
     const out: Record<string, string | null> = {};
     for (const id of args.ids) out[id] = await ctx.storage.getUrl(id);
     return out;
@@ -44,7 +44,7 @@ export const fileUrls = query({
 export const listBrands = query({
   args: {},
   handler: async (ctx) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "reports.view");
     const rows = await ctx.db.query("reportBrands").collect();
     const withLogos = await Promise.all(rows.map(async (b) => ({
       ...b,
@@ -67,7 +67,7 @@ export const saveBrand = mutation({
     isDefault:   v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "reports.manage");
     const identity = await ctx.auth.getUserIdentity();
     const { id, ...fields } = args;
 
@@ -103,7 +103,7 @@ export const removeBrand = mutation({
 export const listTemplates = query({
   args: {},
   handler: async (ctx) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "reports.view");
     return await ctx.db.query("reportTemplates").collect();
   },
 });
@@ -119,7 +119,7 @@ export const saveTemplate = mutation({
     isDefault:    v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "reports.manage");
     const identity = await ctx.auth.getUserIdentity();
     const { id, ...fields } = args;
 
@@ -167,7 +167,7 @@ function periodToTimestamp(period?: string, periodEnd?: string): number | undefi
 export const listUpdates = query({
   args: { limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "reports.view");
     return await ctx.db
       .query("companyUpdates")
       .withIndex("by_uploaded")
@@ -179,7 +179,7 @@ export const listUpdates = query({
 export const getUpdate = query({
   args: { id: v.id("companyUpdates") },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "reports.view");
     const row = await ctx.db.get(args.id);
     if (!row) return null;
     const metrics = await ctx.db
@@ -199,7 +199,7 @@ export const getUpdate = query({
 export const metricHistory = query({
   args: { companyName: v.string(), name: v.string() },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "reports.view");
     const rows = await ctx.db
       .query("updateMetrics")
       .withIndex("by_company", (q) => q.eq("companyName", args.companyName).eq("name", args.name))
@@ -218,7 +218,7 @@ export const saveUpdate = mutation({
     ventureId:   v.optional(v.id("portfolio")),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "reports.manage");
     const identity = await ctx.auth.getUserIdentity();
     const now = Date.now();
     const e = args.extraction ?? {};
@@ -271,7 +271,7 @@ export const saveUpdate = mutation({
 export const setUpdateReviewed = mutation({
   args: { id: v.id("companyUpdates"), reviewed: v.boolean() },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "reports.manage");
     const identity = await ctx.auth.getUserIdentity();
     await ctx.db.patch(args.id, args.reviewed
       ? { status: "reviewed", reviewedBy: (identity?.email as string) ?? "unknown", reviewedAt: Date.now() }
@@ -300,7 +300,7 @@ export const removeUpdate = mutation({
 export const listAssets = query({
   args: {},
   handler: async (ctx) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "reports.view");
     const rows = await ctx.db.query("reportAssets").withIndex("by_kind").order("desc").take(200);
     return await Promise.all(rows.map(async (a) => ({ ...a, url: await ctx.storage.getUrl(a.fileId) })));
   },
@@ -309,7 +309,7 @@ export const listAssets = query({
 export const saveAsset = mutation({
   args: { name: v.string(), fileId: v.id("_storage"), kind: v.optional(v.string()), mimeType: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "reports.manage");
     const identity = await ctx.auth.getUserIdentity();
     const id = await ctx.db.insert("reportAssets", {
       ...args, uploadedBy: (identity?.email as string) ?? undefined, uploadedAt: Date.now(),
@@ -321,7 +321,7 @@ export const saveAsset = mutation({
 export const removeAsset = mutation({
   args: { id: v.id("reportAssets") },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "reports.manage");
     const row = await ctx.db.get(args.id);
     if (row?.fileId) await ctx.storage.delete(row.fileId);
     await ctx.db.delete(args.id);
@@ -340,7 +340,7 @@ export const listReports = query({
     limit:    v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "reports.view");
     const limit = Math.min(Math.max(args.limit ?? 200, 1), 500);
     const term = args.search?.trim();
 
@@ -384,7 +384,7 @@ export const listReports = query({
 export const setReportArchived = mutation({
   args: { id: v.id("reportDocs"), archived: v.boolean() },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "reports.manage");
     const identity = await ctx.auth.getUserIdentity();
     await ctx.db.patch(args.id, args.archived
       ? { archivedAt: Date.now(), archivedBy: (identity?.email as string) ?? "unknown" }
@@ -395,7 +395,7 @@ export const setReportArchived = mutation({
 export const getReport = query({
   args: { id: v.id("reportDocs") },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "reports.view");
     const doc = await ctx.db.get(args.id);
     if (!doc) return null;
     const brand = doc.brandId ? await ctx.db.get(doc.brandId) : null;
@@ -421,7 +421,7 @@ export const saveReport = mutation({
     onePager:    v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "reports.manage");
     const identity = await ctx.auth.getUserIdentity();
     const { id, ...fields } = args;
     const now = Date.now();
@@ -481,7 +481,7 @@ export const removeReport = mutation({
 export const portfolioForReport = query({
   args: {},
   handler: async (ctx) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "reports.view");
 
     const all = await ctx.db.query("portfolio").collect();
     const ventures = all
@@ -708,5 +708,5 @@ export const sendReport = action({
 
 export const assertEditor = internalQuery({
   args: {},
-  handler: async (ctx) => { await requireEditor(ctx); },
+  handler: async (ctx) => { await requirePermission(ctx, "reports.export"); },
 });

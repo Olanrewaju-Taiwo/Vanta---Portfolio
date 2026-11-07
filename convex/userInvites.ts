@@ -1,7 +1,7 @@
 import { internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
-import { requireAdmin } from "./authz";
+import { requirePermission } from "./authz";
 import { noProviderMessage, replyAddress, resolveProvider, sendEmail } from "./emailProvider";
 
 /**
@@ -12,7 +12,7 @@ import { noProviderMessage, replyAddress, resolveProvider, sendEmail } from "./e
 export const list = query({
   args: {},
   handler: async (ctx) => {
-    await requireAdmin(ctx);
+    await requirePermission(ctx, "team.view");
     const rows = await ctx.db.query("invitations").collect();
     return rows.sort((a, b) => b.invitedAt - a.invitedAt).slice(0, 50);
   },
@@ -25,7 +25,7 @@ export const list = query({
 export const remove = mutation({
   args: { id: v.id("invitations") },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requirePermission(ctx, "team.manage");
     await ctx.db.delete(args.id);
   },
 });
@@ -37,7 +37,7 @@ export const remove = mutation({
 export const clearHistory = mutation({
   args: {},
   handler: async (ctx) => {
-    await requireAdmin(ctx);
+    await requirePermission(ctx, "team.manage");
     const rows = await ctx.db.query("invitations").collect();
     let removed = 0;
     for (const row of rows) {

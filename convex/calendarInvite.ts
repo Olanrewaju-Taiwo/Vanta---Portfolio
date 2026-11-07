@@ -15,14 +15,14 @@
 import { action, internalQuery, internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
-import { requireEditor } from "./authz";
+import { requirePermission } from "./authz";
 import { sendEmail, resolveProvider, noProviderMessage, replyAddress } from "./emailProvider";
 import { renderEmail, renderText, escapeHtml } from "./emailTemplate";
 import { buildIcs, base64Encode } from "./ics";
 
 export const assertEditor = internalQuery({
   args: {},
-  handler: async (ctx) => { await requireEditor(ctx); },
+  handler: async (ctx) => { await requirePermission(ctx, "calendar.manage"); },
 });
 
 export const record = internalMutation({

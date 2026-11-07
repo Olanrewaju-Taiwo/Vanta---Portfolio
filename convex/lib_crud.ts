@@ -16,7 +16,8 @@ import { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { internal } from "./_generated/api";
-import { requireEditor, requireSuperAdmin } from "./authz";
+import { requireAuth as requireWorkspaceAuth, requireEditor, requirePermission, requireSuperAdmin } from "./authz";
+import type { PermissionKey } from "./permissionCatalog";
 
 type AnyRecord = Record<string, unknown>;
 
@@ -144,9 +145,8 @@ export function stripNulls(obj: AnyRecord): AnyRecord {
   );
 }
 
-export async function requireAuth(ctx: { auth: { getUserIdentity: () => Promise<unknown> } }) {
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity) throw new Error("Unauthenticated");
+export async function requireAuth(ctx: QueryCtx | MutationCtx) {
+  return requireWorkspaceAuth(ctx);
 }
 
 /** Email of the calling user — "system" if the account has no email on record. */
@@ -383,7 +383,12 @@ export async function emitEvent(
  * @param requireField Field that must be a non-empty string for a row to be
  *                     written (used by tables whose schema requires it).
  */
-export function makeCrud(table: string, eventPrefix: string, requireField?: string) {
+export function makeCrud(
+  table: string,
+  eventPrefix: string,
+  requireField?: string,
+  access?: { view?: PermissionKey; manage?: PermissionKey; import?: PermissionKey },
+) {
   // The generated DataModel narrows table names at deploy time; the factory is
   // generic so it works for any registered table.
   const t = table as never;
@@ -391,7 +396,8 @@ export function makeCrud(table: string, eventPrefix: string, requireField?: stri
   const list = query({
     args: {},
     handler: async (ctx) => {
-      await requireAuth(ctx);
+      if (access?.view) await requirePermission(ctx, access.view);
+      else await requireAuth(ctx);
 
       /**
        * Bounded, not unbounded.
@@ -423,7 +429,8 @@ export function makeCrud(table: string, eventPrefix: string, requireField?: stri
   const add = mutation({
     args: { item: v.any() },
     handler: async (ctx, args) => {
-      await requireEditor(ctx); // viewers are read-only
+      if (access?.manage) await requirePermission(ctx, access.manage);
+      else await requireEditor(ctx);
       const { _id, _creationTime, id, sheetRow, ...rest } = (args.item ?? {}) as AnyRecord;
       const clean = await normaliseRecord(ctx, table, stripNulls(rest));
       if (requireField && !(typeof clean[requireField] === "string" && (clean[requireField] as string).trim())) {
@@ -443,7 +450,8 @@ export function makeCrud(table: string, eventPrefix: string, requireField?: stri
   const update = mutation({
     args: { id: v.id(table), fields: v.any() },
     handler: async (ctx, args) => {
-      await requireEditor(ctx); // viewers are read-only
+      if (access?.manage) await requirePermission(ctx, access.manage);
+      else await requireEditor(ctx);
       const { _id, _creationTime, id, ...fields } = (args.fields ?? {}) as AnyRecord;
       const existing = await ctx.db.get(args.id);
       const patch = await normaliseRecord(ctx, table, stripNulls(fields));
@@ -461,9 +469,8 @@ export function makeCrud(table: string, eventPrefix: string, requireField?: stri
   const remove = mutation({
     args: { id: v.id(table) },
     handler: async (ctx, args) => {
-      // Deleting is the one action that cannot be undone from the UI, so it
-      // sits a level above editing: admins add and amend, super admins remove.
-      await requireSuperAdmin(ctx);
+      if (access?.manage) await requirePermission(ctx, access.manage);
+      else await requireEditor(ctx);
       const existing = await ctx.db.get(args.id);
       await ctx.db.delete(args.id);
       await emitEvent(ctx, {
@@ -478,8 +485,11 @@ export function makeCrud(table: string, eventPrefix: string, requireField?: stri
   const bulkImport = mutation({
     args: { items: v.array(v.any()), replace: v.optional(v.boolean()) },
     handler: async (ctx, args) => {
-      await requireEditor(ctx); // viewers are read-only
+      if (access?.manage) await requirePermission(ctx, access.manage);
+      else await requireEditor(ctx);
+      if (access?.import) await requirePermission(ctx, access.import);
       if (args.replace) {
+        await requireSuperAdmin(ctx);
         const all = await ctx.db.query(t).collect();
         for (const row of all) await ctx.db.delete(row._id);
       }

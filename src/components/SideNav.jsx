@@ -24,7 +24,42 @@ const NARROW = 64;
 const LS_KEY = "vanta.nav.collapsed";
 
 /** Grouped navigation map — mirrors the Home command centre. */
-const NAV_SECTIONS = (isAdmin, isSuperAdmin) => [
+const NAV_VIEW_PERMISSION = {
+  dashboard: "workspace.view",
+  metrics: "workspace.view",
+  pipeline: "workspace.view",
+  bank_view: "workspace.view",
+  assess: "assess.view",
+  intake: "ideas.create",
+  diligence: "documents.view",
+  committee: "ic.view",
+  decisions: "workspace.view",
+  workload: "workspace.view",
+  inforoom: "documents.view",
+  contacts: "contacts.view",
+  ir: "reports.view",
+  investors: "contacts.view",
+  engagements: "contacts.view",
+  fundraising: "finance.view",
+  funds: "finance.view",
+  financials: "finance.view",
+  services: "contacts.view",
+  risk: "workspace.view",
+  mpr: "workspace.view",
+  report: "reports.view",
+  research: "research.view",
+  lpreports: "reports.view",
+  team: "team.view",
+  emailHistory: "audit.view",
+  automations: "settings.manage",
+  fields: "settings.manage",
+  config: "settings.manage",
+  activity: "audit.view",
+  developer: "integrations.manage",
+};
+
+const NAV_SECTIONS = (isAdmin, isSuperAdmin, canAccess) => {
+  const sections = [
   {
     label: "Portfolio",
     items: [
@@ -74,7 +109,7 @@ const NAV_SECTIONS = (isAdmin, isSuperAdmin) => [
       { id: "lpreports", icon: "lab_profile",   label: "LP Reports" },
     ],
   },
-  ...(isAdmin ? [{
+  ...(isAdmin || isSuperAdmin || canAccess("team.view") || canAccess("audit.view") || canAccess("settings.manage") || canAccess("integrations.manage") ? [{
     label: "Admin",
     items: [
       { id: "team",        icon: "admin_panel_settings", label: "Team Access" },
@@ -84,10 +119,22 @@ const NAV_SECTIONS = (isAdmin, isSuperAdmin) => [
       { id: "fields",      icon: "tune",                 label: "Custom Fields" },
       { id: "config",      icon: "settings",             label: "Display Settings" },
       { id: "activity",    icon: "monitoring",           label: "Activity" },
-      ...(isSuperAdmin ? [{ id: "developer", icon: "code", label: "Developer" }] : []),
+      { id: "developer", icon: "code", label: "Developer" },
     ],
   }] : []),
-];
+  ];
+
+  return sections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => {
+        if (item.id === "broadcast") return isSuperAdmin;
+        const permission = NAV_VIEW_PERMISSION[item.id];
+        return permission ? canAccess(permission) : true;
+      }),
+    }))
+    .filter((section) => section.items.length > 0);
+};
 
 function Icon({ name, size = 18, style }) {
   return <span className="material-symbols-outlined" style={{ fontSize: size, lineHeight: 1, ...style }}>{name}</span>;
@@ -350,6 +397,7 @@ function NotificationBell({ iconBtn }) {
 export default function SideNav({
   currentLabel, currentView, onHome, onNav, onBack, onForward,
   onToggleTheme, onSignOut, dark, isAdmin, isSuperAdmin, isMobile, onAdminAccess, onExitAdmin,
+  canAccess = () => true,
   onSearchPick,
 }) {
   const [collapsed, setCollapsed] = useState(() => {
@@ -438,7 +486,7 @@ export default function SideNav({
             onExpand={() => setCollapsed(false)}
             onPick={(hit) => { setDrawer(false); onSearchPick?.(hit); }}
           />
-          {NAV_SECTIONS(isAdmin, isSuperAdmin).map((section, si) => (
+          {NAV_SECTIONS(isAdmin, isSuperAdmin, canAccess).map((section, si) => (
             <div key={section.label} style={{ marginBottom: 10 }}>
               {collapsed && !isMobile ? (
                 si > 0 && <div style={{ height: 1, background: "var(--cardBorder)", margin: "10px 8px" }} />

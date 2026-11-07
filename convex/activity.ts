@@ -14,7 +14,7 @@
 import { query, mutation, MutationCtx, QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { requireAdmin } from "./authz";
+import { requireAuth, requirePermission } from "./authz";
 
 const RETENTION_MS = 90 * 24 * 60 * 60 * 1000; // 90 days
 
@@ -41,6 +41,7 @@ async function touchPresence(ctx: MutationCtx, email: string) {
 export const log = mutation({
   args: { event: v.string(), detail: v.optional(v.string()) },
   handler: async (ctx, args) => {
+    await requireAuth(ctx);
     const email = await callerEmail(ctx);
     await ctx.db.insert("activityLog", {
       email,
@@ -66,6 +67,7 @@ export const log = mutation({
 export const beat = mutation({
   args: {},
   handler: async (ctx) => {
+    await requireAuth(ctx);
     const email = await callerEmail(ctx);
     await touchPresence(ctx, email);
   },
@@ -77,7 +79,7 @@ export const beat = mutation({
 export const recent = query({
   args: { limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requirePermission(ctx, "audit.view");
     const limit = Math.min(Math.max(args.limit ?? 300, 1), 1000);
     return await ctx.db
       .query("activityLog")
@@ -91,7 +93,7 @@ export const recent = query({
 export const presenceList = query({
   args: {},
   handler: async (ctx) => {
-    await requireAdmin(ctx);
+    await requirePermission(ctx, "audit.view");
     return await ctx.db.query("presence").collect();
   },
 });

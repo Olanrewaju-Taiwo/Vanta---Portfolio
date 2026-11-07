@@ -551,7 +551,7 @@ function AttentionTile({ icon, iconColor, title, sub, onClick, dashed }) {
 export default function Dashboard({
   portfolio, bank, dark, decisions, actions,
   onSelectIdea, onNav, onImport, isMobile, bp, isAdmin, isEditor,
-  onDeleteItem, onMoveToBank,
+  isSuperAdmin = false, onDeleteItem, onMoveToBank,
 }) {
   const canEdit = isAdmin || isEditor;
   const isTablet = bp === "tablet";
@@ -714,7 +714,7 @@ export default function Dashboard({
                     <button onClick={() => onMoveToBank(p)} style={{ ...btn(false), fontSize: 12, padding: "4px 12px" }}>
                       → Bank
                     </button>
-                    <button
+                    {isSuperAdmin && <button
                       onClick={async () => {
                         const ok = await confirmDialog({
                           title: "Delete initiative?",
@@ -724,7 +724,7 @@ export default function Dashboard({
                         if (ok) onDeleteItem(p._id || p.id);
                       }}
                       style={{ ...btn(false, true), fontSize: 12, padding: "4px 12px" }}
-                    >Delete</button>
+                    >Delete</button>}
                   </div>
                 </div>
               ))}
@@ -742,7 +742,7 @@ export default function Dashboard({
                   onClick={() => { [...mgrSelected].forEach((id) => { const p = portfolio.find((x) => x.id === id); if (p) onMoveToBank(p); }); setMgrSelected(new Set()); }}
                   style={{ ...btn(false), fontSize: 13 }}
                 >Move all to Bank</button>
-                <button
+                {isSuperAdmin && <button
                   onClick={async () => {
                     const ok = await confirmDialog({
                       title: `Delete ${mgrSelected.size} initiatives?`,
@@ -752,7 +752,7 @@ export default function Dashboard({
                     if (ok) { [...mgrSelected].forEach((id) => onDeleteItem(id)); setMgrSelected(new Set()); setShowManager(false); }
                   }}
                   style={{ ...btn(false, true), fontSize: 13 }}
-                >Delete selected</button>
+                >Delete selected</button>}
               </div>
             )}
           </div>

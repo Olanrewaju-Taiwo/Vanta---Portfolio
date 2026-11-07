@@ -1,6 +1,6 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
-import { requireSuperAdmin } from "./authz";
+import { requirePermission } from "./authz";
 
 // ── Default display configuration ────────────────────────────────────────────
 
@@ -26,8 +26,7 @@ export const DEFAULT_PHASE_CONFIG = [
 export const list = query({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error("Unauthenticated");
+    await requirePermission(ctx, "workspace.view");
     return await ctx.db.query("appConfig").collect();
   },
 });
@@ -37,7 +36,7 @@ export const list = query({
 export const set = mutation({
   args: { key: v.string(), value: v.string() },
   handler: async (ctx, args) => {
-    await requireSuperAdmin(ctx);
+    await requirePermission(ctx, "settings.manage");
     const existing = await ctx.db
       .query("appConfig")
       .withIndex("by_key", (q) => q.eq("key", args.key))
@@ -53,7 +52,7 @@ export const set = mutation({
 export const remove = mutation({
   args: { key: v.string() },
   handler: async (ctx, args) => {
-    await requireSuperAdmin(ctx);
+    await requirePermission(ctx, "settings.manage");
     const existing = await ctx.db
       .query("appConfig")
       .withIndex("by_key", (q) => q.eq("key", args.key))

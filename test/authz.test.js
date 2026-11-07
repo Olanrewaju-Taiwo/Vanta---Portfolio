@@ -25,6 +25,9 @@ const {
   requireEditor,
   requireAssessorOrEditor,
   getCurrentUserRole,
+  memberHasPermission,
+  requirePermission,
+  validatePermissions,
 } = await import("../convex/authz.ts");
 
 /**
@@ -91,8 +94,8 @@ describe("removed users clear no other gate", () => {
   it.each([
     ["requireAdmin", requireAdmin, /admin only/],
     ["requireSuperAdmin", requireSuperAdmin, /super admin only/],
-    ["requireEditor", requireEditor, /editor only/],
-    ["requireAssessorOrEditor", requireAssessorOrEditor, /assessors only/],
+    ["requireEditor", requireEditor, /workspace\.edit permission required/],
+    ["requireAssessorOrEditor", requireAssessorOrEditor, /assess\.submit permission required/],
   ])("%s rejects them", async (_label, guard, message) => {
     await expect(guard(removed())).rejects.toThrow(message);
   });
@@ -116,5 +119,40 @@ describe("first-run escape hatch", () => {
     });
     await expect(requireSuperAdmin(ctx)).rejects.toThrow(/super admin only/);
     await expect(requireAdmin(ctx)).rejects.toThrow(/admin only/);
+  });
+});
+
+describe("per-user permissions", () => {
+  it("uses legacy role defaults until an explicit permission list is saved", () => {
+    expect(memberHasPermission({ role: "admin" }, "finance.manage")).toBe(true);
+    expect(memberHasPermission({ role: "admin" }, "team.manage")).toBe(false);
+    expect(memberHasPermission({ role: "viewer" }, "contacts.view")).toBe(true);
+    expect(memberHasPermission({ role: "viewer" }, "contacts.manage")).toBe(false);
+    expect(memberHasPermission({ role: "viewer" }, "team.view")).toBe(false);
+    expect(memberHasPermission({ role: "viewer" }, "audit.view")).toBe(false);
+    expect(memberHasPermission({ role: "viewer", isAssessor: true }, "assess.submit")).toBe(true);
+  });
+
+  it("treats an explicit list as an allow-list and keeps super admins unrestricted", () => {
+    const member = { role: "admin", permissions: ["contacts.view"] };
+    expect(memberHasPermission(member, "contacts.view")).toBe(true);
+    expect(memberHasPermission(member, "workspace.edit")).toBe(false);
+    expect(memberHasPermission({ role: "superAdmin", permissions: [] }, "team.manage")).toBe(true);
+    expect(memberHasPermission({ role: "viewer", permissions: [] }, "workspace.view")).toBe(false);
+  });
+
+  it("rejects unknown permission keys and denies missing grants", async () => {
+    expect(() => validatePermissions(["contacts.view", "not.a.permission"])).toThrow(/Unknown permission/);
+    expect(() => validatePermissions(["contacts.view"])).toThrow(/workspace\.view is required/);
+    expect(validatePermissions(["workspace.view", "contacts.view", "contacts.view"])).toEqual([
+      "workspace.view",
+      "contacts.view",
+    ]);
+
+    const ctx = makeCtx({
+      users: [ALICE],
+      userRoles: [{ _id: "r_1", email: ALICE.email, role: "admin", permissions: ["workspace.view"] }],
+    });
+    await expect(requirePermission(ctx, "contacts.manage")).rejects.toThrow(/contacts\.manage permission required/);
   });
 });

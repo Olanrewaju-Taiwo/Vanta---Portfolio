@@ -1,6 +1,7 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
+import { isPermissionKey, roleHasPermission, type PermissionKey } from "./permissionCatalog";
 
 type Role = "superAdmin" | "admin" | "viewer";
 type Ctx = QueryCtx | MutationCtx;
@@ -17,7 +18,7 @@ export async function findMembershipByEmail(
     .first();
   if (exact) return exact;
 
-  const legacyRows = await db.query("userRoles").take(1000);
+  const legacyRows = await db.query("userRoles").collect();
   return legacyRows.find((row) => row.email.trim().toLowerCase() === normalizedEmail) ?? null;
 }
 
@@ -49,7 +50,38 @@ export async function getMembership(ctx: Ctx): Promise<Doc<"userRoles"> | null> 
 export async function requireAuth(ctx: Ctx) {
   const membership = await getMembership(ctx);
   if (!membership) throw new Error("Forbidden: your access to Vanta has been removed");
+  if (!memberHasPermission(membership, "workspace.view")) {
+    throw new Error("Forbidden: workspace.view permission required");
+  }
   return membership;
+}
+
+/** Explicit grants replace legacy role defaults; unknown permissions fail closed. */
+export function memberHasPermission(
+  member: Doc<"userRoles"> | null,
+  permission: PermissionKey,
+) {
+  return member ? roleHasPermission(member.role, member.permissions, permission, member.isAssessor) : false;
+}
+
+export async function requirePermission(ctx: Ctx, permission: PermissionKey) {
+  const member = await getMembership(ctx);
+  if (!memberHasPermission(member, permission)) {
+    throw new Error(`Forbidden: ${permission} permission required`);
+  }
+  return member;
+}
+
+export function validatePermissions(permissions: string[]) {
+  const invalid = permissions.filter((permission) => !isPermissionKey(permission));
+  if (invalid.length) {
+    throw new Error(`Unknown permission: ${invalid.join(", ")}`);
+  }
+  const normalized = [...new Set(permissions)];
+  if (!normalized.includes("workspace.view")) {
+    throw new Error("workspace.view is required for active team members; remove their access to revoke sign-in");
+  }
+  return normalized;
 }
 
 export async function getCurrentUserRole(ctx: Ctx): Promise<Role | null> {
@@ -88,15 +120,12 @@ export async function requireAdmin(ctx: Ctx) {
 }
 
 export async function requireEditor(ctx: Ctx) {
-  const role = await getCurrentUserRole(ctx);
-  if (role !== "superAdmin" && role !== "admin") throw new Error("Forbidden: editor only");
+  return requirePermission(ctx, "workspace.edit");
 }
 
 /** Admins, super admins, or users flagged as assessors may submit assessments. */
 export async function requireAssessorOrEditor(ctx: Ctx) {
-  const row = await getMembership(ctx);
-  const ok = row && (row.role === "superAdmin" || row.role === "admin" || row.isAssessor);
-  if (!ok) throw new Error("Forbidden: assessors only");
+  return requirePermission(ctx, "assess.submit");
 }
 
 export async function requireSuperAdmin(ctx: Ctx) {

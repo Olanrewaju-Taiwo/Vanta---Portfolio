@@ -1,11 +1,6 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
-import { requireEditor, requireAssessorOrEditor } from "./authz";
-
-async function requireAuth(ctx: { auth: { getUserIdentity: () => Promise<unknown> } }) {
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity) throw new Error("Unauthenticated");
-}
+import { requireAssessorOrEditor, requirePermission } from "./authz";
 
 /**
  * Work out which reporting period a date string belongs to.
@@ -87,7 +82,7 @@ export const list = query({
     quarter: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "assess.view");
     const rows = await ctx.db.query("assessments").order("desc").collect();
     return rows.filter((r) =>
       (args.year === undefined || r.periodYear === args.year) &&
@@ -99,7 +94,7 @@ export const list = query({
 export const periods = query({
   args: {},
   handler: async (ctx) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "assess.view");
     const rows = await ctx.db.query("assessments").collect();
     const years = [...new Set(rows.map((r) => r.periodYear).filter((y): y is number => typeof y === "number"))]
       .sort((a, b) => b - a);
@@ -146,7 +141,7 @@ export const importBatch = mutation({
     })),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "data.import");
     const identity = await ctx.auth.getUserIdentity();
     const who = (identity?.email as string) ?? undefined;
     const now = Date.now();
@@ -228,7 +223,7 @@ export const importBatch = mutation({
 export const backfillPeriods = mutation({
   args: {},
   handler: async (ctx) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "data.import");
     const rows = await ctx.db.query("assessments").collect();
     let filled = 0, unreadable = 0;
     for (const r of rows) {
@@ -284,7 +279,7 @@ export const save = mutation({
 export const remove = mutation({
   args: { id: v.id("assessments") },
   handler: async (ctx, args) => {
-    await requireEditor(ctx); // destructive — editors only
+    await requirePermission(ctx, "assess.manage");
     await ctx.db.delete(args.id);
   },
 });
@@ -292,7 +287,7 @@ export const remove = mutation({
 export const clearByIdea = mutation({
   args: { ideaName: v.string() },
   handler: async (ctx, args) => {
-    await requireEditor(ctx); // destructive — editors only
+    await requirePermission(ctx, "assess.manage");
     const records = await ctx.db
       .query("assessments")
       .withIndex("by_idea", (q) => q.eq("ideaName", args.ideaName))
@@ -304,7 +299,7 @@ export const clearByIdea = mutation({
 export const clearAll = mutation({
   args: {},
   handler: async (ctx) => {
-    await requireEditor(ctx); // destructive — editors only
+    await requirePermission(ctx, "assess.manage");
     const all = await ctx.db.query("assessments").collect();
     await Promise.all(all.map((a) => ctx.db.delete(a._id)));
   },

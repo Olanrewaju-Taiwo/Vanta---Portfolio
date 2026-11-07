@@ -18,7 +18,7 @@ import { query, mutation, action, internalMutation, internalQuery } from "./_gen
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { emitEvent } from "./lib_crud";
-import { requireSuperAdmin } from "./authz";
+import { requirePermission } from "./authz";
 
 /** Keep the delivery log from growing without bound. */
 const DELIVERY_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -59,7 +59,8 @@ const INTEGRATIONS: Array<{
     id: "monday", name: "Monday.com", purpose: "Idea submissions arriving from the intake board.",
     vars: [
       { name: "MONDAY_WEBHOOK_SECRET", required: true },
-      { name: "MONDAY_API_TOKEN", required: false },
+      { name: "MONDAY_API_TOKEN", required: true },
+      { name: "MONDAY_BOARD_ID", required: true },
     ],
   },
   {
@@ -105,7 +106,7 @@ function maskedHint(value: string | undefined): string | null {
 export const integrations = query({
   args: {},
   handler: async (ctx) => {
-    await requireSuperAdmin(ctx);
+    await requirePermission(ctx, "integrations.manage");
 
     return INTEGRATIONS.map((integration) => {
       const vars = integration.vars.map((varDef) => {
@@ -132,7 +133,7 @@ export const integrations = query({
 export const endpoints = query({
   args: {},
   handler: async (ctx) => {
-    await requireSuperAdmin(ctx);
+    await requirePermission(ctx, "integrations.manage");
     const base = (process.env.CONVEX_SITE_URL ?? "").replace(/\/+$/, "");
 
     return [
@@ -177,11 +178,18 @@ export const endpoints = query({
 export const listKeys = query({
   args: {},
   handler: async (ctx) => {
-    await requireSuperAdmin(ctx);
+    await requirePermission(ctx, "integrations.manage");
     const rows = await ctx.db.query("apiKeys").withIndex("by_created").order("desc").take(200);
     // The hash never leaves the server. It is not secret in the way the key is,
     // but shipping it invites an offline guessing attack for no benefit.
     return rows.map(({ hash, ...rest }) => rest);
+  },
+});
+
+export const assertIntegrationsManager = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    await requirePermission(ctx, "integrations.manage");
   },
 });
 
@@ -224,6 +232,7 @@ export const createKey = action({
   handler: async (ctx, args): Promise<{ key: string; prefix: string }> => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Unauthenticated");
+    await ctx.runQuery(internal.developer.assertIntegrationsManager, {});
 
     const name = args.name.trim();
     if (!name) throw new Error("Give the key a name — you cannot revoke what you cannot identify.");
@@ -254,7 +263,7 @@ export const createKey = action({
 export const revokeKey = mutation({
   args: { id: v.id("apiKeys") },
   handler: async (ctx, args) => {
-    await requireSuperAdmin(ctx);
+    await requirePermission(ctx, "integrations.manage");
     const identity = await ctx.auth.getUserIdentity();
     const row = await ctx.db.get(args.id);
     if (!row) return;
@@ -374,7 +383,7 @@ export const logDelivery = internalMutation({
 export const deliveries = query({
   args: { route: v.optional(v.string()), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    await requireSuperAdmin(ctx);
+    await requirePermission(ctx, "integrations.manage");
     const limit = Math.min(args.limit ?? 100, 500);
     if (args.route) {
       return await ctx.db
@@ -392,7 +401,7 @@ export const deliveries = query({
 export const health = query({
   args: {},
   handler: async (ctx) => {
-    await requireSuperAdmin(ctx);
+    await requirePermission(ctx, "integrations.manage");
     const rows = await ctx.db.query("webhookDeliveries").withIndex("by_received").order("desc").take(1000);
     const routes = ["monday", "email", "api"];
     return routes.map((route) => {

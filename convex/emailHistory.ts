@@ -14,7 +14,7 @@
  */
 import { query } from "./_generated/server";
 import { v } from "convex/values";
-import { requireAdmin } from "./authz";
+import { requirePermission } from "./authz";
 
 export type HistorySource = "broadcast" | "onboarding" | "invitation" | "calendar" | "automation";
 export type HistoryOutcome = "Sent" | "Failed" | "Pending";
@@ -51,7 +51,7 @@ export const list = query({
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requirePermission(ctx, "audit.view");
     const limit = Math.min(Math.max(args.limit ?? 200, 1), 1000);
 
     const [queueRows, inviteRows] = await Promise.all([

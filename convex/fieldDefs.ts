@@ -8,8 +8,8 @@
  */
 import { query, mutation, QueryCtx, MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
-import { emitEvent, requireAuth } from "./lib_crud";
-import { requireAdmin } from "./authz";
+import { emitEvent } from "./lib_crud";
+import { requirePermission } from "./authz";
 
 /** Entities that support custom fields. */
 export const CUSTOM_FIELD_ENTITIES = ["contacts", "organizations", "portfolio", "interactions"];
@@ -112,7 +112,7 @@ function normaliseKey(raw: string): string {
 export const list = query({
   args: { entity: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "workspace.view");
     // Bound to a local so it narrows inside the index closure.
     const entity = args.entity;
     const rows = entity
@@ -140,7 +140,7 @@ export const create = mutation({
     isSeed:   v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requirePermission(ctx, "settings.manage");
     if (!ENTITIES.includes(args.entity)) {
       throw new Error(`Custom fields are not supported on "${args.entity}"`);
     }
@@ -177,7 +177,7 @@ export const create = mutation({
 export const update = mutation({
   args: { id: v.id("fieldDefs"), fields: v.any() },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requirePermission(ctx, "settings.manage");
     // `key` and `entity` are deliberately immutable: changing either would
     // orphan every value already stored under the old key.
     const { _id, _creationTime, key, entity, ...patch } = (args.fields ?? {}) as Record<string, unknown>;
@@ -189,7 +189,7 @@ export const update = mutation({
 export const listAll = query({
   args: { entity: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requirePermission(ctx, "settings.manage");
     const entity = args.entity;
     const rows = entity
       ? await ctx.db
@@ -210,7 +210,7 @@ export const listAll = query({
 export const setActive = mutation({
   args: { id: v.id("fieldDefs"), active: v.boolean() },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requirePermission(ctx, "settings.manage");
     await ctx.db.patch(args.id, { active: args.active });
   },
 });
@@ -219,7 +219,7 @@ export const setActive = mutation({
 export const move = mutation({
   args: { id: v.id("fieldDefs"), direction: v.string() },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requirePermission(ctx, "settings.manage");
     const row = await ctx.db.get(args.id);
     if (!row) throw new Error("Field not found");
 
@@ -250,7 +250,7 @@ export const move = mutation({
 export const remove = mutation({
   args: { id: v.id("fieldDefs") },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requirePermission(ctx, "settings.manage");
     const row = await ctx.db.get(args.id);
     await ctx.db.delete(args.id);
     await emitEvent(ctx, {

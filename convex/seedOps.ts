@@ -23,7 +23,7 @@
  */
 import { mutation, internalMutation, MutationCtx } from "./_generated/server";
 import { Doc, Id } from "./_generated/dataModel";
-import { requireAdmin } from "./authz";
+import { requirePermission, requireSuperAdmin } from "./authz";
 
 const DAY = 24 * 60 * 60 * 1000;
 const TAG = "seed:ops";
@@ -475,8 +475,8 @@ async function runPurgeOps(ctx: MutationCtx) {
 }
 
 // Admin-facing.
-export const seed  = mutation({ args: {}, handler: async (ctx) => { await requireAdmin(ctx); return runSeedOps(ctx); } });
-export const purge = mutation({ args: {}, handler: async (ctx) => { await requireAdmin(ctx); return runPurgeOps(ctx); } });
+export const seed  = mutation({ args: {}, handler: async (ctx) => { await requirePermission(ctx, "data.import"); return runSeedOps(ctx); } });
+export const purge = mutation({ args: {}, handler: async (ctx) => { await requireSuperAdmin(ctx); return runPurgeOps(ctx); } });
 
 // CLI entry points.
 export const seedInternal  = internalMutation({ args: {}, handler: (ctx) => runSeedOps(ctx) });

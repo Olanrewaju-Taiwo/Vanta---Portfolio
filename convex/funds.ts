@@ -8,8 +8,8 @@
  */
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
-import { requireAuth, emitEvent } from "./lib_crud";
-import { requireEditor, requireSuperAdmin } from "./authz";
+import { emitEvent } from "./lib_crud";
+import { requirePermission, requireSuperAdmin } from "./authz";
 import { performance as calcPerformance, waterfall, type Flow } from "./fundMath";
 
 // ── Funds ────────────────────────────────────────────────────────────────────
@@ -17,7 +17,7 @@ import { performance as calcPerformance, waterfall, type Flow } from "./fundMath
 export const list = query({
   args: {},
   handler: async (ctx) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "finance.view");
     const rows = await ctx.db.query("funds").collect();
     return rows.sort((a, b) => (b.vintage ?? 0) - (a.vintage ?? 0));
   },
@@ -37,7 +37,7 @@ export const save = mutation({
     notes:      v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "finance.manage");
     const identity = await ctx.auth.getUserIdentity();
     const { id, ...fields } = args;
     if (id) { await ctx.db.patch(id, fields); return { id }; }
@@ -69,7 +69,7 @@ export const remove = mutation({
 export const accounts = query({
   args: { fundId: v.id("funds") },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "finance.view");
     return await ctx.db
       .query("capitalAccounts")
       .withIndex("by_fund", (q) => q.eq("fundId", args.fundId))
@@ -91,7 +91,7 @@ export const saveAccount = mutation({
     notes:      v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "finance.manage");
     const { id, ...fields } = args;
     if (id) { await ctx.db.patch(id, fields); return { id }; }
     return { id: await ctx.db.insert("capitalAccounts", { ...fields, status: fields.status ?? "active" }) };
@@ -111,7 +111,7 @@ export const removeAccount = mutation({
 export const cashflows = query({
   args: { fundId: v.id("funds"), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "finance.view");
     const rows = await ctx.db
       .query("fundCashflows")
       .withIndex("by_fund", (q) => q.eq("fundId", args.fundId))
@@ -139,7 +139,7 @@ export const addCashflow = mutation({
     notes:      v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "finance.manage");
     const identity = await ctx.auth.getUserIdentity();
 
     const outflow = ["capital_call", "fee", "expense", "investment"].includes(args.kind);
@@ -168,7 +168,7 @@ export const addCashflow = mutation({
 export const removeCashflow = mutation({
   args: { id: v.id("fundCashflows") },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "finance.manage");
     const row = await ctx.db.get(args.id);
     if (row?.accountId) {
       const acct = await ctx.db.get(row.accountId);
@@ -188,7 +188,7 @@ export const removeCashflow = mutation({
 export const marks = query({
   args: { fundId: v.id("funds") },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "finance.view");
     return await ctx.db
       .query("holdingMarks")
       .withIndex("by_fund", (q) => q.eq("fundId", args.fundId))
@@ -208,7 +208,7 @@ export const addMark = mutation({
     notes:     v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireEditor(ctx);
+    await requirePermission(ctx, "finance.manage");
     const identity = await ctx.auth.getUserIdentity();
     return { id: await ctx.db.insert("holdingMarks", { ...args, createdBy: (identity?.email as string) ?? undefined }) };
   },
@@ -227,7 +227,7 @@ export const addMark = mutation({
 export const fundPerformance = query({
   args: { fundId: v.id("funds"), asOf: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "finance.view");
     const fund = await ctx.db.get(args.fundId);
     if (!fund) return null;
     const asOf = args.asOf ?? Date.now();
@@ -313,7 +313,7 @@ export const fundPerformance = query({
 export const accountPerformance = query({
   args: { accountId: v.id("capitalAccounts"), asOf: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    await requireAuth(ctx);
+    await requirePermission(ctx, "finance.view");
     const acct = await ctx.db.get(args.accountId);
     if (!acct) return null;
     const asOf = args.asOf ?? Date.now();
