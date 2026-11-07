@@ -33,6 +33,7 @@ import { STAGES, STAGE_META, ADMIN_PIN, BANK_PHASES, JUNK_NAMES } from "./consta
 import { fmt, isOverdue, isDone, LS, newAudit, authFetch } from "./utils.js";
 import { setToken } from "./authStore.js";
 import { btn } from "./styles.js";
+import { roleHasPermission } from "../convex/permissionCatalog";
 import useBreakpoint from "./hooks/useBreakpoint.js";
 import useTheme from "./hooks/useTheme.js";
 
@@ -1068,6 +1069,12 @@ export default function App() {
             portfolio={assessable}
             onUpdateIdea={handleUpdateIdea}
             canAssess={isAdmin || Boolean(myRole?.isAssessor)}
+            canManageAssessment={roleHasPermission(
+              myRole?.role,
+              myRole?.permissions,
+              "assess.manage",
+              myRole?.isAssessor,
+            )}
             dark={dark} isMobile={isMobile} isAdmin={isAdmin} isSuperAdmin={isSuperAdmin}
           />
         );

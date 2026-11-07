@@ -29,7 +29,7 @@ const {
   requirePermission,
   validatePermissions,
 } = await import("../convex/authz.ts");
-const { defaultPermissionsForRole } = await import("../convex/permissionCatalog.ts");
+const { defaultPermissionsForRole, roleHasPermission } = await import("../convex/permissionCatalog.ts");
 
 /**
  * Enough of `ctx.db` for the guards: `get` by id, and indexed queries whose
@@ -165,6 +165,13 @@ describe("per-user permissions", () => {
     expect(memberHasPermission(member, "workspace.edit")).toBe(false);
     expect(memberHasPermission({ role: "superAdmin", permissions: [] }, "team.manage")).toBe(true);
     expect(memberHasPermission({ role: "viewer", permissions: [] }, "workspace.view")).toBe(false);
+  });
+
+  it("allows super admins and permitted admins to manage assessment release", () => {
+    expect(roleHasPermission("superAdmin", [], "assess.manage")).toBe(true);
+    expect(roleHasPermission("admin", undefined, "assess.manage")).toBe(true);
+    expect(roleHasPermission("admin", ["workspace.view"], "assess.manage")).toBe(false);
+    expect(roleHasPermission("viewer", ["workspace.view"], "assess.manage")).toBe(false);
   });
 
   it("rejects unknown permission keys and denies missing grants", async () => {
