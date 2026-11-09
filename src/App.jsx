@@ -673,7 +673,7 @@ export default function App() {
   // isSuperAdmin: the delete gate. Server enforces the same rule, so this only
   // decides whether the control is offered.
   const isSuperAdmin = myRole?.role === "superAdmin";
-  const initiativeOwners = useQuery(api.userRoles.listInitiativeOwners, isEditor ? {} : "skip") ?? [];
+  const initiativeOwners = useQuery(api.userRoles.listInitiativeOwners) ?? [];
   const portfolioWithOwnerNames = useMemo(() => portfolio.map((item) => ({
     ...item,
     leadName: initiativeOwners.find((owner) => owner.email === String(item.lead || "").toLowerCase())?.name || item.lead,

@@ -38,13 +38,14 @@ export const listAssessors = query({
 export const listInitiativeOwners = query({
   args: {},
   handler: async (ctx) => {
-    await requireEditor(ctx);
+    await requireAuth(ctx);
     const members = await ctx.db.query("userRoles").take(1000);
     const users = await ctx.db.query("users").take(1000);
     return members.flatMap((member) => {
-      const email = member.email.trim().toLowerCase();
+      const email = member.email?.trim().toLowerCase();
+      if (!email) return [];
       const user = users.find((row) => row.email?.trim().toLowerCase() === email);
-      if (!email || !user) return [];
+      if (!user) return [];
       return [{ email, name: member.name?.trim() || user.name?.trim() || email }];
     });
   },
