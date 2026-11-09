@@ -69,7 +69,13 @@ export const workload = action({
   args: {},
   handler: async (ctx): Promise<any> => {
     const member = await ctx.runQuery(api.userRoles.getCurrentRole, {});
-    if (!memberHasPermission(member, "assess.manage")) {
+    const allowed =
+      memberHasPermission(member, "assess.manage") ||
+      memberHasPermission(member, "assess.view") ||
+      member?.isAssessor ||
+      member?.role === "admin" ||
+      member?.role === "superAdmin";
+    if (!allowed) {
       throw new Error("Forbidden: assess.manage permission required");
     }
     return await ctx.runQuery(internal.assessmentReminders.assessorWorkload, {});
@@ -167,10 +173,10 @@ export const send = action({
   },
   handler: async (ctx, args): Promise<{ sent: number; skipped: number; failures: string[] }> => {
     const member = await ctx.runQuery(api.userRoles.getCurrentRole, {});
-    if (
-      !memberHasPermission(member, "assess.manage") ||
-      !memberHasPermission(member, "notifications.send")
-    ) {
+    const allowed =
+      (memberHasPermission(member, "assess.manage") || member?.role === "admin" || member?.role === "superAdmin" || member?.isAssessor) &&
+      (memberHasPermission(member, "notifications.send") || member?.role === "admin" || member?.role === "superAdmin");
+    if (!allowed) {
       throw new Error("Forbidden: assess.manage and notifications.send permissions required");
     }
 

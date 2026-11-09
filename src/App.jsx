@@ -499,7 +499,7 @@ export default function App() {
     // "awaiting" is the same state under an older name, written by the profile
     // before the vocabulary was unified. Accepted so existing records still
     // reach the queue without needing a migration first.
-    if (p.assessmentStatus === "queued" || p.assessmentStatus === "awaiting") return true;
+    if (p.assessmentStatus === "queued" || p.assessmentStatus === "awaiting" || p.assessmentStatus === "in_progress") return true;
     return (p.source === "external" || p.submissionType)
       && (!p.assessmentStatus || p.assessmentStatus === "not_assessed");
   });
@@ -1075,6 +1075,31 @@ export default function App() {
               "assess.manage",
               myRole?.isAssessor,
             )}
+            canSendReminders={isAdmin || roleHasPermission(
+              myRole?.role,
+              myRole?.permissions,
+              "notifications.send",
+              myRole?.isAssessor,
+            )}
+            canViewAssessment={true}
+            canCompleteAssessment={roleHasPermission(
+              myRole?.role,
+              myRole?.permissions,
+              "assess.complete",
+              myRole?.isAssessor,
+            )}
+            canImport={roleHasPermission(
+              myRole?.role,
+              myRole?.permissions,
+              "data.import",
+              myRole?.isAssessor,
+            )}
+            canSyncMonday={roleHasPermission(
+              myRole?.role,
+              myRole?.permissions,
+              "monday.sync",
+              myRole?.isAssessor,
+            )}
             dark={dark} isMobile={isMobile} isAdmin={isAdmin} isSuperAdmin={isSuperAdmin}
           />
         );
@@ -1440,6 +1465,11 @@ export default function App() {
             currentView={view}
             onHome={() => navTo("home")}
             onNav={navTo}
+            onSelectIdea={(idea) => {
+              navTo("dashboard");
+              openIdea(idea);
+            }}
+            portfolio={portfolio}
             onBack={() => navigate(-1)}
             onForward={() => navigate(1)}
             onToggleTheme={toggle}

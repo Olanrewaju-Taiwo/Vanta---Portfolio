@@ -119,11 +119,11 @@ function IdeaTile({ idea, lane, selected, onSelect }) {
             otherwise invisible from the board — the lane does not change until
             a verdict comes back, so without this the action looks as though it
             did nothing. */}
-        {idea.assessmentStatus === "queued" ? (
+        {(idea.assessmentStatus === "queued" || idea.assessmentStatus === "in_progress") ? (
           <span style={{
             fontSize: 9.5, fontWeight: 800, padding: "2px 7px", borderRadius: 20,
             background: "var(--warningBg)", color: "var(--warning)", whiteSpace: "nowrap",
-          }}>IN ASSESSMENT</span>
+          }}>{idea.assessmentStatus === "in_progress" ? "IN PROGRESS" : "IN ASSESSMENT"}</span>
         ) : idea.assessmentScore != null ? (
           <span style={{ fontSize: 10.5, fontWeight: 800, color: toneOf(lane).fg }}>{idea.assessmentScore}/100{idea.assessmentGrade ? ` · ${idea.assessmentGrade}` : ""}</span>
         ) : null}
@@ -174,7 +174,7 @@ export default function BankView({
    */
   const sendableNow = useMemo(
     () => filtered.filter((idea) =>
-      idea.assessmentStatus !== "queued" && idea.assessmentStatus !== "assessed"),
+      idea.assessmentStatus !== "queued" && idea.assessmentStatus !== "in_progress" && idea.assessmentStatus !== "assessed"),
     [filtered],
   );
 
@@ -436,7 +436,7 @@ export default function BankView({
               */}
               {isEditor && onSendToAssessment && (() => {
                 const result = normaliseResult(selectedIdea);
-                const queued = selectedIdea.assessmentStatus === "queued";
+                const queued = selectedIdea.assessmentStatus === "queued" || selectedIdea.assessmentStatus === "in_progress";
                 const declined = result === "declined";
                 if (queued) {
                   return (

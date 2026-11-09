@@ -308,7 +308,166 @@ function NavItem({ item, active, collapsed, onClick }) {
 
 // ── NOTIFICATIONS ──────────────────────────────────────────────────────────────
 
-function NotificationBell({ iconBtn }) {
+/**
+ * Resolves a notification to a specific item or view destination in Vanta.
+ */
+function resolveNotificationTarget(n, portfolio = []) {
+  if (!n) return { view: "dashboard", label: "Dashboard", icon: "dashboard" };
+
+  const eventType = (n.eventType || "").toLowerCase();
+  const entity = (n.entity || "").toLowerCase();
+  const title = (n.title || "").toLowerCase();
+  const body = (n.body || "").toLowerCase();
+
+  // 1. Direct portfolio venture match by entityId
+  if (n.entityId && Array.isArray(portfolio)) {
+    const directMatch = portfolio.find(
+      (p) => String(p._id) === String(n.entityId) || String(p.id) === String(n.entityId)
+    );
+    if (directMatch) {
+      return {
+        idea: directMatch,
+        view: "dashboard",
+        label: directMatch.name || "Venture",
+        icon: "rocket_launch",
+      };
+    }
+  }
+
+  // 2. Match by venture name anywhere in title or body
+  if (Array.isArray(portfolio) && portfolio.length > 0) {
+    for (const p of portfolio) {
+      const name = (p.name || "").trim();
+      if (name.length >= 2) {
+        const lowerName = name.toLowerCase();
+        if (title.includes(lowerName) || body.includes(lowerName)) {
+          return {
+            idea: p,
+            view: "dashboard",
+            label: name,
+            icon: "rocket_launch",
+          };
+        }
+      }
+    }
+  }
+
+  // 3. Assessment & Assessors
+  if (
+    eventType.includes("assessment") ||
+    title.includes("assessment") ||
+    title.includes("assessor") ||
+    body.includes("assessment")
+  ) {
+    return { view: "assess", label: "Assessment Hub", icon: "fact_check" };
+  }
+
+  // 4. Due Diligence
+  if (
+    eventType.includes("diligence") ||
+    entity.includes("diligence") ||
+    title.includes("diligence")
+  ) {
+    return { view: "diligence", label: "Due Diligence", icon: "checklist_rtl" };
+  }
+
+  // 5. Investment Committee / IC Memos
+  if (
+    eventType.includes("ic_memo") ||
+    entity.includes("icmemo") ||
+    title.includes("ic memo") ||
+    title.includes("investment committee")
+  ) {
+    return { view: "committee", label: "Investment Committee", icon: "how_to_vote" };
+  }
+
+  // 6. Decisions
+  if (
+    eventType.includes("decision") ||
+    entity.includes("decision") ||
+    title.includes("decision")
+  ) {
+    return { view: "decisions", label: "Decisions", icon: "flag" };
+  }
+
+  // 7. Capital Calls, Commitments & LP Reporting
+  if (
+    eventType.includes("capital_call") ||
+    eventType.includes("commitment") ||
+    eventType.includes("lp_report") ||
+    entity.includes("capitalcall") ||
+    entity.includes("commitment") ||
+    entity.includes("lpreport") ||
+    title.includes("capital call") ||
+    title.includes("commitment") ||
+    title.includes("lp report")
+  ) {
+    return { view: "lpreports", label: "LP Reports", icon: "lab_profile" };
+  }
+
+  // 8. Contacts & Stakeholders
+  if (
+    entity.includes("contact") ||
+    eventType.includes("contact") ||
+    title.includes("contact")
+  ) {
+    return { view: "contacts", label: "Contacts", icon: "contacts" };
+  }
+
+  // 9. Info Room / Inbox
+  if (
+    entity.includes("inbox") ||
+    eventType.includes("inbox") ||
+    title.includes("info room")
+  ) {
+    return { view: "inforoom", label: "Info Room", icon: "inbox" };
+  }
+
+  // 10. Team Access & Permissions
+  if (
+    entity.includes("userrole") ||
+    entity.includes("userinvite") ||
+    entity.includes("userprofile") ||
+    title.includes("team access") ||
+    title.includes("invite") ||
+    title.includes("role changed")
+  ) {
+    return { view: "team", label: "Team Access", icon: "admin_panel_settings" };
+  }
+
+  // 11. Automations
+  if (
+    entity.includes("automation") ||
+    eventType.includes("automation") ||
+    title.includes("automation")
+  ) {
+    return { view: "automations", label: "Automations", icon: "bolt" };
+  }
+
+  // 12. Activity & Audit
+  if (
+    entity.includes("activity") ||
+    eventType.includes("activity") ||
+    title.includes("activity")
+  ) {
+    return { view: "activity", label: "Activity Log", icon: "history" };
+  }
+
+  // 13. Pipeline
+  if (
+    eventType.includes("venture") ||
+    entity.includes("portfolio") ||
+    entity.includes("idea") ||
+    title.includes("venture") ||
+    title.includes("pipeline")
+  ) {
+    return { view: "pipeline", label: "Pipeline", icon: "account_tree" };
+  }
+
+  return { view: "dashboard", label: "Command Centre", icon: "dashboard" };
+}
+
+function NotificationBell({ iconBtn, onNav, onSelectIdea, portfolio = [] }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const items = useQuery(api.notifications.listMine, { limit: 20 }) ?? [];
@@ -324,6 +483,19 @@ function NotificationBell({ iconBtn }) {
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
+
+  const handleItemClick = (n) => {
+    if (!n.read) {
+      guard("Mark notification read", () => markReadMut({ id: n._id }))();
+    }
+    setOpen(false);
+    const target = resolveNotificationTarget(n, portfolio);
+    if (target.idea && typeof onSelectIdea === "function") {
+      onSelectIdea(target.idea);
+    } else if (target.view && typeof onNav === "function") {
+      onNav(target.view);
+    }
+  };
 
   return (
     <div ref={ref} style={{ position: "relative", flexShrink: 0 }}>
@@ -342,12 +514,19 @@ function NotificationBell({ iconBtn }) {
       {open && (
         <div style={{
           position: "absolute", top: "calc(100% + 10px)", right: 0,
-          width: 340, maxHeight: 420, overflowY: "auto",
+          width: 360, maxWidth: "calc(100vw - 32px)", maxHeight: 440, overflowY: "auto",
           background: "var(--card)", border: "1px solid var(--cardBorder)",
           borderRadius: 14, boxShadow: "var(--cardShadowHover)", zIndex: 400,
         }}>
-          <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--cardBorder)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span style={{ fontSize: 13, fontWeight: 800 }}>Notifications</span>
+          <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--cardBorder)", display: "flex", justifyContent: "space-between", alignItems: "center", background: "var(--bgSub)", position: "sticky", top: 0, zIndex: 2 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span style={{ fontSize: 13, fontWeight: 800 }}>Notifications</span>
+              {unread > 0 && (
+                <span style={{ fontSize: 10, fontWeight: 800, padding: "1px 6px", borderRadius: 10, background: O, color: "#fff" }}>
+                  {unread} new
+                </span>
+              )}
+            </div>
             <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
               {unread > 0 && (
                 <button onClick={guard("Mark notifications read", () => markAllReadMut({}))}
@@ -356,9 +535,6 @@ function NotificationBell({ iconBtn }) {
                 </button>
               )}
               {items.length > 0 && (
-                // Clears the ones already read rather than everything. The
-                // destructive reading of "clear all" would take unread items
-                // with it, which is how a notification nobody saw disappears.
                 <button onClick={guard("Clear notifications", () => clearAllMut({ readOnly: true }), "Read notifications cleared")}
                         style={{ background: "transparent", border: "none", color: "var(--textMuted)", fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}
                         title="Removes notifications you have already read. Unread ones stay.">
@@ -368,31 +544,106 @@ function NotificationBell({ iconBtn }) {
             </div>
           </div>
           {items.length === 0 ? (
-            <div style={{ padding: "22px 16px", fontSize: 12.5, color: "var(--textDim)", textAlign: "center" }}>
-              No notifications yet — they appear when ventures move stage, IC decides, capital is called…
+            <div style={{ padding: "32px 16px", fontSize: 12.5, color: "var(--textDim)", textAlign: "center" }}>
+              <div style={{ fontSize: 24, marginBottom: 8, opacity: 0.6 }}>🔔</div>
+              No notifications yet — they appear when ventures move stage, IC decides, assessments occur, or capital is called…
             </div>
-          ) : items.map((n) => (
-            <div key={n._id}
-                 onClick={() => { if (!n.read) guard("Mark notification read", () => markReadMut({ id: n._id }))(); }}
-                 style={{ padding: "11px 16px", borderBottom: "1px solid var(--cardBorder)", cursor: "pointer", background: n.read ? "transparent" : "var(--accentBg)", display: "flex", gap: 10, alignItems: "flex-start" }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 12.5, fontWeight: n.read ? 600 : 800, lineHeight: 1.45 }}>{n.title}</div>
-                <div style={{ fontSize: 11, color: "var(--textMuted)", marginTop: 2 }}>
-                  {n.body ? `${n.body} · ` : ""}{new Date(n.ts).toLocaleString()}
-                </div>
-              </div>
-              {/* Dismiss one. stopPropagation so clearing a notification does
-                  not also fire the row's mark-as-read. */}
-              <button
-                aria-label="Dismiss this notification"
-                title="Dismiss"
-                onClick={(e) => { e.stopPropagation(); guard("Dismiss notification", () => dismissMut({ id: n._id }))(); }}
-                style={{ background: "transparent", border: "none", cursor: "pointer", color: "var(--textDim)", fontSize: 15, lineHeight: 1, padding: "2px 4px", fontFamily: "inherit", flexShrink: 0 }}
+          ) : items.map((n) => {
+            const target = resolveNotificationTarget(n, portfolio);
+            return (
+              <div
+                key={n._id}
+                onClick={() => handleItemClick(n)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") handleItemClick(n); }}
+                title={`Click to open ${target.label}`}
+                style={{
+                  padding: "12px 16px",
+                  borderBottom: "1px solid var(--cardBorder)",
+                  cursor: "pointer",
+                  background: n.read ? "transparent" : "var(--accentBg)",
+                  display: "flex",
+                  gap: 12,
+                  alignItems: "flex-start",
+                  transition: "background 0.15s ease",
+                  userSelect: "none",
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = n.read ? "var(--hover, rgba(0,0,0,0.03))" : "rgba(249,115,22,0.12)";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = n.read ? "transparent" : "var(--accentBg)";
+                }}
               >
-                ×
-              </button>
-            </div>
-          ))}
+                {/* Visual Category / Destination Icon */}
+                <div style={{
+                  width: 32, height: 32, borderRadius: 8,
+                  background: n.read ? "var(--bgSub)" : "rgba(249,115,22,0.15)",
+                  color: n.read ? "var(--textMuted)" : O,
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  flexShrink: 0, marginTop: 2,
+                }}>
+                  <Icon name={target.icon} size={16} />
+                </div>
+
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{
+                    fontSize: 12.5,
+                    fontWeight: n.read ? 600 : 800,
+                    lineHeight: 1.4,
+                    color: "var(--text)",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                  }}>
+                    <span>{n.title}</span>
+                  </div>
+                  {n.body && (
+                    <div style={{ fontSize: 11.5, color: "var(--textMuted)", marginTop: 2, lineHeight: 1.4 }}>
+                      {n.body}
+                    </div>
+                  )}
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 6, gap: 8 }}>
+                    <span style={{ fontSize: 10.5, color: "var(--textDim)" }}>
+                      {new Date(n.ts).toLocaleDateString([], { month: "short", day: "numeric" })} · {new Date(n.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    </span>
+                    <span style={{
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      color: O,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 3,
+                    }}>
+                      <span>{target.label}</span>
+                      <span style={{ fontSize: 12, lineHeight: 1 }}>→</span>
+                    </span>
+                  </div>
+                </div>
+
+                {/* Dismiss button */}
+                <button
+                  aria-label="Dismiss this notification"
+                  title="Dismiss"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    guard("Dismiss notification", () => dismissMut({ id: n._id }))();
+                  }}
+                  style={{
+                    background: "transparent", border: "none", cursor: "pointer",
+                    color: "var(--textDim)", fontSize: 16, lineHeight: 1,
+                    padding: "2px 4px", fontFamily: "inherit", flexShrink: 0,
+                    borderRadius: 4,
+                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.color = "var(--danger)"; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.color = "var(--textDim)"; }}
+                >
+                  ×
+                </button>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
@@ -407,6 +658,7 @@ export default function SideNav({
   canAccess = () => true,
   onSearchPick,
   profile, onProfile,
+  onSelectIdea, portfolio = [],
 }) {
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem(LS_KEY) === "1"; } catch { return false; }
@@ -590,7 +842,12 @@ export default function SideNav({
               border: "1px solid var(--accentBorder)", letterSpacing: "0.6px",
             }}>ADMIN</span>
           )}
-          <NotificationBell iconBtn={iconBtn} />
+          <NotificationBell
+            iconBtn={iconBtn}
+            onNav={onNav}
+            onSelectIdea={onSelectIdea}
+            portfolio={portfolio}
+          />
           <button
             type="button"
             onClick={onProfile}

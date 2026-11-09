@@ -259,7 +259,7 @@ function parseAssessmentExcel(file) {
 export default function AssessmentHub({
   portfolio, dark, isMobile, isAdmin, isSuperAdmin = false, canAssess = false,
   canCompleteAssessment = false, canManageAssessment = false, canImport = false,
-  canSyncMonday = false, canSendReminders = false, canViewAssessment = false,
+  canSyncMonday = false, canSendReminders = false, canViewAssessment = true,
 }) {
   // ── Sub-view navigation ────────────────────────────────────────────────────
   const [subView, setSubView] = useState("queue");
@@ -282,6 +282,7 @@ export default function AssessmentHub({
   const periodInfo        = useQuery(api.assessments.periods) ?? { years: [], byYear: {}, undated: 0, total: 0 };
   const importAssessments = useMutation(api.assessments.importBatch);
   const cvxUsers          = useQuery(api.userRoles.listAssessors, canViewAssessment ? {} : "skip");
+  const cvxAllRoles       = useQuery(api.userRoles.list, (isAdmin || isSuperAdmin) ? {} : "skip");
   const currentMembership = useQuery(api.userRoles.getCurrentRole);
   const cvxQueueItems     = useQuery(api.assessQueue.list) ?? [];
   const saveAssessmentMut    = useMutation(api.assessments.save);
@@ -298,8 +299,36 @@ export default function AssessmentHub({
   const registerUploadedFileMut = useMutation(api.uploadedFiles.register);
 
   const assessments       = cvxAssessments ?? [];
-  const allAssessments    = cvxAllAssessments ?? [];
-  const allAssessorNames  = [...new Set((cvxUsers ?? []).filter((u) => u.isAssessor).map((u) => canonicalAssessorName(u.name || u.email)).filter(Boolean))];
+  const allAssessments    = useMemo(() => cvxAllAssessments ?? [], [cvxAllAssessments]);
+
+  const cvxAssessorsFromRoles = useMemo(() => {
+    const list = [];
+    if (cvxUsers && Array.isArray(cvxUsers)) {
+      list.push(...cvxUsers);
+    }
+    if (cvxAllRoles && Array.isArray(cvxAllRoles)) {
+      cvxAllRoles.filter((u) => u.isAssessor).forEach((u) => {
+        if (!list.some((existing) => existing.email?.toLowerCase() === u.email?.toLowerCase())) {
+          list.push(u);
+        }
+      });
+    }
+    return list;
+  }, [cvxUsers, cvxAllRoles]);
+
+  const allAssessorNames  = useMemo(() => {
+    const names = new Set();
+    cvxAssessorsFromRoles.forEach((u) => {
+      const n = canonicalAssessorName(u.name || u.email);
+      if (n) names.add(n);
+    });
+    // Also include assessors from completed assessments
+    allAssessments.forEach((a) => {
+      const n = canonicalAssessorName(a.assessorName);
+      if (n) names.add(n);
+    });
+    return [...names].sort((a, b) => a.localeCompare(b));
+  }, [cvxAssessorsFromRoles, allAssessments]);
 
   // ── Queue state ────────────────────────────────────────────────────────────
   // Uploaded / manually-added ideas live in Convex (shared across all assessors)
@@ -1187,6 +1216,9 @@ Reply ONLY with valid JSON (no markdown):
                   {idea.assessmentStatus === "awaiting" && (
                     <span style={{ background: "var(--accentBg)", color: "var(--accent)", fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 12 }}>⏳ Awaiting</span>
                   )}
+                  {idea.assessmentStatus === "in_progress" && (
+                    <span style={{ background: "var(--accentBg)", color: "var(--accent)", fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 12 }}>⚡ In Progress</span>
+                  )}
                   {idea.stage && <StageBadge stage={idea.stage} dark={dark} />}
                 </div>
                 <div style={{ fontSize: 12, color: "var(--textMuted)", overflowWrap: "anywhere" }}>
@@ -1864,6 +1896,12 @@ Reply ONLY with valid JSON (no markdown):
     );
   };
 
+  const reminderBadgeCount = useMemo(() => {
+    if (!reminderData?.assessors) return null;
+    const withWork = reminderData.assessors.filter((a) => a.outstanding > 0);
+    return withWork.length > 0 ? withWork.length : null;
+  }, [reminderData]);
+
   /**
    * Workload is loaded when the tab is opened, not on mount.
    *
@@ -1874,7 +1912,7 @@ Reply ONLY with valid JSON (no markdown):
    * decision to chase them anyway stays available.
    */
   useEffect(() => {
-    if (subView !== "remind" || !canManageAssessment || !canSendReminders || reminderData) return;
+    if ((subView !== "remind" && subView !== "progress") || (!canManageAssessment && !canSendReminders && !canAssess && !isAdmin) || reminderData) return;
     let cancelled = false;
     workloadAct({})
       .then((d) => {
@@ -1884,7 +1922,7 @@ Reply ONLY with valid JSON (no markdown):
       })
       .catch((err) => { if (!cancelled) toastError("Could not load assessor workload", friendlyError(err)); });
     return () => { cancelled = true; };
-  }, [subView, canManageAssessment, canSendReminders, reminderData, workloadAct]);
+  }, [subView, canManageAssessment, canSendReminders, canAssess, isAdmin, reminderData, workloadAct]);
 
   const sendReminders = async () => {
     setReminderBusy(true);
@@ -2305,7 +2343,7 @@ Reply ONLY with valid JSON (no markdown):
 
     // Count unique ideas assessed per assessor
     const assessorStats = assessorList.map((name) => {
-      const membership = (cvxUsers ?? []).find((user) =>
+      const membership = cvxAssessorsFromRoles.find((user) =>
         canonicalAssessorName(user.name || user.email).toLowerCase() === name.toLowerCase(),
       );
       const outstanding = countOutstandingForAssessor(
@@ -2316,7 +2354,9 @@ Reply ONLY with valid JSON (no markdown):
       const assessed = totalIdeas - outstanding;
       return {
         name,
+        email: membership?.email,
         assessed,
+        outstanding,
         total: totalIdeas,
         pct: totalIdeas > 0 ? Math.round((assessed / totalIdeas) * 100) : 0,
       };
@@ -2350,37 +2390,67 @@ Reply ONLY with valid JSON (no markdown):
 
         {/* Per-assessor bar chart */}
         <div style={{ ...card }}>
-          <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>Assessor Progress</div>
-          <div style={{ fontSize: 13, color: "var(--textMuted)", marginBottom: 20 }}>
-            {totalIdeas} idea{totalIdeas !== 1 ? "s" : ""} in queue
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 20, flexWrap: "wrap", gap: 10 }}>
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>Assessor Progress</div>
+              <div style={{ fontSize: 13, color: "var(--textMuted)" }}>
+                {totalIdeas} idea{totalIdeas !== 1 ? "s" : ""} in queue
+              </div>
+            </div>
+            {(canSendReminders || canManageAssessment || isAdmin || canAssess) && (
+              <button
+                onClick={() => setSubView("remind")}
+                style={{ ...btn(false), fontSize: 12, padding: "6px 14px", display: "inline-flex", alignItems: "center", gap: 6 }}
+              >
+                <span>🔔</span> Remind Assessors →
+              </button>
+            )}
           </div>
 
-          {assessorList.length === 0 ? (
+          {cvxUsers === undefined && allAssessments.length === 0 ? (
+            <div style={{ textAlign: "center", padding: "32px 24px", color: "var(--textMuted)", fontSize: 13 }}>
+              Loading assessors and progress…
+            </div>
+          ) : assessorList.length === 0 ? (
             <div style={{ textAlign: "center", padding: "32px 24px", color: "var(--textMuted)", fontSize: 13 }}>
               No assessors configured yet. Assign the Assessor role in Team Access.
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-              {assessorStats.map(({ name, assessed, total, pct }) => {
+              {assessorStats.map(({ name, email, assessed, outstanding, total, pct }) => {
                 const barColor = pct >= 80 ? "var(--accent)" : pct >= 50 ? "var(--accent)" : pct >= 25 ? "var(--accent)" : "var(--textMuted)";
                 const initials = name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
                 return (
                   <div key={name}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8, gap: 12 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
                         <div style={{ width: 34, height: 34, borderRadius: "50%", background: "var(--accentBg)", color: "var(--accent)", fontSize: 13, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                           {initials}
                         </div>
-                        <div>
-                          <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text)" }}>{name}</div>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</div>
                           <div style={{ fontSize: 12, color: "var(--textMuted)" }}>
                             {assessed} of {total} idea{total !== 1 ? "s" : ""} assessed
                           </div>
                         </div>
                       </div>
-                      <div style={{ textAlign: "right", flexShrink: 0 }}>
-                        <div style={{ fontSize: 22, fontWeight: 900, color: barColor, lineHeight: 1 }}>{pct}%</div>
-                        <div style={{ fontSize: 11, color: "var(--textDim)" }}>{assessed}/{total}</div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 12, flexShrink: 0 }}>
+                        {outstanding > 0 && (canSendReminders || canManageAssessment || isAdmin || canAssess) && (
+                          <button
+                            onClick={() => {
+                              if (email) setReminderPicked([email]);
+                              setSubView("remind");
+                            }}
+                            title="Open reminder for this assessor"
+                            style={{ ...btn(false), padding: "4px 10px", fontSize: 11 }}
+                          >
+                            🔔 Remind
+                          </button>
+                        )}
+                        <div style={{ textAlign: "right", flexShrink: 0 }}>
+                          <div style={{ fontSize: 22, fontWeight: 900, color: barColor, lineHeight: 1 }}>{pct}%</div>
+                          <div style={{ fontSize: 11, color: "var(--textDim)" }}>{assessed}/{total}</div>
+                        </div>
                       </div>
                     </div>
                     <div style={{ height: 10, background: "var(--inputBg)", borderRadius: 99, overflow: "hidden", border: "1px solid var(--cardBorder)" }}>
@@ -2413,8 +2483,8 @@ Reply ONLY with valid JSON (no markdown):
           ["queue",    "Queue",    qCount   > 0 ? qCount   : null, "var(--accentBg)", "var(--accent)"],
           ["assess",   "Assess",   null, null, null],
           ["log",      "Log",      logCount > 0 ? logCount : null, "var(--accentBg)",   "var(--accent)"],
-          ...(canManageAssessment ? [["progress", "Progress", null, null, null]] : []),
-          ...(canManageAssessment && canSendReminders ? [["remind", "Reminders", null, null, null]] : []),
+          ...((canManageAssessment || canAssess || isAdmin) ? [["progress", "Progress", null, null, null]] : []),
+          ...((canSendReminders || canManageAssessment || isAdmin || canAssess) ? [["remind", "Reminders", reminderBadgeCount, "var(--accentBg)", "var(--accent)"]] : []),
         ].map(([id, label, badge, badgeBg, badgeColor]) => (
           <button key={id} onClick={() => setSubView(id)} style={tabStyle(subView === id)}>
             {label}
@@ -2431,8 +2501,8 @@ Reply ONLY with valid JSON (no markdown):
       {subView === "queue"    && renderQueue()}
       {subView === "assess"   && renderAssess()}
       {subView === "log"      && renderLog()}
-      {subView === "progress" && canManageAssessment && renderProgress()}
-      {subView === "remind"   && canManageAssessment && canSendReminders && renderRemind()}
+      {subView === "progress" && (canManageAssessment || canAssess || isAdmin) && renderProgress()}
+      {subView === "remind"   && (canSendReminders || canManageAssessment || isAdmin || canAssess) && renderRemind()}
     </div>
   );
 }
