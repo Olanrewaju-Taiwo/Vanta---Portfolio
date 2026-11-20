@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { ConvexError } from "convex/values";
+import { useConvex } from "convex/react";
+import { api } from "../convex/_generated/api";
 import PasswordInput from "./components/ui/PasswordInput.jsx";
 
 function useIsMobile() {
@@ -71,19 +73,39 @@ export default function Landing() {
   //                the invite email never arrived
   const [setupCode,     setSetupCode]     = useState("");
   const [notRecognised, setNotRecognised] = useState(false);
+  // Sign up is two steps: the email is checked first (convex/signupCheck.ts),
+  // and only an approved email unlocks the setup-code and password fields.
+  const [emailVerified, setEmailVerified] = useState(false);
+  const convex = useConvex();
   const creating   = mode === "signUp" && invited;
   const codeSignUp = mode === "signUp" && !invited;
   const signingUp  = creating || codeSignUp;
+  const checkingEmailStep = codeSignUp && !emailVerified;
   const forgot = mode === "forgotEmail" || mode === "forgotCode";
 
   function switchMode(next) {
-    setMode(next); setErrMsg(""); setInfoMsg(""); setNotRecognised(false);
+    setMode(next); setErrMsg(""); setInfoMsg(""); setNotRecognised(false); setEmailVerified(false);
     setPassword(""); setConfirm(""); setSetupCode("");
     setCode(""); setNewPassword(""); setNewConfirm("");
   }
 
+  // Sign up, step 1: is this email approved? Bounce it if not.
+  async function handleEmailCheck() {
+    setLoading(true); setErrMsg("");
+    try {
+      const status = await convex.query(api.signupCheck.status, { email: email.trim().toLowerCase() });
+      if (status === "not_recognised") setNotRecognised(true);
+      else if (status === "has_account") setErrMsg("You already have a Vanta account with this email. Log in instead, or use “Forgot password?” on the Log in tab if you've forgotten it.");
+      else { setEmailVerified(true); setSetupCode(""); setPassword(""); setConfirm(""); }
+    } catch {
+      setErrMsg("We couldn't check that email just now. Please try again.");
+    }
+    setLoading(false);
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
+    if (checkingEmailStep) { if (email.trim()) await handleEmailCheck(); return; }
     if (!email.trim() || !password) return;
     if (codeSignUp && !setupCode.trim()) { setErrMsg("Enter the setup code from your administrator."); return; }
     if (signingUp) {
@@ -229,7 +251,9 @@ export default function Landing() {
     </div>
   );
 
-  const disabled = loading || !email.trim() || !password || (signingUp && !confirm) || (codeSignUp && !setupCode.trim());
+  const disabled = checkingEmailStep
+    ? loading || !email.trim()
+    : loading || !email.trim() || !password || (signingUp && !confirm) || (codeSignUp && !setupCode.trim());
   const disabledRequest = loading || !email.trim();
   const disabledVerify  = loading || !code.trim() || !newPassword || !newConfirm;
 
@@ -244,8 +268,10 @@ export default function Landing() {
     ? <><span style={{ color:INK, fontWeight:700 }}>{email.trim().toLowerCase()}</span> isn't on Vanta's guest list. Vanta is invitation-only — no invitation, no entry, however good the coffee.</>
     : creating
     ? <>You've been approved for Vanta. Set a password for <span style={{ color:OR[700], fontWeight:700 }}>{email || "your email"}</span> to activate your account.</>
+    : checkingEmailStep
+    ? "Approved, but the invitation email never turned up? Start with your work email and we'll check you're on the list."
     : codeSignUp
-    ? "Approved, but the invitation email never turned up? Use your work email and the setup code from your Vanta administrator."
+    ? "You're on the list. Enter the setup code from your Vanta administrator and choose a password."
     : mode === "forgotEmail"
     ? "Enter the email on your Vanta account and we'll send a 6-digit code to reset your password."
     : mode === "forgotCode"
@@ -311,22 +337,30 @@ export default function Landing() {
       {/* ── Log in / create password / sign up with setup code ── */}
       {!forgot && !notRecognised && (
         <form onSubmit={handleSubmit}>
-          <div style={{ marginBottom:16 }}>
-            <label style={labelStyle} htmlFor="vanta-email">Work email</label>
+          <div style={{ marginBottom: checkingEmailStep ? 4 : 16 }}>
+            <div style={{ display:"flex", alignItems:"baseline", justifyContent:"space-between" }}>
+              <label style={labelStyle} htmlFor="vanta-email">Work email</label>
+              {codeSignUp && emailVerified && (
+                <button type="button" onClick={()=>{ setEmailVerified(false); setErrMsg(""); }}
+                  style={{ ...linkBtn, fontSize:12.5, fontWeight:600, marginBottom:6 }}>
+                  Change
+                </button>
+              )}
+            </div>
             <input id="vanta-email" type="email" value={email} onChange={e=>setEmail(e.target.value)}
-              placeholder="name@trium.ng" required autoComplete="email"
-              disabled={loading || (creating && !!INVITE_PARAMS.email)}
-              style={{ ...inputStyle, ...(creating && INVITE_PARAMS.email ? { background:"#F8FAFC", color:MUTED } : {}) }}
+              placeholder="name@trium.ng" required autoComplete="email" autoFocus={checkingEmailStep}
+              disabled={loading || (creating && !!INVITE_PARAMS.email) || (codeSignUp && emailVerified)}
+              style={{ ...inputStyle, ...((creating && INVITE_PARAMS.email) || (codeSignUp && emailVerified) ? { background:"#F8FAFC", color:MUTED } : {}) }}
               {...focusHandlers}
             />
           </div>
 
-          {codeSignUp && (
+          {codeSignUp && emailVerified && (
             <div style={{ marginBottom:16 }}>
               <label style={labelStyle} htmlFor="vanta-setup-code">Setup code</label>
               <input id="vanta-setup-code" value={setupCode}
                 onChange={e=>setSetupCode(e.target.value.toUpperCase().slice(0, 12))}
-                placeholder="XXXX-XXXX" required disabled={loading} autoComplete="off"
+                placeholder="XXXX-XXXX" required disabled={loading} autoComplete="off" autoFocus
                 autoCapitalize="characters" spellCheck={false}
                 style={{ ...inputStyle, letterSpacing:2, fontVariantNumeric:"tabular-nums" }}
                 {...focusHandlers}
@@ -334,6 +368,7 @@ export default function Landing() {
             </div>
           )}
 
+          {!checkingEmailStep && (
           <div style={{ marginBottom: signingUp ? 16 : 4 }}>
             <div style={{ display:"flex", alignItems:"baseline", justifyContent:"space-between" }}>
               <label style={labelStyle} htmlFor="vanta-password">{codeSignUp ? "Choose a password" : "Password"}</label>
@@ -351,8 +386,9 @@ export default function Landing() {
               {...focusHandlers}
             />
           </div>
+          )}
 
-          {signingUp && (
+          {signingUp && !checkingEmailStep && (
             <div>
               <label style={labelStyle} htmlFor="vanta-confirm">Confirm password</label>
               <PasswordInput id="vanta-confirm" value={confirm} onChange={e=>setConfirm(e.target.value)}
@@ -366,7 +402,9 @@ export default function Landing() {
           {errorBox}
 
           <button type="submit" disabled={disabled} style={submitBtnStyle(disabled)} {...hoverHandlers(disabled)}>
-            {loading
+            {checkingEmailStep
+              ? (loading ? "Checking…" : "Continue")
+              : loading
               ? (signingUp ? "Creating your account…" : "Signing in…")
               : (creating ? "Create password & sign in" : codeSignUp ? "Create account" : "Log in")}
           </button>
