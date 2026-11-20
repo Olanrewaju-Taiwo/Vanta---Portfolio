@@ -45,6 +45,8 @@ import type * as http from "../http.js";
 import type * as icMemos from "../icMemos.js";
 import type * as ics from "../ics.js";
 import type * as infoRoom from "../infoRoom.js";
+import type * as initiativeFiles from "../initiativeFiles.js";
+import type * as initiativeFilesLib from "../initiativeFilesLib.js";
 import type * as integrations from "../integrations.js";
 import type * as interactions from "../interactions.js";
 import type * as investors from "../investors.js";
@@ -115,6 +117,8 @@ declare const fullApi: ApiFromModules<{
   icMemos: typeof icMemos;
   ics: typeof ics;
   infoRoom: typeof infoRoom;
+  initiativeFiles: typeof initiativeFiles;
+  initiativeFilesLib: typeof initiativeFilesLib;
   integrations: typeof integrations;
   interactions: typeof interactions;
   investors: typeof investors;

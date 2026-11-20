@@ -599,10 +599,28 @@ export default defineSchema({
     notes:     v.optional(v.string()),
     legacyId:  v.optional(v.string()),
     sourceMessageId: v.optional(v.id("inboxMessages")),
+
+    // ── Document Vault / Initiative Files (PRD E1, FR-1.1–1.12) ──────────────
+    // All additive and optional: existing vault rows keep their shape.
+    /** Where the row came from: "Initiative files", "Idea submission", "Document Vault", … */
+    source:        v.optional(v.string()),
+    addedBy:       v.optional(v.string()),
+    addedAt:       v.optional(v.number()),
+    docType:       v.optional(v.string()),  // board_deck | investor_update | financial_report | pitch_deck | legal | mpr_input | other
+    period:        v.optional(v.string()),  // reporting period, e.g. "2026-10"
+    confidentiality: v.optional(v.string()), // internal | restricted | confidential
+    // Extraction pipeline: PyMuPDF / python-docx → Opus 5.5 → structured output.
+    extractionStatus: v.optional(v.string()), // pending | processing | done | failed
+    extraction:       v.optional(v.any()),    // the structured output JSON
+    extractionError:  v.optional(v.string()),
+    extractionModel:  v.optional(v.string()),
+    extractedAt:      v.optional(v.number()),
+    pageCount:        v.optional(v.number()),
   })
     .index("by_category", ["category"])
     .index("by_venture",  ["venture"])
     .index("by_ventureId", ["ventureId"])
+    .index("by_fileId", ["fileId"])
     // Deleting an Info Room message has to find what was already filed from it.
     // Without this it was a full scan of every document in the system, which
     // grows precisely as the feature gets used.

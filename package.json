@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "vite",
     "api": "node server.js",
+    "api:py": "uv run --python 3.12 --with-requirements requirements.txt python api/extract_document.py",
+    "test:py": "uv run --python 3.12 --with-requirements requirements.txt --with pytest python -m pytest test/python -q",
     "build": "vite build",
     "build:vercel": "node scripts/vercel-build.mjs",
     "preview": "vite preview",
