@@ -479,7 +479,7 @@ export default function Landing() {
         <div style={{ margin:"auto", width:"100%", display:"flex", flexDirection:"column", alignItems:"center" }}>
           {isMobile ? (
             /* Mobile: Standard Metrics' white card on a light grey page */
-            <div style={{ width:"100%", maxWidth:420, background:"#FFFFFF", border:`1px solid ${LINE}`, borderRadius:14, padding:"28px 22px", boxShadow:"0 10px 30px -18px rgba(15,23,42,0.25)", borderTop:`3px solid ${OR[500]}` }}>
+            <div style={{ width:"100%", maxWidth:420, background:"#FFFFFF", border:`1px solid ${LINE}`, borderRadius:14, padding:"28px 22px", boxShadow:"0 10px 30px -18px rgba(15,23,42,0.25)" }}>
               {form}
             </div>
           ) : form}

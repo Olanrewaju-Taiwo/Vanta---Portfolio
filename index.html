@@ -270,6 +270,11 @@
     }
     button:not(:disabled):active .material-symbols-outlined{color:var(--brand) !important}
 
+    /* Edge draws its own reveal eye inside password fields, which sat under
+       ours (PasswordInput) and competed for the same clicks. One toggle only. */
+    input::-ms-reveal,
+    input::-ms-clear{ display:none }
+
     input:focus,select:focus,textarea:focus{
       outline:none;
       border-color:transparent !important;
