@@ -65,21 +65,28 @@ export default function Landing() {
   const [newConfirm,  setNewConfirm]  = useState("");
   const [infoMsg,     setInfoMsg]     = useState("");
 
-  // The create-password form only exists for invited users — sign-up without
-  // an invitation token is rejected by the backend.
-  const creating = mode === "signUp" && invited;
+  // Sign-up has two doors, both gated in convex/auth.ts on an approved email:
+  //   creating   — arrived from the emailed invite link (token in the URL)
+  //   codeSignUp — the Sign up tab, with the setup code an admin shares when
+  //                the invite email never arrived
+  const [setupCode,     setSetupCode]     = useState("");
+  const [notRecognised, setNotRecognised] = useState(false);
+  const creating   = mode === "signUp" && invited;
+  const codeSignUp = mode === "signUp" && !invited;
+  const signingUp  = creating || codeSignUp;
   const forgot = mode === "forgotEmail" || mode === "forgotCode";
 
   function switchMode(next) {
-    setMode(next); setErrMsg(""); setInfoMsg("");
-    setPassword(""); setConfirm("");
+    setMode(next); setErrMsg(""); setInfoMsg(""); setNotRecognised(false);
+    setPassword(""); setConfirm(""); setSetupCode("");
     setCode(""); setNewPassword(""); setNewConfirm("");
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
     if (!email.trim() || !password) return;
-    if (creating) {
+    if (codeSignUp && !setupCode.trim()) { setErrMsg("Enter the setup code from your administrator."); return; }
+    if (signingUp) {
       if (password !== confirm) { setErrMsg("Passwords do not match."); return; }
       if (password.length < 8)  { setErrMsg("Password must be at least 8 characters."); return; }
     }
@@ -88,8 +95,9 @@ export default function Landing() {
       await signIn("password", {
         email: email.trim().toLowerCase(),
         password,
-        flow: creating ? "signUp" : "signIn",
+        flow: signingUp ? "signUp" : "signIn",
         ...(creating ? { inviteToken: INVITE_PARAMS.token } : {}),
+        ...(codeSignUp ? { setupCode: setupCode.trim() } : {}),
       });
       // Scrub the one-time token from the address bar after use
       if (creating) window.history.replaceState({}, "", window.location.pathname);
@@ -108,9 +116,18 @@ export default function Landing() {
       // overwhelmingly a wrong email or password in practice, so that's the
       // one safe assumption to fall back on rather than showing raw text.
       if (err instanceof ConvexError) {
-        setErrMsg(String(err.data ?? "") || "Something went wrong. Please try again.");
-      } else if (!creating) {
+        const data = err.data;
+        if (data && typeof data === "object" && data.code === "EMAIL_NOT_RECOGNISED") {
+          setNotRecognised(true);
+        } else {
+          const text = typeof data === "string" ? data : data?.message;
+          setErrMsg(String(text ?? "") || "Something went wrong. Please try again.");
+        }
+      } else if (!signingUp) {
         setErrMsg("Incorrect email or password.");
+      } else if (codeSignUp) {
+        // Most often the account already exists (Convex Auth's own error).
+        setErrMsg("We couldn't create that account. If you've already set a password, log in instead, or use “Forgot password?” to reset it.");
       } else {
         setErrMsg("Could not create your account — the invite link may already be used, or something went wrong. Please try again, or ask your administrator for a fresh invite.");
       }
@@ -212,17 +229,23 @@ export default function Landing() {
     </div>
   );
 
-  const disabled = loading || !email.trim() || !password || (creating && !confirm);
+  const disabled = loading || !email.trim() || !password || (signingUp && !confirm) || (codeSignUp && !setupCode.trim());
   const disabledRequest = loading || !email.trim();
   const disabledVerify  = loading || !code.trim() || !newPassword || !newConfirm;
 
-  const title = creating ? "Create your password"
+  const title = notRecognised ? "Hmm, we don't know this email (yet)"
+    : creating ? "Create your password"
+    : codeSignUp ? "Set up your account"
     : mode === "forgotEmail" ? "Reset your password"
     : mode === "forgotCode"  ? "Enter your code"
     : "Log in to your account";
 
-  const subtitle = creating
+  const subtitle = notRecognised
+    ? <><span style={{ color:INK, fontWeight:700 }}>{email.trim().toLowerCase()}</span> isn't on Vanta's guest list. Vanta is invitation-only — no invitation, no entry, however good the coffee.</>
+    : creating
     ? <>You've been approved for Vanta. Set a password for <span style={{ color:OR[700], fontWeight:700 }}>{email || "your email"}</span> to activate your account.</>
+    : codeSignUp
+    ? "Approved, but the invitation email never turned up? Use your work email and the setup code from your Vanta administrator."
     : mode === "forgotEmail"
     ? "Enter the email on your Vanta account and we'll send a 6-digit code to reset your password."
     : mode === "forgotCode"
@@ -242,8 +265,51 @@ export default function Landing() {
         {subtitle}
       </p>
 
-      {/* ── Sign in / create password ── */}
-      {!forgot && (
+      {/* ── Unapproved sign-up attempt ── */}
+      {notRecognised && (
+        <div>
+          <div style={{ background:OR[50], border:`1px solid ${OR[200]}`, borderRadius:10, padding:"14px 16px", fontSize:13.5, color:BODY, lineHeight:1.6 }}>
+            <div style={{ fontWeight:700, color:INK, marginBottom:6 }}>If you believe you should have access, check that:</div>
+            <ul style={{ margin:0, paddingLeft:18 }}>
+              <li>You've been invited by a member of your team or your investor.</li>
+              <li>You're using the exact email address your invitation was sent to.</li>
+            </ul>
+          </div>
+          <button type="button" onClick={()=>switchMode("signIn")}
+            style={{ ...submitBtnStyle(false), marginTop:18 }} {...hoverHandlers(false)}>
+            Return to log in
+          </button>
+          <button type="button" onClick={()=>{ setNotRecognised(false); setErrMsg(""); }}
+            style={{ ...linkBtn, display:"block", margin:"14px auto 0", fontWeight:600, fontSize:12.5 }}>
+            Try a different email
+          </button>
+        </div>
+      )}
+
+      {/* ── Log in / Sign up tabs (after Standard Metrics' tabbed card) ── */}
+      {!forgot && !creating && !notRecognised && (
+        <div role="tablist" aria-label="Log in or sign up"
+          style={{ display:"flex", borderBottom:`1px solid ${LINE}`, margin:"-6px 0 22px" }}>
+          {[["signIn", "Log in"], ["signUp", "Sign up"]].map(([key, label]) => {
+            const active = mode === key;
+            return (
+              <button key={key} type="button" role="tab" aria-selected={active}
+                onClick={()=>{ if (!active) switchMode(key); }}
+                style={{
+                  flex:1, background:"none", border:"none", padding:"10px 0 11px", marginBottom:-1,
+                  borderBottom:`2px solid ${active ? OR[600] : "transparent"}`,
+                  color: active ? INK : MUTED, fontWeight: active ? 700 : 600, fontSize:14,
+                  cursor: active ? "default" : "pointer", fontFamily:"inherit",
+                }}>
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ── Log in / create password / sign up with setup code ── */}
+      {!forgot && !notRecognised && (
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom:16 }}>
             <label style={labelStyle} htmlFor="vanta-email">Work email</label>
@@ -255,10 +321,23 @@ export default function Landing() {
             />
           </div>
 
-          <div style={{ marginBottom: creating ? 16 : 4 }}>
+          {codeSignUp && (
+            <div style={{ marginBottom:16 }}>
+              <label style={labelStyle} htmlFor="vanta-setup-code">Setup code</label>
+              <input id="vanta-setup-code" value={setupCode}
+                onChange={e=>setSetupCode(e.target.value.toUpperCase().slice(0, 12))}
+                placeholder="XXXX-XXXX" required disabled={loading} autoComplete="off"
+                autoCapitalize="characters" spellCheck={false}
+                style={{ ...inputStyle, letterSpacing:2, fontVariantNumeric:"tabular-nums" }}
+                {...focusHandlers}
+              />
+            </div>
+          )}
+
+          <div style={{ marginBottom: signingUp ? 16 : 4 }}>
             <div style={{ display:"flex", alignItems:"baseline", justifyContent:"space-between" }}>
-              <label style={labelStyle} htmlFor="vanta-password">Password</label>
-              {!creating && (
+              <label style={labelStyle} htmlFor="vanta-password">{codeSignUp ? "Choose a password" : "Password"}</label>
+              {!signingUp && (
                 <button type="button" onClick={()=>{ switchMode("forgotEmail"); }}
                   style={{ ...linkBtn, fontSize:12.5, fontWeight:600, marginBottom:6 }}>
                   Forgot password?
@@ -266,14 +345,14 @@ export default function Landing() {
               )}
             </div>
             <PasswordInput id="vanta-password" value={password} onChange={e=>setPassword(e.target.value)}
-              placeholder={creating ? "Min. 8 characters" : "Enter your password"} required disabled={loading}
-              autoComplete={creating ? "new-password" : "current-password"}
+              placeholder={signingUp ? "Min. 8 characters" : "Enter your password"} required disabled={loading}
+              autoComplete={signingUp ? "new-password" : "current-password"}
               style={inputStyle} {...passwordIcons}
               {...focusHandlers}
             />
           </div>
 
-          {creating && (
+          {signingUp && (
             <div>
               <label style={labelStyle} htmlFor="vanta-confirm">Confirm password</label>
               <PasswordInput id="vanta-confirm" value={confirm} onChange={e=>setConfirm(e.target.value)}
@@ -288,8 +367,8 @@ export default function Landing() {
 
           <button type="submit" disabled={disabled} style={submitBtnStyle(disabled)} {...hoverHandlers(disabled)}>
             {loading
-              ? (creating ? "Creating your account…" : "Signing in…")
-              : (creating ? "Create password & sign in" : "Log in")}
+              ? (signingUp ? "Creating your account…" : "Signing in…")
+              : (creating ? "Create password & sign in" : codeSignUp ? "Create account" : "Log in")}
           </button>
         </form>
       )}
@@ -366,7 +445,7 @@ export default function Landing() {
         {creating ? (
           <>Already have an account?{" "}
             <button onClick={()=>switchMode("signIn")} style={linkBtn}>Log in</button></>
-        ) : forgot ? (
+        ) : notRecognised ? null : forgot ? (
           <>Remembered it after all?{" "}
             <button onClick={()=>switchMode("signIn")} style={linkBtn}>Log in</button></>
         ) : invited ? (
@@ -376,14 +455,18 @@ export default function Landing() {
       </div>
 
       {/* ── Invitation note (after SeamlessHR's bottom info card) ── */}
-      {!creating && (
+      {(mode === "signIn" || codeSignUp) && !notRecognised && (
         <div style={{ marginTop:28, display:"flex", gap:12, alignItems:"flex-start", background:OR[50], border:`1px solid ${OR[200]}`, borderRadius:10, padding:"13px 15px" }}>
           <span className="material-symbols-outlined" aria-hidden="true"
-            style={{ fontSize:20, color:OR[600], lineHeight:1, marginTop:1 }}>lock</span>
+            style={{ fontSize:20, color:OR[600], lineHeight:1, marginTop:1 }}>{codeSignUp ? "key" : "lock"}</span>
           <div>
-            <div style={{ fontSize:13, fontWeight:700, color:INK, marginBottom:2 }}>Access is by invitation</div>
+            <div style={{ fontSize:13, fontWeight:700, color:INK, marginBottom:2 }}>
+              {codeSignUp ? "Where's my setup code?" : "Access is by invitation"}
+            </div>
             <div style={{ fontSize:12.5, color:BODY, lineHeight:1.55 }}>
-              New to Vanta? Ask your administrator to approve you from Team Access and you'll receive a password-setup email.
+              {codeSignUp
+                ? "Your Vanta super admin can read it from Team Access → Invitations and share it with you directly. Only approved members can sign up."
+                : "New to Vanta? Ask your administrator to approve you from Team Access. You'll get a password-setup email, or a setup code for the Sign up tab."}
             </div>
           </div>
         </div>

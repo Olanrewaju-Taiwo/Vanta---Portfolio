@@ -24,6 +24,7 @@ import {
 } from "../../convex/permissionCatalog";
 import { card, IS, lbl, btn } from "../styles.js";
 import { confirmDialog, notifyDialog } from "./ui/DialogHost.jsx";
+import { setupCodeFromToken } from "../../convex/setupCode";
 import Pagination, { PAGE_SIZE } from "./ui/Pagination.jsx";
 
 function accessLevel(role, isAssessor) {
@@ -664,6 +665,25 @@ export default function TeamAccess() {
       await notifyDialog({
         title: "Copy this invite link",
         message: url,
+      });
+    }
+  }
+
+  // Setup code: the Sign up tab's fallback when the invite email never
+  // arrives. Derived from the invitation token (convex/setupCode.ts), so it
+  // stops working when the invitation is accepted, revoked, expires or is
+  // re-sent.
+  async function copySetupCode(inv) {
+    const code = setupCodeFromToken(inv.token);
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setErr("");
+      setSuccess(`Setup code for ${inv.email} copied: ${code}. They can use it on the Sign up tab of the login page with this exact email. Share it directly (Teams, WhatsApp, in person), not by the same email that failed.`);
+    } catch {
+      await notifyDialog({
+        title: `Setup code for ${inv.email}`,
+        message: `${code}\n\nThey enter it on the Sign up tab of the login page, with this exact email address.`,
       });
     }
   }
@@ -1379,6 +1399,16 @@ export default function TeamAccess() {
                           style={{ ...btn(false, false, true), padding: "4px 12px", fontSize: 11.5, color: "var(--accent)" }}
                         >
                           🔗 Copy Link
+                        </button>
+                      )}
+
+                      {isSuperAdmin && (inv.status === "pending" || inv.status === "failed") && inv.expiresAt > Date.now() && setupCodeFromToken(inv.token) && (
+                        <button
+                          onClick={() => copySetupCode(inv)}
+                          title="Copy the setup code for the Sign up tab — for when the invite email didn't arrive"
+                          style={{ ...btn(false, false, true), padding: "4px 12px", fontSize: 11.5, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", letterSpacing: 0.5 }}
+                        >
+                          🔑 {setupCodeFromToken(inv.token)}
                         </button>
                       )}
 

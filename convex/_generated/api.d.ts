@@ -65,6 +65,7 @@ import type * as search from "../search.js";
 import type * as seed from "../seed.js";
 import type * as seedOps from "../seedOps.js";
 import type * as services from "../services.js";
+import type * as setupCode from "../setupCode.js";
 import type * as sourceSnapshot from "../sourceSnapshot.js";
 import type * as stagePosition from "../stagePosition.js";
 import type * as uploadedFiles from "../uploadedFiles.js";
@@ -137,6 +138,7 @@ declare const fullApi: ApiFromModules<{
   seed: typeof seed;
   seedOps: typeof seedOps;
   services: typeof services;
+  setupCode: typeof setupCode;
   sourceSnapshot: typeof sourceSnapshot;
   stagePosition: typeof stagePosition;
   uploadedFiles: typeof uploadedFiles;
