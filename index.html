@@ -158,8 +158,8 @@
       --textMuted:#CAC6C2;
       --textDim:#7A7772;
 
-      /* Dark is the default theme, so this is the baseline palette: ink is
-         white, and --accent resolves to it for the same reason as above. */
+      /* Ink is white in the dark palette, and --accent resolves to it for
+         the same reason as above. (Light is the default theme since v3.) */
       --brand:#F97316;
       --brandDark:#FB923C;
 
@@ -501,17 +501,21 @@
      * flicker, it is a visibly wrong screen for as long as the download takes.
      *
      * Inline and synchronous, deliberately: anything deferred runs after the
-     * browser has already painted, which is the whole problem. Dark is the
+     * browser has already painted, which is the whole problem. Light is the
      * default, so an unreadable value or a blocked localStorage both fall
-     * through to it rather than to light.
+     * through to it.
+     *
+     * The key must match THEME_KEY in src/hooks/useTheme.js. LS stores values
+     * JSON-encoded ('"dark"'), so quotes are stripped before comparing — the
+     * previous version compared the raw string and never matched.
      */
     (function () {
       try {
-        var saved = localStorage.getItem("vanta_theme_v2");
+        var saved = (localStorage.getItem("vanta_theme_v3") || "").replace(/"/g, "");
         document.documentElement.setAttribute(
-          "data-theme", saved === "light" ? "light" : "dark");
+          "data-theme", saved === "dark" ? "dark" : "light");
       } catch (e) {
-        document.documentElement.setAttribute("data-theme", "dark");
+        document.documentElement.setAttribute("data-theme", "light");
       }
     })();
   </script>

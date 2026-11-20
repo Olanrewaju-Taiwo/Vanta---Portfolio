@@ -6,3 +6,6 @@ dist/
 
 # foglamp scan (contains a secret edit token)
 .foglamp/
+
+# Python bytecode (api/*.py extraction function, uv test runs)
+__pycache__/

@@ -30,9 +30,9 @@ if (!CONVEX_URL) {
   function AuthGate() {
     const { isLoading, isAuthenticated } = useConvexAuth();
     if (isLoading) return (
-      <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:"#F1F5F9",fontFamily:"'Lato',sans-serif"}}>
+      <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:"#FFFFFF",fontFamily:"'Lato',sans-serif"}}>
         <div style={{textAlign:"center"}}>
-          <div style={{fontSize:22,fontWeight:900,letterSpacing:2,color:"#0F172A",marginBottom:8}}>VANTA</div>
+          <img src="/vanta-logo-horizontal.svg" alt="Vanta" style={{height:28,width:"auto",display:"block",margin:"0 auto 12px"}}/>
           <div style={{fontSize:13,color:"#64748B"}}>Loading…</div>
         </div>
       </div>
