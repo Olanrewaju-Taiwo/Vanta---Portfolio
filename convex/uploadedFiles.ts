@@ -4,6 +4,8 @@ import { v } from "convex/values";
 import { callerEmail } from "./lib_crud";
 import { memberHasPermission, requireAuth, requirePermission } from "./authz";
 import type { Id } from "./_generated/dataModel";
+import { canReadTier } from "./documentAccess";
+import { accessMember } from "./documentAccessMember";
 
 type FileInfo = {
   fileId: Id<"_storage">;
@@ -149,7 +151,16 @@ export const list = query({
       }
     }
 
+    // A stored file whose Vault document is above the caller's access tier
+    // is hidden however it reached this list (documentAccess.ts).
+    const viewer = accessMember(membership);
+    const hidden = new Set<string>();
+    for (const row of await ctx.db.query("documents").take(3000)) {
+      if (row.fileId && !canReadTier(viewer, row.confidentiality)) hidden.add(String(row.fileId));
+    }
+
     return await Promise.all([...files.values()]
+      .filter((row) => !hidden.has(String(row.fileId)))
       .sort((a, b) => b.uploadedAt - a.uploadedAt)
       .map(async (row) => ({
         fileId: row.fileId,

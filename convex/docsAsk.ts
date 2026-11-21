@@ -22,7 +22,7 @@ import type { Id } from "./_generated/dataModel";
 import { requireAuth } from "./authz";
 import { allowedTiers, canReadTier } from "./documentAccess";
 import { locationLabel } from "./docChunker";
-import { accessMember } from "./initiativeFiles";
+import { accessMember } from "./documentAccessMember";
 
 export const MODEL = "claude-opus-5-5";
 const PER_TIER_RESULTS = 8;

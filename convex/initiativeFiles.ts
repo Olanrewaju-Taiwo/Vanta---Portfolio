@@ -19,16 +19,8 @@ import { chunkPages } from "./docChunker";
 import type { MutationCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 
-/** The tier-check view of a membership row (see documentAccess.ts). */
-export function accessMember(member: Doc<"userRoles"> | null) {
-  return member
-    ? {
-        role: member.role,
-        canView: memberHasPermission(member, "documents.view"),
-        canManage: memberHasPermission(member, "documents.manage"),
-      }
-    : null;
-}
+export { accessMember } from "./documentAccessMember";
+import { accessMember } from "./documentAccessMember";
 
 /** Replace a document's search chunks with fresh ones from its page text. */
 async function indexDocumentPages(
