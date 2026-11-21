@@ -14,6 +14,7 @@ import {
   outcomeForWorksheetScore,
 } from "./assessmentWorksheet";
 import { sendEmail } from "./emailProvider";
+import { assertRationales } from "./assessmentRationale";
 import { renderEmail, renderText, escapeHtml } from "./emailTemplate";
 
 const SUPER_ADMIN_EMAIL = "olanrewaju.taiwo@trium.ng";
@@ -442,6 +443,10 @@ export const save = mutation({
       if (!idea?.assessmentSelected && !queued?.assessmentSelected && membership?.role !== "superAdmin") {
         throw new Error("This idea has not been released for assessment yet.");
       }
+      // R-13: a new human submission must explain every score. Imported
+      // history (importBatch) and worksheet scores (applyWorksheetScores) use
+      // their own mutations and are deliberately not held to this.
+      assertRationales(args.criteria);
       // Derived here as well as on import, so an assessment scored in the app
       // is filterable by period on the same terms as imported history. A field
       // populated on only one of two write paths is a filter that quietly

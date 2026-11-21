@@ -183,7 +183,7 @@ export default function ContactsView({ isMobile, isEditor = false, focusId, onFo
             <div style={{ display: "flex", gap: 8 }}>
               <button style={{ ...btn(false, false, true), fontSize: 13 }}
                       onClick={() => setInvitingCalendar(true)}>
-                📅 Send calendar invite
+                <span className="material-symbols-outlined" style={{ fontSize: 15, lineHeight: 1, verticalAlign: "-3px", marginRight: 4 }}>event</span>Send calendar invite
               </button>
               <button style={{ ...btn(false, false, true), fontSize: 13 }}
                       onClick={() => setEditing((v) => !v)}>

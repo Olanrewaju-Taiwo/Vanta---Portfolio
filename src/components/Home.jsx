@@ -273,6 +273,20 @@ export default function Home({
             }}>
               Executive overview
             </h1>
+            {/* R-24: a plain, always-visible way into the portfolio dashboard. */}
+            <button
+              type="button"
+              onClick={() => onNav("dashboard")}
+              style={{
+                marginTop: 14, display: "inline-flex", alignItems: "center", gap: 7,
+                background: "var(--text)", color: "var(--bg)", border: "none",
+                borderRadius: 10, padding: "9px 16px", fontSize: 13, fontWeight: 800,
+                cursor: "pointer", fontFamily: "inherit", boxShadow: "var(--cardShadowSm)",
+              }}
+            >
+              <MIcon name="dashboard" size={17} />
+              Dashboard
+            </button>
           </div>
 
           {/* Pulse sentence */}

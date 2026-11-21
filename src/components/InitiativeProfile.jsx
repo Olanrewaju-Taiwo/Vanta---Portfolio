@@ -159,7 +159,7 @@ export default function InitiativeProfile({
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {canEdit && (
             <button onClick={onEdit} style={{ ...btn(true), fontSize: 13 }}>
-              ✎ Edit all fields
+              <span className="material-symbols-outlined" style={{ fontSize: 15, lineHeight: 1, verticalAlign: "-3px", marginRight: 4 }}>edit</span>Edit all fields
             </button>
           )}
           {isAdmin && (

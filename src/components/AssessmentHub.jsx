@@ -41,6 +41,7 @@ import StageBadge from "./ui/StageBadge.jsx";
 import Pagination, { PAGE_SIZE, usePaginatedItems } from "./ui/Pagination.jsx";
 import { confirmDialog, notifyDialog } from "./ui/DialogHost.jsx";
 import { toastSuccess, toastError, friendlyError } from "../toast.js";
+import { missingRationales, MIN_RATIONALE_LENGTH } from "../../convex/assessmentRationale";
 
 // ── ASSESSMENT CRITERIA ────────────────────────────────────────────────────────
 
@@ -612,6 +613,19 @@ Reply ONLY with valid JSON (no markdown):
     setAiLoading(false);
   };
 
+  /**
+   * Per-criterion entries as they will be saved, so the R-13 rationale check
+   * (and its inline messages) judge exactly what the server will judge.
+   */
+  const criteriaForCheck = (a) => Object.fromEntries(
+    ASSESS_CRITERIA.map((c) => [c.key, {
+      label:     c.label,
+      action:    a.humanScores[c.key]?.action || (a.manualMode ? "manual" : "accepted"),
+      reason:    a.humanScores[c.key]?.reason || "",
+      rationale: a.humanScores[c.key]?.rationale || "",
+    }])
+  );
+
   // ── Update a single human score field ─────────────────────────────────────
   const updScore = (key, field, value) =>
     setAssessing((prev) => ({
@@ -630,6 +644,13 @@ Reply ONLY with valid JSON (no markdown):
   const submitAssessment = async () => {
     if (!assessing || !assessing.assessorName.trim()) return;
     if (!assessing.manualMode && !assessing.aiResult) return;
+    // R-13: every score needs a written comment. The button is disabled while
+    // any is missing; this is the backstop, and the server checks again.
+    const missing = missingRationales(criteriaForCheck(assessing));
+    if (Object.keys(missing).length > 0) {
+      toastError("Comments required", `Every score needs a written comment of at least ${MIN_RATIONALE_LENGTH} characters.`);
+      return;
+    }
 
     const { idea, manualMode, assessorRole, humanScores, aiTotal, overallComments, keyStrengths, keyRisks } = assessing;
     const humanTotal = ASSESS_CRITERIA.reduce((s, c) => s + (humanScores[c.key]?.score ?? 0), 0);
@@ -666,7 +687,13 @@ Reply ONLY with valid JSON (no markdown):
     };
 
     setSubmitting(true);
-    await saveAssessmentMut(entry);
+    try {
+      await saveAssessmentMut(entry);
+    } catch (e) {
+      toastError("Could not save assessment", friendlyError(e));
+      setSubmitting(false);
+      return;
+    }
     // Idea stays in the queue — other assessors still need to score it.
     // It disappears from THIS assessor's queue automatically (myAssessedIdeas filter).
     // Admin uses "Mark Assessed" (portfolio items) or "Remove" (uploaded items)
@@ -1048,7 +1075,7 @@ Reply ONLY with valid JSON (no markdown):
       {canAssess && (
       <div style={{ display: "flex", gap: 10, marginBottom: 16, flexWrap: "wrap" }}>
         <button onClick={() => xlsxRef.current?.click()} style={{ ...btn(true), display: "flex", alignItems: "center", gap: 6 }}>
-          ↑ Bulk Upload Excel
+          <span className="material-symbols-outlined" style={{ fontSize: 16, lineHeight: 1 }}>upload_file</span>Bulk Upload Excel
         </button>
         <input ref={xlsxRef} type="file" accept=".xlsx,.xls" style={{ display: "none" }} onChange={handleXLSXUpload} />
         <button
@@ -1056,11 +1083,11 @@ Reply ONLY with valid JSON (no markdown):
           disabled={fileUploading}
           style={{ ...btn(false), display: "flex", alignItems: "center", gap: 6, opacity: fileUploading ? 0.7 : 1 }}
         >
-          {fileUploading ? "Parsing…" : "📄 Upload PDF / PPT / DOC"}
+          {fileUploading ? "Parsing…" : <><span className="material-symbols-outlined" style={{ fontSize: 16, lineHeight: 1 }}>description</span>Upload PDF / PPT / DOC</>}
         </button>
         <input ref={fileRef} type="file" accept=".pdf,.docx,.doc,.pptx,.ppt" style={{ display: "none" }} onChange={handleFileUpload} />
         <button onClick={() => setShowManual((m) => !m)} style={{ ...btn(false), display: "flex", alignItems: "center", gap: 6 }}>
-          {showManual ? "✕ Cancel" : "+ Add Idea Manually"}
+          {showManual ? <><span className="material-symbols-outlined" style={{ fontSize: 16, lineHeight: 1 }}>close</span>Cancel</> : <><span className="material-symbols-outlined" style={{ fontSize: 16, lineHeight: 1 }}>add</span>Add Idea Manually</>}
         </button>
       </div>
       )}
@@ -1214,10 +1241,10 @@ Reply ONLY with valid JSON (no markdown):
                     <span style={{ background: "var(--accentBg)", color: "var(--accent)", fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 12 }}>Uploaded</span>
                   )}
                   {idea.assessmentStatus === "awaiting" && (
-                    <span style={{ background: "var(--accentBg)", color: "var(--accent)", fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 12 }}>⏳ Awaiting</span>
+                    <span style={{ background: "var(--accentBg)", color: "var(--accent)", fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 12, display: "inline-flex", alignItems: "center", gap: 3 }}><span className="material-symbols-outlined" style={{ fontSize: 12, lineHeight: 1 }}>hourglass_empty</span>Awaiting</span>
                   )}
                   {idea.assessmentStatus === "in_progress" && (
-                    <span style={{ background: "var(--accentBg)", color: "var(--accent)", fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 12 }}>⚡ In Progress</span>
+                    <span style={{ background: "var(--accentBg)", color: "var(--accent)", fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 12, display: "inline-flex", alignItems: "center", gap: 3 }}><span className="material-symbols-outlined" style={{ fontSize: 12, lineHeight: 1 }}>pending</span>In Progress</span>
                   )}
                   {idea.stage && <StageBadge stage={idea.stage} dark={dark} />}
                 </div>
@@ -1373,9 +1400,16 @@ Reply ONLY with valid JSON (no markdown):
     const { idea, assessorName, assessorRole, aiResult, humanScores, overallComments, manualMode, tldr } = assessing;
     const humanTotal = ASSESS_CRITERIA.reduce((s, c) => s + (humanScores[c.key]?.score ?? 0), 0);
     const gradeInfo  = getGrade(humanTotal);
-    const canSubmit  = manualMode
+    // R-13: a written comment of at least MIN_RATIONALE_LENGTH characters per score.
+    const rationaleIssues = missingRationales(criteriaForCheck(assessing));
+    const rationaleCount  = Object.keys(rationaleIssues).length;
+    const rationaleNote   = rationaleCount > 0
+      ? `${rationaleCount} score${rationaleCount === 1 ? "" : "s"} still need${rationaleCount === 1 ? "s" : ""} a written comment of at least ${MIN_RATIONALE_LENGTH} characters.`
+      : "";
+    const issueStyle = { fontSize: 11.5, color: "var(--warning)", marginTop: 4, display: "flex", alignItems: "center", gap: 4 };
+    const canSubmit  = rationaleCount === 0 && (manualMode
       ? assessorName.trim() && overallComments?.trim()
-      : assessorName.trim() && aiResult && ASSESS_CRITERIA.every((c) => humanScores[c.key]?.action);
+      : assessorName.trim() && aiResult && ASSESS_CRITERIA.every((c) => humanScores[c.key]?.action));
 
     return (
       <div>
@@ -1452,13 +1486,13 @@ Reply ONLY with valid JSON (no markdown):
               onClick={openIdeaDetails}
               style={{ ...btn(false), padding: "7px 16px", fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}
             >
-              📄 Idea Details
+              <span className="material-symbols-outlined" style={{ fontSize: 16, lineHeight: 1 }}>description</span>Idea Details
             </button>
             <button
               onClick={() => { setShowGuide(true); setGuideActive(ASSESS_CRITERIA[0].key); }}
               style={{ ...btn(false), padding: "7px 16px", fontSize: 13, display: "flex", alignItems: "center", gap: 6, border: "1px solid var(--accent)", color: "var(--accent)" }}
             >
-              📋 Assessment Guide
+              <span className="material-symbols-outlined" style={{ fontSize: 16, lineHeight: 1 }}>menu_book</span>Assessment Guide
             </button>
 
             {/*
@@ -1714,12 +1748,19 @@ Reply ONLY with valid JSON (no markdown):
                       />
                     </div>
                     <div style={{ flex: 1, minWidth: 180 }}>
-                      <div style={{ ...lbl, marginBottom: 4 }}>Rationale / Notes (optional)</div>
+                      <div style={{ ...lbl, marginBottom: 4 }}>Rationale <span style={{ color: "var(--accent)" }}>*</span></div>
                       <input
                         style={IS} value={hs.rationale || ""}
                         onChange={(e) => updScore(c.key, "rationale", e.target.value)}
-                        placeholder="Brief justification for this score…"
+                        placeholder={`Why this score? (at least ${MIN_RATIONALE_LENGTH} characters)`}
+                        aria-invalid={Boolean(rationaleIssues[c.key])}
                       />
+                      {rationaleIssues[c.key] && (
+                        <div style={issueStyle}>
+                          <span className="material-symbols-outlined" style={{ fontSize: 13, lineHeight: 1 }}>edit_note</span>
+                          {rationaleIssues[c.key]}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1747,6 +1788,7 @@ Reply ONLY with valid JSON (no markdown):
             >
               {submitting ? "Saving…" : "Submit Manual Assessment"}
             </button>
+            {rationaleNote && <div style={{ fontSize: 12, color: "var(--warning)", marginTop: 6 }}>{rationaleNote}</div>}
             {!assessorName.trim() && <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 6 }}>Enter your name above to submit.</div>}
             {assessorName.trim() && !overallComments?.trim() && <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 6 }}>Overall comments are required.</div>}
           </div>
@@ -1827,13 +1869,13 @@ Reply ONLY with valid JSON (no markdown):
                       onClick={() => { updScore(c.key, "action", "accepted"); updScore(c.key, "score", aiS); }}
                       style={{ background: hs.action === "accepted" ? "var(--accentBg)" : "var(--inputBg)", color: hs.action === "accepted" ? "var(--accent)" : "var(--textMuted)", border: "none", borderRadius: 7, padding: "6px 14px", fontSize: 12, fontWeight: hs.action === "accepted" ? 700 : 400, cursor: "pointer", fontFamily: "inherit", transition: "all 0.13s" }}
                     >
-                      ✓ Accept ({aiS})
+                      <span className="material-symbols-outlined" style={{ fontSize: 14, lineHeight: 1, verticalAlign: "-3px", marginRight: 4 }}>check</span>Accept ({aiS})
                     </button>
                     <button
                       onClick={() => updScore(c.key, "action", "modified")}
                       style={{ background: hs.action === "modified" ? "var(--accentBg)" : "var(--inputBg)", color: hs.action === "modified" ? "var(--accent)" : "var(--textMuted)", border: "none", borderRadius: 7, padding: "6px 14px", fontSize: 12, fontWeight: hs.action === "modified" ? 700 : 400, cursor: "pointer", fontFamily: "inherit", transition: "all 0.13s" }}
                     >
-                      ✎ Modify
+                      <span className="material-symbols-outlined" style={{ fontSize: 14, lineHeight: 1, verticalAlign: "-3px", marginRight: 4 }}>edit</span>Modify
                     </button>
                   </div>
                   {hs.action === "modified" && (
@@ -1847,14 +1889,27 @@ Reply ONLY with valid JSON (no markdown):
                           onChange={(e) => updScore(c.key, "score", Math.min(c.weight, Math.max(0, parseInt(e.target.value) || 0)))}
                         />
                       </div>
-                      <div style={{ flex: 1, minWidth: 160 }}>
-                        <div style={{ ...lbl, marginBottom: 4 }}>Reason for change</div>
-                        <input
-                          style={IS} value={hs.reason || ""}
-                          onChange={(e) => updScore(c.key, "reason", e.target.value)}
-                          placeholder="Brief reason…"
-                        />
+                    </div>
+                  )}
+                  {hs.action && (
+                    <div style={{ marginTop: 10 }}>
+                      <div style={{ ...lbl, marginBottom: 4 }}>
+                        {hs.action === "modified" ? "Reason for change" : "Your comment on this score"} <span style={{ color: "var(--accent)" }}>*</span>
                       </div>
+                      <input
+                        style={IS} value={hs.reason || ""}
+                        onChange={(e) => updScore(c.key, "reason", e.target.value)}
+                        placeholder={hs.action === "modified"
+                          ? `Why you changed the AI score (at least ${MIN_RATIONALE_LENGTH} characters)`
+                          : `Why you agree with this score (at least ${MIN_RATIONALE_LENGTH} characters)`}
+                        aria-invalid={Boolean(rationaleIssues[c.key])}
+                      />
+                      {rationaleIssues[c.key] && (
+                        <div style={issueStyle}>
+                          <span className="material-symbols-outlined" style={{ fontSize: 13, lineHeight: 1 }}>edit_note</span>
+                          {rationaleIssues[c.key]}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1885,6 +1940,7 @@ Reply ONLY with valid JSON (no markdown):
             >
               {submitting ? "Saving…" : "Submit Assessment"}
             </button>
+            {rationaleNote && <div style={{ fontSize: 12, color: "var(--warning)", marginTop: 6 }}>{rationaleNote}</div>}
             {!assessorName.trim() && (
               <div style={{ fontSize: 12, color: "var(--textMuted)", marginTop: 6 }}>Enter your name above to submit.</div>
             )}
@@ -2230,7 +2286,7 @@ Reply ONLY with valid JSON (no markdown):
                 }}
                 style={{ ...btn(false), fontSize: 13, padding: "7px 16px", color: "var(--danger)", border: "1px solid var(--dangerBorder)" }}
               >
-                ✕ Clear All Assessments
+                <span className="material-symbols-outlined" style={{ fontSize: 15, lineHeight: 1, verticalAlign: "-3px", marginRight: 4 }}>delete_sweep</span>Clear All Assessments
               </button>
             )}
           </div>
@@ -2402,7 +2458,7 @@ Reply ONLY with valid JSON (no markdown):
                 onClick={() => setSubView("remind")}
                 style={{ ...btn(false), fontSize: 12, padding: "6px 14px", display: "inline-flex", alignItems: "center", gap: 6 }}
               >
-                <span>🔔</span> Remind Assessors →
+                <span className="material-symbols-outlined" style={{ fontSize: 16, lineHeight: 1 }}>notifications_active</span> Remind Assessors →
               </button>
             )}
           </div>
@@ -2444,7 +2500,7 @@ Reply ONLY with valid JSON (no markdown):
                             title="Open reminder for this assessor"
                             style={{ ...btn(false), padding: "4px 10px", fontSize: 11 }}
                           >
-                            🔔 Remind
+                            <span className="material-symbols-outlined" style={{ fontSize: 13, lineHeight: 1, verticalAlign: "-3px", marginRight: 4 }}>notifications_active</span>Remind
                           </button>
                         )}
                         <div style={{ textAlign: "right", flexShrink: 0 }}>

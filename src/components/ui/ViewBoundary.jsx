@@ -53,7 +53,7 @@ export default class ViewBoundary extends React.Component {
 
     return (
       <div style={{ ...card, padding: "48px 28px", textAlign: "center" }}>
-        <div style={{ fontSize: 34, lineHeight: 1 }}>⚠</div>
+        <div style={{ lineHeight: 1, color: "var(--danger)" }}><span className="material-symbols-outlined" style={{ fontSize: 36, lineHeight: 1 }}>error</span></div>
         <div style={{ fontSize: 17, fontWeight: 800, marginTop: 14 }}>
           {isStaleChunk ? "This page needs a reload" : `${this.props.label || "This page"} failed to load`}
         </div>

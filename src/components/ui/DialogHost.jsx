@@ -40,9 +40,9 @@ export function notifyDialog(opts) {
 }
 
 const TONES = {
-  danger:  { icon: "⚠", color: "var(--danger)", bg: "var(--dangerBg)" },
-  success: { icon: "✓", color: "var(--success)", bg: "var(--successBg)" },
-  default: { icon: "ℹ", color: "#F97316", bg: "rgba(249,115,22,0.12)" },
+  danger:  { icon: "warning", color: "var(--danger)", bg: "var(--dangerBg)" },
+  success: { icon: "check_circle", color: "var(--success)", bg: "var(--successBg)" },
+  default: { icon: "info", color: "#F97316", bg: "rgba(249,115,22,0.12)" },
 };
 
 export default function DialogHost() {
@@ -93,7 +93,7 @@ export default function DialogHost() {
             display: "flex", alignItems: "center", justifyContent: "center",
             fontSize: 18, fontWeight: 900,
           }}>
-            {tone.icon}
+            <span className="material-symbols-outlined" style={{ fontSize: 20, lineHeight: 1 }}>{tone.icon}</span>
           </div>
           <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{ fontSize: 15.5, fontWeight: 800, letterSpacing: "-0.2px", color: "var(--text)", marginBottom: 6 }}>

@@ -16,7 +16,7 @@
  *   - Auth state (signOut via useAuthActions)
  *   - Session timeout (30-minute inactivity → signOut; 25-minute warning)
  *   - handleUpdateIdea, handleAddIdea, handleHideItem, handleMoveToDashboard
- *   - importFromSheets / fixActivePortfolio (Convex bulk-import)
+ *   - importFromSheets (Convex bulk-import)
  *   - renderView() — switch statement routing view IDs to components
  *   - SideNav — collapsible rail plus workspace header, rendered on every view
  *   - Admin PIN modal overlay
@@ -29,7 +29,7 @@ import { useQuery, useMutation } from "convex/react";
 import { api } from "../convex/_generated/api";
 
 // ── Internal utilities + constants ────────────────────────────────────────────
-import { STAGES, STAGE_META, ADMIN_PIN, BANK_PHASES, JUNK_NAMES } from "./constants.js";
+import { STAGES, STAGE_META, ADMIN_PIN, BANK_PHASES } from "./constants.js";
 import { fmt, isOverdue, isDone, LS, newAudit, authFetch } from "./utils.js";
 import { setToken } from "./authStore.js";
 import { btn } from "./styles.js";
@@ -39,6 +39,8 @@ import useTheme from "./hooks/useTheme.js";
 
 // ── Component imports ──────────────────────────────────────────────────────────
 import SideNav           from "./components/SideNav.jsx";
+import SectionTabs       from "./components/ui/SectionTabs.jsx";
+import { PATH_TO_VIEW, VIEW_TO_PATH } from "./navConfig.js";
 import ToastHost         from "./components/ui/ToastHost.jsx";
 import ViewBoundary      from "./components/ui/ViewBoundary.jsx";
 import PasswordInput     from "./components/ui/PasswordInput.jsx";
@@ -272,46 +274,7 @@ export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const PATH_TO_VIEW = {
-    "/":            "home",
-    "/dashboard":   "dashboard",
-    "/profile":     "profile",
-    "/metrics":     "metrics",
-    "/ideas":       "bank_view",
-    "/intake":      "intake",
-    "/assess":      "assess",
-    "/financials":  "financials",
-    "/funds":       "funds",
-    "/info-room":   "inforoom",
-    "/developer":   "developer",
-    "/risk":        "risk",
-    "/report":      "report",
-    "/research":    "research",
-    "/lp-reports":  "lpreports",
-    "/ask":         "ask",
-    "/decisions":   "decisions",
-    "/services":    "services",
-    "/bank":        "bank",
-    "/contacts":    "contacts",
-    "/fields":      "fields",
-    "/workload":    "workload",
-    "/investors":   "investors",
-    "/engagements": "engagements",
-    "/fundraising": "fundraising",
-    "/team":        "team",
-    "/broadcast":   "broadcast",
-    "/email-history": "emailHistory",
-    "/config":      "config",
-    "/activity":    "activity",
-    "/mpr":         "mpr",
-    "/pipeline":            "pipeline",
-    "/investor-relations":  "ir",
-    "/diligence":           "diligence",
-    "/committee":           "committee",
-    "/automations":         "automations",
-  };
-  const VIEW_TO_PATH = Object.fromEntries(Object.entries(PATH_TO_VIEW).map(([k, v]) => [v, k]));
-
+  // Routes, sections and sub-page tabs all come from navConfig.
   const view    = PATH_TO_VIEW[location.pathname] ?? "home";
   const mprOpen = location.pathname === "/mpr";
 
@@ -394,6 +357,11 @@ export default function App() {
   // admin      → editor everywhere; admin UI after PIN unlock
   // viewer     → strictly read-only
   const myRole = useQuery(api.userRoles.getCurrentRole);
+  // The member's permission check for navigation (sidebar sections and the
+  // section tab strip). Without it both fell back to "allow everything" and
+  // showed the Admin section to every member.
+  const canAccess = (permission) =>
+    roleHasPermission(myRole?.role, myRole?.permissions, permission, myRole?.isAssessor);
   const myProfile = useQuery(api.userProfiles.current);
   const [showProfileReminder, setShowProfileReminder] = useState(false);
   const [profileReminderHandled, setProfileReminderHandled] = useState(false);
@@ -429,7 +397,6 @@ export default function App() {
   const rmvPortfolioMut   = useMutation(api.portfolio.remove);
   const bulkImportMut     = useMutation(api.portfolio.bulkImport);
   const fixTabsMut        = useMutation(api.portfolio.fixTabs);
-  const cleanupAndFixMut  = useMutation(api.portfolio.cleanupAndFix);
 
   // ── Portfolio / bank derived views ─────────────────────────────────────────
   // Items with bank phases always belong in the bank regardless of stage.
@@ -788,54 +755,6 @@ export default function App() {
       setImportMsg(`✓ Synced ${result.inserted} initiatives (${activeItems.length} pipeline, ${bankItems.length} bank) + ${crmCount} CRM records.`);
     } catch (e) {
       setImportMsg("Sync failed: " + e.message);
-    }
-    setImportingSheets(false);
-  };
-
-  /**
-   * Removes junk rows and moves misclassified active items to the bank.
-   * Compares live Convex data against Sheets to find discrepancies.
-   */
-  const fixActivePortfolio = async () => {
-    setImportingSheets(true);
-    setImportMsg("");
-    try {
-      const res  = await authFetch("/api/state");
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Fetch failed");
-
-      const validNames = new Set((data.portfolio || []).map((p) => p.name.toLowerCase().trim()));
-      const allItems   = cvxPortfolio ?? [];
-
-      // Items that are clearly junk (too short, numeric, or known artefact names)
-      const isJunkItem = (p) => {
-        const n = (p.name || "").trim();
-        if (!n || n.length < 3) return true;
-        if (/^\d+$/.test(n))    return true;
-        if (JUNK_NAMES.has(n.toLowerCase())) return true;
-        return false;
-      };
-
-      const idsToDelete = allItems.filter(isJunkItem).map((p) => p._id);
-      const idsToBank   = allItems
-        .filter((p) => !isJunkItem(p) && p.portfolioTab !== "bank" && p.portfolioTab !== "hidden")
-        .filter((p) => !validNames.has(p.name.toLowerCase().trim()))
-        .map((p) => p._id);
-
-      console.log("[Fix] Deleting junk:", idsToDelete.length, "| Moving to bank:", idsToBank.length);
-
-      if (idsToDelete.length === 0 && idsToBank.length === 0) {
-        setImportMsg("No items to fix — data looks correct.");
-        setImportingSheets(false);
-        return;
-      }
-
-      const result = await cleanupAndFixMut({ idsToDelete, idsToBank });
-      setImportMsg(
-        `✓ Cleaned up: deleted ${result.deleted} junk items, moved ${result.moved} to bank. Active portfolio: ${validNames.size} items.`
-      );
-    } catch (e) {
-      setImportMsg("Fix failed: " + e.message);
     }
     setImportingSheets(false);
   };
@@ -1298,11 +1217,6 @@ export default function App() {
   const isHome  = view === "home" && !selectedIdea;
   const mainPad = isHome ? 0 : (isMobile ? "16px 14px" : "28px 32px");
 
-  // Detect if Convex data exists but nothing is tagged "bank" yet (needs a re-sync)
-  const cvxBankCount   = (cvxPortfolio ?? []).filter((p) => p.portfolioTab === "bank").length;
-  const cvxActiveCount = (cvxPortfolio ?? []).filter((p) => !p.portfolioTab || p.portfolioTab === "active").length;
-  const needsSync      = isAdmin && (cvxPortfolio?.length ?? 0) > 0 && cvxBankCount === 0;
-
   // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
@@ -1386,36 +1300,12 @@ export default function App() {
             gap: 12, fontSize: 13, color: "#fef3c7", zIndex: 201, flexShrink: 0,
           }}
         >
-          <span>⏱ Your session will expire in about 5 minutes due to inactivity.</span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span className="material-symbols-outlined" style={{ fontSize: 16 }}>timer</span>Your session will expire in about 5 minutes due to inactivity.</span>
           <button
             onClick={() => { lastActivityRef.current = Date.now(); setSessionWarning(false); }}
             style={{ background: "#F97316", color: "#fff", border: "none", borderRadius: 6, padding: "4px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer", flexShrink: 0 }}
           >
             Stay signed in
-          </button>
-        </div>
-      )}
-
-      {/* ── Needs-sync warning banner ── */}
-      {needsSync && (
-        <div
-          style={{
-            background: "#1D1B18", borderBottom: "2px solid #F97316",
-            padding: "12px 20px", display: "flex", alignItems: "center", justifyContent: "space-between",
-            gap: 12, fontSize: 13, color: "#fef3c7", zIndex: 200, flexShrink: 0, flexWrap: "wrap",
-          }}
-        >
-          <div>
-            <strong>⚠ Portfolio data not synced.</strong>{" "}
-            Convex has <strong>{cvxPortfolio?.length}</strong> items ({cvxActiveCount} active, {cvxBankCount} bank).
-            The pipeline and bank tabs need to be separated from Google Sheets.
-          </div>
-          <button
-            onClick={fixActivePortfolio}
-            disabled={importingSheets}
-            style={{ background: "#F97316", color: "#fff", border: "none", borderRadius: 7, padding: "8px 20px", fontSize: 13, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }}
-          >
-            {importingSheets ? "Fixing…" : "↺ Fix Now"}
           </button>
         </div>
       )}
@@ -1477,6 +1367,7 @@ export default function App() {
             dark={dark}
             isAdmin={isAdmin}
             isSuperAdmin={isSuperAdmin}
+            canAccess={canAccess}
             isMobile={isMobile}
             onAdminAccess={() => { setShowPin(true); setPinErr(""); setPin(""); }}
             onExitAdmin={() => { setPinUnlocked(false); setShowPin(false); }}
@@ -1493,6 +1384,16 @@ export default function App() {
             }}
           />
         )}
+        {/* Sub-pages of the active sidebar section, derived from the route. */}
+        <SectionTabs
+          currentView={view}
+          onNav={navTo}
+          isAdmin={isAdmin}
+          isSuperAdmin={isSuperAdmin}
+          canAccess={canAccess}
+          isMobile={isMobile}
+          detailOpen={Boolean(selectedIdea)}
+        />
         {/* Padding lives here, not on <main>, so the header stays full-bleed. */}
         <div style={{ padding: mainPad }}>
           {/* key={view} rebuilds the boundary on navigation — React keeps error

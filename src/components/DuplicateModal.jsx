@@ -37,8 +37,9 @@ export default function DuplicateModal({ duplicates, onClose }) {
       {/* Modal card */}
       <div style={{ ...card, maxWidth: 500, width: "100%" }}>
         {/* Warning title */}
-        <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 6, color: "var(--accent)" }}>
-          ⚠ Duplicate initiatives detected
+        <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 6, color: "var(--accent)", display: "flex", alignItems: "center", gap: 6 }}>
+          <span className="material-symbols-outlined" style={{ fontSize: 20, lineHeight: 1, color: "var(--warning)" }}>warning</span>
+          Duplicate initiatives detected
         </div>
         <div style={{ fontSize: 13, color: "var(--textMuted)", marginBottom: 16, lineHeight: 1.6 }}>
           The following initiative names appear more than once in your Portfolio Overview sheet.
