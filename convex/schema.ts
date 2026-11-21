@@ -1421,4 +1421,15 @@ export default defineSchema({
   })
     .index("by_userEmail",    ["userEmail"])
     .index("by_accountEmail", ["accountEmail"]),
+
+  // ── PHASE 2 CORE TABLES (numbers, approvals, calendar) ─────────────────────
+  // Owned by the Phase 2 core workstream. Add tables only between these markers.
+  // ── END PHASE 2 CORE TABLES ────────────────────────────────────────────────
+
+  // ── PHASE 2 REPORTS TABLES (templates, MPR/Board, LP, newsletter) ──────────
+  // Owned by the Phase 2 reports workstream. Add tables only between these markers.
+  // ── END PHASE 2 REPORTS TABLES ─────────────────────────────────────────────
+
+  // ── SHAREPOINT TABLES ──────────────────────────────────────────────────────
+  // ── END SHAREPOINT TABLES ──────────────────────────────────────────────────
 });
