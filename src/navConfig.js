@@ -50,6 +50,11 @@ export const PATH_TO_VIEW = {
   "/diligence":           "diligence",
   "/committee":           "committee",
   "/automations":         "automations",
+  "/numbers":             "numbers",
+  "/approvals":           "approvals",
+  "/calendar":            "calendar",
+  "/packs":               "packs",
+  "/lp-profiles":         "lpprofiles",
 };
 
 /** View id → URL path. */
@@ -84,6 +89,11 @@ export const NAV_VIEW_PERMISSION = {
   team: "team.view",
   emailHistory: "audit.view",
   automations: "settings.manage",
+  numbers: "reports.view",
+  approvals: "reports.view",
+  calendar: "reports.view",
+  packs: "reports.view",
+  lpprofiles: "reports.view",
   fields: "settings.manage",
   config: "settings.manage",
   activity: "audit.view",
@@ -157,8 +167,13 @@ export const NAV_SECTION_DEFS = [
     items: [
       { id: "mpr",       icon: "grid_view",      label: "Single View" },
       { id: "report",    icon: "description",    label: "Monthly Report" },
+      { id: "packs",     icon: "slideshow",      label: "Report Packs" },
       { id: "research",  icon: "travel_explore", label: "Company Research" },
       { id: "lpreports", icon: "lab_profile",    label: "LP Reports" },
+      { id: "lpprofiles", icon: "forward_to_inbox", label: "LP Profiles & Newsletter" },
+      { id: "numbers",   icon: "fact_check",     label: "Numbers Review" },
+      { id: "approvals", icon: "verified",       label: "Approvals" },
+      { id: "calendar",  icon: "calendar_month", label: "Reporting Calendar" },
     ],
     extraViews: ["ask"],
   },

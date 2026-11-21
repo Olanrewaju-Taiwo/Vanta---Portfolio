@@ -616,6 +616,13 @@ export default defineSchema({
     extractionModel:  v.optional(v.string()),
     extractedAt:      v.optional(v.number()),
     pageCount:        v.optional(v.number()),
+    // SharePoint (convex/sharepoint.ts). storage "sharepoint" = the bytes live
+    // in SharePoint only; Vanta holds the record, extraction and search index.
+    storage:   v.optional(v.string()),   // "vanta" (default) | "sharepoint"
+    spDriveId: v.optional(v.string()),
+    spItemId:  v.optional(v.string()),
+    spWebUrl:  v.optional(v.string()),
+    spSyncedAt: v.optional(v.number()),
   })
     .index("by_category", ["category"])
     .index("by_venture",  ["venture"])
@@ -624,7 +631,8 @@ export default defineSchema({
     // Deleting an Info Room message has to find what was already filed from it.
     // Without this it was a full scan of every document in the system, which
     // grows precisely as the feature gets used.
-    .index("by_sourceMessage", ["sourceMessageId"]),
+    .index("by_sourceMessage", ["sourceMessageId"])
+    .index("by_spItem", ["spItemId"]),
 
   // ── Document Q&A index (PRD FR-1.5–1.8) ─────────────────────────────────────
   // Page-anchored text from the extraction pipeline. Retrieval is Convex
@@ -1424,12 +1432,252 @@ export default defineSchema({
 
   // ── PHASE 2 CORE TABLES (numbers, approvals, calendar) ─────────────────────
   // Owned by the Phase 2 core workstream. Add tables only between these markers.
+
+  /** One number for one company, metric and month, under maker-checker (R-08, R-14). */
+  metricValues: defineTable({
+    ventureId:  v.id("portfolio"),
+    metric:     v.string(),             // revenue | burn | cash | runway_months | headcount | customers | gmv | custom key
+    period:     v.string(),             // "YYYY-MM"
+    value:      v.number(),
+    unit:       v.optional(v.string()), // currency code (NGN, USD) or unit ("%", "months")
+    source:     v.optional(v.object({
+      documentId: v.id("documents"),
+      page:       v.optional(v.number()),
+    })),
+    note:       v.optional(v.string()),
+    enteredBy:  v.string(),
+    enteredAt:  v.number(),
+    status:     v.union(v.literal("entered"), v.literal("validated"), v.literal("rejected")),
+    validatedBy:  v.optional(v.string()),
+    validatedAt:  v.optional(v.number()),
+    rejectReason: v.optional(v.string()),
+  })
+    .index("by_period", ["period"])
+    .index("by_venture_period", ["ventureId", "period"]),
+
+  /** Sign-off that a month's numbers were reviewed. Latest row per period wins. */
+  periodReviews: defineTable({
+    period:         v.string(),
+    reviewedBy:     v.string(),
+    reviewedAt:     v.number(),
+    overrideReason: v.optional(v.string()),
+    status:         v.union(v.literal("reviewed"), v.literal("overridden")),
+  }).index("by_period", ["period", "reviewedAt"]),
+
+  /** Generic approval record for anything that leaves Vanta (R-06, BR-1). */
+  approvals: defineTable({
+    subjectType: v.union(
+      v.literal("lp_report"), v.literal("newsletter"), v.literal("mpr"),
+      v.literal("board"), v.literal("broadcast"),
+    ),
+    subjectId:   v.string(),
+    title:       v.string(),
+    status:      v.union(
+      v.literal("draft"), v.literal("in_review"), v.literal("approved"),
+      v.literal("scheduled"), v.literal("sent"), v.literal("rejected"),
+    ),
+    steps: v.array(v.object({
+      approverEmail: v.string(),            // an email, or "*" = any reports.manage holder but the author
+      decision:  v.optional(v.union(v.literal("approved"), v.literal("rejected"))),
+      decidedAt: v.optional(v.number()),
+      decidedBy: v.optional(v.string()),
+      comment:   v.optional(v.string()),
+    })),
+    currentStep:  v.number(),
+    scheduledFor: v.optional(v.number()),
+    sentAt:       v.optional(v.number()),
+    createdBy:    v.string(),
+    createdAt:    v.number(),
+    submittedBy:  v.optional(v.string()),
+    stepStartedAt: v.optional(v.number()),  // when the current step began waiting (escalation)
+    history: v.array(v.object({
+      at:      v.number(),
+      by:      v.string(),
+      action:  v.string(),
+      comment: v.optional(v.string()),
+    })),
+  })
+    .index("by_subject", ["subjectType", "subjectId"])
+    .index("by_status", ["status"]),
+
+  /** Configured approver chain per subject type. None = one any-approver step. */
+  approvalChains: defineTable({
+    subjectType:    v.string(),
+    approverEmails: v.array(v.string()),
+    updatedBy:      v.optional(v.string()),
+    updatedAt:      v.optional(v.number()),
+  }).index("by_subjectType", ["subjectType"]),
+
+  /** Overrides for the reporting calendar defaults (R-07). */
+  reportingCalendar: defineTable({
+    key:            v.string(),
+    dayOfMonth:     v.number(),
+    label:          v.string(),
+    reminderEmails: v.optional(v.array(v.string())),
+  }).index("by_key", ["key"]),
+
+  /** One row per reminder or escalation sent: makes the daily cron idempotent. */
+  reminderLog: defineTable({
+    key:        v.string(),
+    sentAt:     v.number(),
+    recipients: v.array(v.string()),
+  }).index("by_key", ["key"]),
   // ── END PHASE 2 CORE TABLES ────────────────────────────────────────────────
 
   // ── PHASE 2 REPORTS TABLES (templates, MPR/Board, LP, newsletter) ──────────
   // Owned by the Phase 2 reports workstream. Add tables only between these markers.
+
+  /**
+   * Versioned house-style templates (R-09), one series per report type.
+   * Separate from `reportTemplates`, which holds the LP builder's derived
+   * section structures with no version/status lifecycle. Only drafts are
+   * editable; at most one version per type is active.
+   */
+  houseTemplates: defineTable({
+    reportType:  v.string(),               // mpr | board | lp_report | newsletter
+    version:     v.number(),
+    status:      v.string(),               // draft | active | retired
+    name:        v.optional(v.string()),
+    styleGuide:  v.optional(v.string()),
+    sections:    v.array(v.object({
+      key:          v.string(),
+      title:        v.string(),
+      instructions: v.optional(v.string()),
+      data:         v.optional(v.string()), // metrics | ventures | none
+      metricNames:  v.optional(v.array(v.string())),
+    })),
+    examples:    v.optional(v.array(v.object({
+      sectionKey: v.optional(v.string()),
+      text:       v.string(),
+      source:     v.optional(v.string()),
+      addedAt:    v.number(),
+      addedBy:    v.optional(v.string()),
+    }))),
+    pptxMasterId:   v.optional(v.id("_storage")),
+    pptxMasterName: v.optional(v.string()),
+    basedOnVersion: v.optional(v.number()),
+    createdBy:   v.optional(v.string()),
+    createdAt:   v.number(),
+    updatedAt:   v.optional(v.number()),
+    activatedBy: v.optional(v.string()),
+    activatedAt: v.optional(v.number()),
+    retiredAt:   v.optional(v.number()),
+  })
+    .index("by_type", ["reportType", "version"])
+    .index("by_type_status", ["reportType", "status"]),
+
+  /** Reviewer ratings (1–5) and corrections on generated sections. */
+  sectionRatings: defineTable({
+    reportType:      v.string(),
+    subjectType:     v.string(),           // mpr | board | lp_report | newsletter
+    subjectId:       v.string(),
+    templateVersion: v.optional(v.number()),
+    sectionKey:      v.string(),
+    sectionTitle:    v.optional(v.string()),
+    generatedText:   v.optional(v.string()),
+    rating:          v.number(),
+    correction:      v.optional(v.string()),
+    ratedBy:         v.string(),
+    ratedAt:         v.number(),
+    promotedAt:      v.optional(v.number()),
+    promotedToVersion: v.optional(v.number()),
+  })
+    .index("by_subject", ["subjectType", "subjectId"])
+    .index("by_type", ["reportType", "ratedAt"]),
+
+  /** Generated MPR / Board packs (R-02, R-03). Download only — never emailed (BR-2). */
+  reportPacks: defineTable({
+    type:            v.string(),           // mpr | board
+    period:          v.string(),           // YYYY-MM
+    title:           v.string(),
+    templateId:      v.optional(v.id("houseTemplates")),
+    templateVersion: v.number(),
+    slides:          v.array(v.object({
+      key:        v.string(),
+      title:      v.string(),
+      body:       v.string(),
+      commentary: v.optional(v.string()),
+      metrics:    v.array(v.object({
+        venture:  v.optional(v.string()),
+        label:    v.string(),
+        value:    v.union(v.number(), v.null()),
+        display:  v.string(),
+        unit:     v.optional(v.string()),
+        source:   v.optional(v.object({ documentId: v.optional(v.string()), page: v.optional(v.number()) })),
+      })),
+      warnings:   v.optional(v.array(v.string())),
+      comments:   v.optional(v.array(v.object({ by: v.string(), at: v.number(), text: v.string() }))),
+    })),
+    status:          v.string(),           // draft | final
+    model:           v.optional(v.string()),
+    createdBy:       v.string(),
+    createdAt:       v.number(),
+    updatedAt:       v.optional(v.number()),
+    finalizedAt:     v.optional(v.number()),
+    finalizedBy:     v.optional(v.string()),
+    lastExportedAt:  v.optional(v.number()),
+  })
+    .index("by_period", ["period"])
+    .index("by_type_period", ["type", "period"]),
+
+  /** What each LP receives: companies, sections, recipients and send day. */
+  lpProfiles: defineTable({
+    investorId: v.id("investors"),
+    ventureIds: v.array(v.id("portfolio")),
+    sections:   v.array(v.string()),       // quantitative | qualitative | highlights
+    recipients: v.array(v.string()),
+    sendDay:    v.optional(v.number()),    // 1–28
+    active:     v.optional(v.boolean()),
+    updatedBy:  v.optional(v.string()),
+    updatedAt:  v.number(),
+  }).index("by_investor", ["investorId"]),
+
+  /** One LP's report for one period. Content shape: lpReportsLib.LpDraftContent. */
+  lpReportDrafts: defineTable({
+    profileId:  v.id("lpProfiles"),
+    investorId: v.id("investors"),
+    investorName: v.string(),
+    period:     v.string(),
+    content:    v.any(),
+    /** Per-recipient intro edits made in the preview. */
+    recipientIntros: v.optional(v.array(v.object({ email: v.string(), intro: v.string() }))),
+    status:     v.string(),                // draft | sent
+    createdBy:  v.optional(v.string()),
+    createdAt:  v.number(),
+    updatedAt:  v.optional(v.number()),
+    sentAt:     v.optional(v.number()),
+    sentCount:  v.optional(v.number()),
+  })
+    .index("by_period", ["period"])
+    .index("by_profile_period", ["profileId", "period"]),
+
+  /** One-page monthly newsletter per portfolio company. Content: lpReportsLib.NewsletterContent. */
+  newsletters: defineTable({
+    ventureId:  v.id("portfolio"),
+    period:     v.string(),
+    content:    v.any(),
+    recipients: v.array(v.string()),
+    status:     v.string(),                // draft | sent
+    createdBy:  v.optional(v.string()),
+    createdAt:  v.number(),
+    updatedAt:  v.optional(v.number()),
+    sentAt:     v.optional(v.number()),
+    sentCount:  v.optional(v.number()),
+  })
+    .index("by_period", ["period"])
+    .index("by_venture_period", ["ventureId", "period"]),
   // ── END PHASE 2 REPORTS TABLES ─────────────────────────────────────────────
 
   // ── SHAREPOINT TABLES ──────────────────────────────────────────────────────
+  /** The SharePoint folder that holds an initiative's documents. */
+  sharepointLinks: defineTable({
+    ventureId:  v.id("portfolio"),
+    driveId:    v.string(),
+    folderId:   v.string(),
+    folderName: v.string(),
+    webUrl:     v.optional(v.string()),
+    linkedBy:   v.string(),
+    linkedAt:   v.number(),
+  }).index("by_venture", ["ventureId"]),
   // ── END SHAREPOINT TABLES ──────────────────────────────────────────────────
 });

@@ -90,6 +90,11 @@ const InvestmentCommitteeView = React.lazy(() => import("./components/Investment
 const AutomationsView         = React.lazy(() => import("./components/AutomationsView.jsx"));
 const MetricsSearchPreview    = React.lazy(() => import("./components/MetricsSearchPreview.jsx"));
 const ProfileView             = React.lazy(() => import("./components/ProfileView.jsx"));
+const NumbersReview           = React.lazy(() => import("./components/NumbersReview.jsx"));
+const ApprovalsView           = React.lazy(() => import("./components/ApprovalsView.jsx"));
+const ReportingCalendarView   = React.lazy(() => import("./components/ReportingCalendarView.jsx"));
+const ReportPacksView         = React.lazy(() => import("./components/ReportPacksView.jsx"));
+const LPProfilesView          = React.lazy(() => import("./components/LPProfilesView.jsx"));
 
 // ── CONSTANTS ──────────────────────────────────────────────────────────────────
 
@@ -131,6 +136,11 @@ const VIEW_LABELS = {
   diligence:   "Due Diligence",
   committee:   "Investment Committee",
   automations: "Automations & Notifications",
+  numbers:     "Numbers Review",
+  approvals:   "Approvals",
+  calendar:    "Reporting Calendar",
+  packs:       "Report Packs",
+  lpprofiles:  "LP Profiles & Newsletter",
   profile:     "My Profile",
 };
 
@@ -1205,6 +1215,16 @@ export default function App() {
             isMobile={isMobile}
           />
         );
+      case "numbers":
+        return <NumbersReview portfolio={portfolio} isMobile={isMobile} />;
+      case "approvals":
+        return <ApprovalsView />;
+      case "calendar":
+        return <ReportingCalendarView onNav={navTo} />;
+      case "packs":
+        return <ReportPacksView canManage={canAccess("reports.manage")} canExport={canAccess("reports.export")} />;
+      case "lpprofiles":
+        return <LPProfilesView canManage={canAccess("reports.manage")} canExport={canAccess("reports.export")} />;
       case "automations":
         return isAdmin ? <AutomationsView /> : null;
       default:
