@@ -17,6 +17,9 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { isExtractable, isSafeHttpUrl } from "../../convex/initiativeFilesLib";
 import DownloadLink from "./DownloadLink.jsx";
+import DocumentAsk from "./DocumentAsk.jsx";
+
+const TIER_LABELS = { internal: "Internal", restricted: "Restricted", confidential: "Confidential" };
 import { authFetch } from "../utils.js";
 import { card, lbl, btn } from "../styles.js";
 
@@ -124,6 +127,12 @@ export default function InitiativeFiles({ portfolioId, ideaName, canEdit }) {
   const addLink = useMutation(api.initiativeFiles.addLink);
   const setExtraction = useMutation(api.initiativeFiles.setExtraction);
   const removeFromInitiative = useMutation(api.initiativeFiles.removeFromInitiative);
+  const setAccessTier = useMutation(api.initiativeFiles.setAccessTier);
+  const changeTier = async (row, tier) => {
+    setError("");
+    try { await setAccessTier({ documentId: row.documentId, tier }); }
+    catch (e) { setError(e?.message?.includes("super admins") ? "Only super admins can manage confidential documents." : (e?.message || "Could not change access")); }
+  };
 
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -167,6 +176,8 @@ export default function InitiativeFiles({ portfolioId, ideaName, canEdit }) {
         documentId, status: "done", extraction: body.extraction,
         ...(body.meta?.model ? { model: body.meta.model } : {}),
         ...(body.pageCount != null ? { pageCount: body.pageCount } : {}),
+        // Page text for the Document Q&A index (see convex/docsAsk.ts).
+        ...(Array.isArray(body.pageTexts) && body.pageTexts.length ? { pages: body.pageTexts } : {}),
       });
     } catch (e) {
       const msg = e?.message || "Extraction failed";
@@ -330,6 +341,18 @@ export default function InitiativeFiles({ portfolioId, ideaName, canEdit }) {
                       )}
                       <span style={{ ...chip(), background: "var(--inputBg)", color: "var(--textMuted)" }}>{row.source}</span>
                       <ExtractionStatus row={row} running={isRunning} />
+                      {row.confidentiality && row.confidentiality !== "internal" && (
+                        <span style={{ ...chip(), display: "inline-flex", alignItems: "center", gap: 3 }}>
+                          <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 13 }}>lock</span>
+                          {TIER_LABELS[row.confidentiality]}
+                        </span>
+                      )}
+                      {done && !row.searchable && !isRunning && (
+                        <span style={{ ...chip(), background: "var(--inputBg)", color: "var(--textMuted)" }}
+                              title="Extracted before Document Q&A existed. Re-extract to make it searchable.">
+                          Not searchable yet
+                        </span>
+                      )}
                     </div>
                     {meta.length > 0 && <div style={{ ...muted, marginTop: 4 }}>{meta.join(" · ")}</div>}
                   </div>
@@ -347,6 +370,15 @@ export default function InitiativeFiles({ portfolioId, ideaName, canEdit }) {
                       </button>
                     )}
                     {canEdit && row.documentId && (
+                      <select value={row.confidentiality || "internal"} onChange={(e) => changeTier(row, e.target.value)}
+                              aria-label={`Access for ${row.name}`} title="Who can open and search this file"
+                              style={{ fontSize: 12, padding: "4px 6px", borderRadius: 8, border: "1px solid var(--inputBorder)", background: "var(--inputBg)", color: "var(--text)", fontFamily: "inherit" }}>
+                        <option value="internal">Internal</option>
+                        <option value="restricted">Restricted</option>
+                        <option value="confidential">Confidential</option>
+                      </select>
+                    )}
+                    {canEdit && row.documentId && (
                       <button type="button" onClick={() => unlink(row)} disabled={isRunning}
                               style={{ ...btn(false, true), fontSize: 12 }}>
                         Unlink
@@ -360,6 +392,8 @@ export default function InitiativeFiles({ portfolioId, ideaName, canEdit }) {
           })}
         </div>
       )}
+
+      {list.some((r) => r.searchable) && <DocumentAsk ventureId={portfolioId} />}
     </div>
   );
 }

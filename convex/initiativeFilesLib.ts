@@ -31,6 +31,10 @@ export type InitiativeFileRow = {
   extractionSummary?: string;
   extraction?: unknown;
   pageCount?: number;
+  /** internal | restricted | confidential (convex/documentAccess.ts) */
+  confidentiality?: string;
+  /** true once the document has Document Q&A chunks */
+  searchable?: boolean;
 };
 
 export type IdeaInput = {
@@ -63,6 +67,8 @@ export type DocumentInput = {
   extractionError?: string;
   extraction?: unknown;
   pageCount?: number;
+  confidentiality?: string;
+  searchable?: boolean;
 };
 
 export type UploadedFileInput = {
@@ -141,6 +147,8 @@ export function mergeInitiativeFiles(
       ...(summaryOf(doc.extraction) ? { extractionSummary: summaryOf(doc.extraction) } : {}),
       ...(doc.extraction ? { extraction: doc.extraction } : {}),
       ...(doc.pageCount ? { pageCount: doc.pageCount } : {}),
+      ...(doc.confidentiality ? { confidentiality: doc.confidentiality } : {}),
+      ...(doc.searchable ? { searchable: true } : {}),
     });
   }
 

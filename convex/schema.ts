@@ -626,6 +626,40 @@ export default defineSchema({
     // grows precisely as the feature gets used.
     .index("by_sourceMessage", ["sourceMessageId"]),
 
+  // ── Document Q&A index (PRD FR-1.5–1.8) ─────────────────────────────────────
+  // Page-anchored text from the extraction pipeline. Retrieval is Convex
+  // full-text search filtered by access tier before anything reaches the
+  // model; embeddings can be layered on later without changing callers.
+  documentChunks: defineTable({
+    documentId: v.id("documents"),
+    ventureId:  v.optional(v.id("portfolio")),
+    docName:    v.string(),
+    page:       v.optional(v.number()),   // 1-based PDF page; absent for DOCX
+    section:    v.optional(v.number()),   // DOCX section number
+    chunkIndex: v.number(),
+    text:       v.string(),
+    accessTier: v.string(),               // internal | restricted | confidential
+  })
+    .index("by_document", ["documentId"])
+    .searchIndex("search_text", {
+      searchField: "text",
+      filterFields: ["accessTier", "ventureId", "documentId"],
+    }),
+
+  /** Audit of every document question (BR-10): who asked what, what was cited. */
+  docQuestions: defineTable({
+    askedBy:   v.string(),
+    question:  v.string(),
+    ventureId: v.optional(v.id("portfolio")),
+    documentId: v.optional(v.id("documents")),
+    citedChunkIds: v.array(v.id("documentChunks")),
+    found:     v.boolean(),
+    model:     v.optional(v.string()),
+    inputTokens:  v.optional(v.number()),
+    outputTokens: v.optional(v.number()),
+    askedAt:   v.number(),
+  }).index("by_askedBy", ["askedBy", "askedAt"]),
+
   uploadedFiles: defineTable({
     fileId: v.id("_storage"),
     fileName: v.string(),

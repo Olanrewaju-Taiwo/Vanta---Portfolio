@@ -14,6 +14,50 @@ import { memberHasPermission, requireAuth, requirePermission } from "./authz";
 import { callerEmail, emitEvent } from "./lib_crud";
 import { registerUploadedFile } from "./uploadedFiles";
 import { isSafeHttpUrl, linkName, mergeInitiativeFiles } from "./initiativeFilesLib";
+import { allowedTiers, canReadTier, normalizeTier, ACCESS_TIERS } from "./documentAccess";
+import { chunkPages } from "./docChunker";
+import type { MutationCtx } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+
+/** The tier-check view of a membership row (see documentAccess.ts). */
+export function accessMember(member: Doc<"userRoles"> | null) {
+  return member
+    ? {
+        role: member.role,
+        canView: memberHasPermission(member, "documents.view"),
+        canManage: memberHasPermission(member, "documents.manage"),
+      }
+    : null;
+}
+
+/** Replace a document's search chunks with fresh ones from its page text. */
+async function indexDocumentPages(
+  ctx: MutationCtx,
+  doc: Doc<"documents">,
+  pages: { page?: number | null; text: string }[],
+) {
+  for (const old of await ctx.db
+    .query("documentChunks")
+    .withIndex("by_document", (q) => q.eq("documentId", doc._id))
+    .collect()) {
+    await ctx.db.delete(old._id);
+  }
+  const accessTier = normalizeTier(doc.confidentiality);
+  const chunks = chunkPages(pages);
+  for (const chunk of chunks) {
+    await ctx.db.insert("documentChunks", {
+      documentId: doc._id,
+      ...(doc.ventureId ? { ventureId: doc.ventureId } : {}),
+      docName: doc.name,
+      ...(chunk.page ? { page: chunk.page } : {}),
+      ...(chunk.section ? { section: chunk.section } : {}),
+      chunkIndex: chunk.chunkIndex,
+      text: chunk.text,
+      accessTier,
+    });
+  }
+  return chunks.length;
+}
 
 const SOURCE = "Initiative files";
 const EXTRACTION_STATUSES = new Set(["pending", "processing", "done", "failed"]);
@@ -28,10 +72,21 @@ export const listForInitiative = query({
     const idea = await ctx.db.get(portfolioId);
     if (!idea) return [];
 
-    const documents = await ctx.db
+    // Documents above the member's access tier are not listed at all.
+    const viewer = accessMember(member);
+    const documents = (await ctx.db
       .query("documents")
       .withIndex("by_ventureId", (q) => q.eq("ventureId", portfolioId))
-      .take(500);
+      .take(500))
+      .filter((doc) => canReadTier(viewer, doc.confidentiality));
+    const indexed = new Set<string>();
+    for (const doc of documents) {
+      const first = await ctx.db
+        .query("documentChunks")
+        .withIndex("by_document", (q) => q.eq("documentId", doc._id))
+        .first();
+      if (first) indexed.add(String(doc._id));
+    }
 
     // uploadedFiles has no index on portfolioIds (an array); the registry is
     // capped at the same 3000 rows the global file list reads.
@@ -52,7 +107,12 @@ export const listForInitiative = query({
         ingestedAt: idea.ingestedAt,
         _creationTime: idea._creationTime,
       },
-      await Promise.all(documents.map(async (doc) => ({ ...doc, fileUrl: await url(doc.fileId) }))),
+      await Promise.all(documents.map(async (doc) => ({
+        ...doc,
+        fileUrl: await url(doc.fileId),
+        confidentiality: normalizeTier(doc.confidentiality),
+        searchable: indexed.has(String(doc._id)),
+      }))),
       await Promise.all(uploaded.map(async (row) => ({ ...row, fileUrl: await url(row.fileId) }))),
     );
   },
@@ -180,6 +240,11 @@ export const setExtraction = mutation({
     error: v.optional(v.string()),
     model: v.optional(v.string()),
     pageCount: v.optional(v.number()),
+    /** Page text from the pipeline's `pageTexts`; indexed for Document Q&A. */
+    pages: v.optional(v.array(v.object({
+      page: v.optional(v.union(v.number(), v.null())),
+      text: v.string(),
+    }))),
   },
   handler: async (ctx, args) => {
     await requirePermission(ctx, "documents.manage");
@@ -202,15 +267,54 @@ export const setExtraction = mutation({
       ...(extracted?.document_type && !doc.docType ? { docType: extracted.document_type } : {}),
       ...(extracted?.period && !doc.period ? { period: extracted.period } : {}),
     });
+    let chunkCount: number | undefined;
+    if (done && args.pages?.length) {
+      const fresh = await ctx.db.get(args.documentId);
+      if (fresh) chunkCount = await indexDocumentPages(ctx, fresh, args.pages);
+    }
     if (done || args.status === "failed") {
       await emitEvent(ctx, {
         type: done ? "document.extracted" : "document.extraction_failed",
         entity: "documents",
         entityId: args.documentId as unknown as string,
         entityName: doc.name,
-        payload: { model: args.model, pageCount: args.pageCount },
+        payload: { model: args.model, pageCount: args.pageCount, chunkCount },
       });
     }
+    return { chunkCount: chunkCount ?? 0 };
+  },
+});
+
+/**
+ * Set a document's access tier (internal | restricted | confidential).
+ * Confidential is reserved to super admins, both to set and to read; the
+ * document's search chunks follow so Q&A respects the change at once.
+ */
+export const setAccessTier = mutation({
+  args: { documentId: v.id("documents"), tier: v.string() },
+  handler: async (ctx, { documentId, tier }) => {
+    const member = await requirePermission(ctx, "documents.manage");
+    if (!(ACCESS_TIERS as readonly string[]).includes(tier)) throw new Error(`Unknown access tier: ${tier}`);
+    const doc = await ctx.db.get(documentId);
+    if (!doc) throw new Error("Document not found");
+    const viewer = accessMember(member);
+    if (!canReadTier(viewer, doc.confidentiality) || !allowedTiers(viewer).includes(tier as never)) {
+      throw new Error("Forbidden: only super admins can manage confidential documents");
+    }
+    await ctx.db.patch(documentId, { confidentiality: tier });
+    for (const chunk of await ctx.db
+      .query("documentChunks")
+      .withIndex("by_document", (q) => q.eq("documentId", documentId))
+      .collect()) {
+      await ctx.db.patch(chunk._id, { accessTier: tier });
+    }
+    await emitEvent(ctx, {
+      type: "document.updated",
+      entity: "documents",
+      entityId: documentId as unknown as string,
+      entityName: doc.name,
+      payload: { accessTier: tier },
+    });
   },
 });
 
@@ -221,8 +325,15 @@ export const removeFromInitiative = mutation({
     const doc = await ctx.db.get(documentId);
     if (!doc) return;
     // Unlink rather than delete: the stored file may be the idea's source
-    // deck or referenced elsewhere in the Vault.
+    // deck or referenced elsewhere in the Vault. Its chunks leave the
+    // initiative's search scope with it.
     await ctx.db.patch(documentId, { ventureId: undefined, venture: undefined });
+    for (const chunk of await ctx.db
+      .query("documentChunks")
+      .withIndex("by_document", (q) => q.eq("documentId", documentId))
+      .collect()) {
+      await ctx.db.patch(chunk._id, { ventureId: undefined });
+    }
     await emitEvent(ctx, {
       type: "document.updated",
       entity: "documents",

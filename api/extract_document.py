@@ -96,11 +96,15 @@ def run(body: dict) -> dict:
     extracted = pipeline.extract(download(file_url), body.get("mimeType"), file_name)
     client = anthropic.Anthropic(api_key=api_key, timeout=280.0)
     output, meta = pipeline.interpret(client, extracted, file_name, body.get("initiative"))
+    texts = pipeline.page_texts(extracted, output)
+    # Transcriptions travel in pageTexts; keep the stored extraction compact.
+    output.pop("scanned_pages", None)
     return {
         "extraction": output,
         "meta": meta,
         "pageCount": extracted.page_count,
         "pages": pipeline.page_report(extracted),
+        "pageTexts": texts,
     }
 
 

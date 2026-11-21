@@ -237,9 +237,19 @@ EXTRACTION_SCHEMA: dict = {
             "additionalProperties": False,
         },
         "confidence": {"type": "string", "enum": ["low", "medium", "high"]},
+        "scanned_pages": {
+            "type": "array",
+            "description": "Plain-text transcription of every page marked as scanned (provided as an image); empty list when there are none",
+            "items": {
+                "type": "object",
+                "properties": {"page": {"type": "integer"}, "text": {"type": "string"}},
+                "required": ["page", "text"],
+                "additionalProperties": False,
+            },
+        },
     },
     "required": ["document_type", "title", "company", "period", "summary",
-                 "key_metrics", "risks", "idea_fields", "confidence"],
+                 "key_metrics", "risks", "idea_fields", "confidence", "scanned_pages"],
     "additionalProperties": False,
 }
 
@@ -251,7 +261,8 @@ SYSTEM_PROMPT = (
     "- Copy metric values exactly as written, including currency (e.g. NGN, USD) and units.\n"
     "- Cite the page each metric or risk came from using the page markers. Use 0 when the "
     "document has no page markers or the page is unclear.\n"
-    "- Pages marked as scanned are provided as images: read them as you would the text.\n"
+    "- Pages marked as scanned are provided as images: read them as you would the text, and "
+    "transcribe each one into scanned_pages so it can be searched later.\n"
     "- Use empty strings or empty lists for anything the document does not contain."
 )
 
@@ -327,6 +338,29 @@ def interpret(client, extracted: Extracted, file_name: str, initiative: str | No
         "output_tokens": getattr(usage, "output_tokens", None),
     }
     return output, meta
+
+
+MAX_PAGE_TEXT_CHARS = 20_000   # per page sent back for search indexing
+
+
+def page_texts(extracted: Extracted, output: dict) -> list[dict]:
+    """Searchable text per page for the Document Q&A index.
+
+    Text-layer pages come from PyMuPDF / python-docx; scanned pages come from
+    Opus 5.5's transcription in the structured output. DOCX has no fixed
+    pages, so its single entry carries page None and is split into sections
+    by the indexer.
+    """
+    scanned = {}
+    for item in output.get("scanned_pages") or []:
+        if isinstance(item, dict) and isinstance(item.get("page"), int) and str(item.get("text") or "").strip():
+            scanned[item["page"]] = str(item["text"])
+    out = []
+    for page in extracted.pages:
+        text = page.text if page.text.strip() else scanned.get(page.number or -1, "")
+        if text.strip():
+            out.append({"page": page.number, "text": text[:MAX_PAGE_TEXT_CHARS]})
+    return out
 
 
 def page_report(extracted: Extracted) -> list[dict]:

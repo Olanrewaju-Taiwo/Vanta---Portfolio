@@ -66,6 +66,7 @@ VALID_OUTPUT = {
     "idea_fields": {"problem": "", "solution": "", "target_customer": "", "go_to_market": "",
                     "monetization": "", "sector": ""},
     "confidence": "high",
+    "scanned_pages": [{"page": 2, "text": "Scanned page: runway 14 months."}],
 }
 
 
@@ -230,6 +231,19 @@ def test_run_end_to_end_with_fake_model(monkeypatch):
     assert result["extraction"]["company"] == "Fiducia"
     assert result["pageCount"] == 2
     assert result["pages"][1] == {"page": 2, "chars": 0, "ocr": True, "image": True}
+    # Search index text: page 1 from PyMuPDF, page 2 from Opus's transcription.
+    assert [p["page"] for p in result["pageTexts"]] == [1, 2]
+    assert "NGN 12.4m" in result["pageTexts"][0]["text"]
+    assert result["pageTexts"][1]["text"] == "Scanned page: runway 14 months."
+    assert "scanned_pages" not in result["extraction"]
+
+
+def test_page_texts_for_docx_and_missing_transcriptions():
+    docx_result = pipeline.extract(make_docx(), pipeline.DOCX_MIME, "u.docx")
+    texts = pipeline.page_texts(docx_result, {"scanned_pages": []})
+    assert len(texts) == 1 and texts[0]["page"] is None and "Runway | 14 months" in texts[0]["text"]
+    pdf_result = pipeline.extract(make_pdf(), "application/pdf", "u.pdf")
+    assert [p["page"] for p in pipeline.page_texts(pdf_result, {})] == [1]  # scanned page untranscribed → skipped
 
 
 def test_rate_limit():
