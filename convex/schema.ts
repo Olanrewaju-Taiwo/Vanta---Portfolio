@@ -616,13 +616,6 @@ export default defineSchema({
     extractionModel:  v.optional(v.string()),
     extractedAt:      v.optional(v.number()),
     pageCount:        v.optional(v.number()),
-    // SharePoint (convex/sharepoint.ts). storage "sharepoint" = the bytes live
-    // in SharePoint only; Vanta holds the record, extraction and search index.
-    storage:   v.optional(v.string()),   // "vanta" (default) | "sharepoint"
-    spDriveId: v.optional(v.string()),
-    spItemId:  v.optional(v.string()),
-    spWebUrl:  v.optional(v.string()),
-    spSyncedAt: v.optional(v.number()),
   })
     .index("by_category", ["category"])
     .index("by_venture",  ["venture"])
@@ -631,8 +624,7 @@ export default defineSchema({
     // Deleting an Info Room message has to find what was already filed from it.
     // Without this it was a full scan of every document in the system, which
     // grows precisely as the feature gets used.
-    .index("by_sourceMessage", ["sourceMessageId"])
-    .index("by_spItem", ["spItemId"]),
+    .index("by_sourceMessage", ["sourceMessageId"]),
 
   // ── Document Q&A index (PRD FR-1.5–1.8) ─────────────────────────────────────
   // Page-anchored text from the extraction pipeline. Retrieval is Convex
@@ -1668,16 +1660,15 @@ export default defineSchema({
     .index("by_venture_period", ["ventureId", "period"]),
   // ── END PHASE 2 REPORTS TABLES ─────────────────────────────────────────────
 
-  // ── SHAREPOINT TABLES ──────────────────────────────────────────────────────
-  /** The SharePoint folder that holds an initiative's documents. */
-  sharepointLinks: defineTable({
-    ventureId:  v.id("portfolio"),
-    driveId:    v.string(),
-    folderId:   v.string(),
-    folderName: v.string(),
-    webUrl:     v.optional(v.string()),
-    linkedBy:   v.string(),
-    linkedAt:   v.number(),
-  }).index("by_venture", ["ventureId"]),
-  // ── END SHAREPOINT TABLES ──────────────────────────────────────────────────
+  // ── SCOUTER TABLES (Reva Intelligence port: scouting, ideas, queue) ───────
+  // ── END SCOUTER TABLES ─────────────────────────────────────────────────────
+
+  // ── BENCHMARK TABLES ───────────────────────────────────────────────────────
+  // ── END BENCHMARK TABLES ───────────────────────────────────────────────────
+
+  // ── DATA COLLECTION TABLES (metric definitions, company portal, ingest) ───
+  // ── END DATA COLLECTION TABLES ─────────────────────────────────────────────
+
+  // ── ANALYST & BI TABLES (dashboards, tear sheets, MCP) ─────────────────────
+  // ── END ANALYST & BI TABLES ────────────────────────────────────────────────
 });

@@ -15,7 +15,6 @@ let rows;
 vi.mock("convex/react", () => ({
   useQuery: () => rows,
   useMutation: () => async () => null,
-  useAction: () => async () => null,
 }));
 
 const { default: InitiativeFiles } = await import("../src/components/InitiativeFiles.jsx");

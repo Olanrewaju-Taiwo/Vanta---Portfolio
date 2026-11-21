@@ -35,10 +35,6 @@ export type InitiativeFileRow = {
   confidentiality?: string;
   /** true once the document has Document Q&A chunks */
   searchable?: boolean;
-  /** "vanta" | "sharepoint" — where the bytes live (convex/sharepoint.ts) */
-  storage?: string;
-  /** the file's page in SharePoint, when it has one */
-  spWebUrl?: string;
 };
 
 export type IdeaInput = {
@@ -73,9 +69,6 @@ export type DocumentInput = {
   pageCount?: number;
   confidentiality?: string;
   searchable?: boolean;
-  storage?: string;
-  spItemId?: string;
-  spWebUrl?: string;
 };
 
 export type UploadedFileInput = {
@@ -134,20 +127,13 @@ export function mergeInitiativeFiles(
 
   // Vault documents first: they own extraction state and win on collision.
   for (const doc of documents) {
-    // A SharePoint-only file has no Vanta bytes: it is still a file, its URL
-    // is fetched on demand (sharepoint.fileAccess), and it links to SharePoint.
-    const inSharePointOnly = !doc.fileId && doc.storage === "sharepoint";
-    const key = inSharePointOnly && doc.spItemId
-      ? `sp:${doc.spItemId}`
-      : keyFor(doc.fileId, doc.fileId ? undefined : doc.link) ?? `doc:${doc._id}`;
+    const key = keyFor(doc.fileId, doc.fileId ? undefined : doc.link) ?? `doc:${doc._id}`;
     byKey.set(key, {
       key,
-      kind: doc.fileId || inSharePointOnly ? "file" : "link",
+      kind: doc.fileId ? "file" : "link",
       name: doc.name,
       source: doc.source || "Document Vault",
-      url: doc.fileId ? doc.fileUrl ?? null : inSharePointOnly ? null : doc.link ?? null,
-      ...(doc.storage ? { storage: doc.storage } : {}),
-      ...(doc.spWebUrl ? { spWebUrl: doc.spWebUrl } : {}),
+      url: doc.fileId ? doc.fileUrl ?? null : doc.link ?? null,
       ...(doc.fileId ? { fileId: doc.fileId } : {}),
       ...(doc.mimeType ? { mimeType: doc.mimeType } : {}),
       ...(Number(doc.size) ? { size: Number(doc.size) } : {}),

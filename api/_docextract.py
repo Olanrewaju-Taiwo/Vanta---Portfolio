@@ -66,19 +66,10 @@ def is_allowed_file_url(file_url: str, convex_url: str | None) -> bool:
     The browser hands us a signed storage URL; anything else would let a caller
     point the server at arbitrary hosts (SSRF).
     """
-    try:
-        target = urlparse(file_url)
-    except ValueError:
-        return False
-    # SharePoint files (convex/sharepoint.ts) arrive as Graph's short-lived,
-    # pre-authenticated download URLs on the tenant's *.sharepoint.com host.
-    host = (target.hostname or "").lower()
-    if target.scheme == "https" and host.endswith(".sharepoint.com") and host.count(".") >= 2:
-        return True
     if not convex_url:
         return False
     try:
-        allowed = urlparse(convex_url)
+        target, allowed = urlparse(file_url), urlparse(convex_url)
     except ValueError:
         return False
     return (

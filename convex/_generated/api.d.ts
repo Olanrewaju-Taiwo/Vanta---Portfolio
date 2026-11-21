@@ -88,8 +88,6 @@ import type * as seed from "../seed.js";
 import type * as seedOps from "../seedOps.js";
 import type * as services from "../services.js";
 import type * as setupCode from "../setupCode.js";
-import type * as sharepoint from "../sharepoint.js";
-import type * as sharepointGraph from "../sharepointGraph.js";
 import type * as signupCheck from "../signupCheck.js";
 import type * as sourceSnapshot from "../sourceSnapshot.js";
 import type * as stagePosition from "../stagePosition.js";
@@ -186,8 +184,6 @@ declare const fullApi: ApiFromModules<{
   seedOps: typeof seedOps;
   services: typeof services;
   setupCode: typeof setupCode;
-  sharepoint: typeof sharepoint;
-  sharepointGraph: typeof sharepointGraph;
   signupCheck: typeof signupCheck;
   sourceSnapshot: typeof sourceSnapshot;
   stagePosition: typeof stagePosition;

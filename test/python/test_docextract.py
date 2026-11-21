@@ -99,10 +99,6 @@ def fake_client(text=json.dumps(VALID_OUTPUT), stop_reason="end_turn"):
     (f"{CONVEX_URL}/api/query", False),                                       # not storage
     ("https://169.254.169.254/latest/meta-data", False),
     ("not a url", False),
-    ("https://trium.sharepoint.com/sites/Ventures/_layouts/15/download.aspx?UniqueId=x&tempauth=y", True),
-    ("http://trium.sharepoint.com/sites/x", False),                          # SharePoint must be https
-    ("https://sharepoint.com.evil.example/x", False),
-    ("https://evilsharepoint.com/x", False),
 ])
 def test_only_this_deployments_storage_urls_are_fetched(url, ok):
     assert pipeline.is_allowed_file_url(url, CONVEX_URL) is ok

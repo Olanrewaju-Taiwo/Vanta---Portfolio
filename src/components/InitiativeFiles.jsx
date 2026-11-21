@@ -13,14 +13,12 @@
  */
 
 import React, { useMemo, useState } from "react";
-import { useAction, useMutation, useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { isExtractable, isSafeHttpUrl } from "../../convex/initiativeFilesLib";
 import DownloadLink from "./DownloadLink.jsx";
 import DocumentAsk from "./DocumentAsk.jsx";
 import DocumentViewer from "./DocumentViewer.jsx";
-import SharePointPanel from "./SharePoint.jsx";
-import { confirmDialog } from "./ui/DialogHost.jsx";
 
 const TIER_LABELS = { internal: "Internal", restricted: "Restricted", confidential: "Confidential" };
 import { authFetch } from "../utils.js";
@@ -130,52 +128,6 @@ export default function InitiativeFiles({ portfolioId, ideaName, canEdit }) {
   const addLink = useMutation(api.initiativeFiles.addLink);
   const setExtraction = useMutation(api.initiativeFiles.setExtraction);
   const removeFromInitiative = useMutation(api.initiativeFiles.removeFromInitiative);
-  // SharePoint (convex/sharepoint.ts): status of the connection and this
-  // initiative's linked folder; file links for SharePoint-only files.
-  const spStatus = useQuery(api.sharepoint.status, { ventureId: portfolioId });
-  const sp = spStatus && !Array.isArray(spStatus) ? spStatus : null;
-  const fileAccess = useAction(api.sharepoint.fileAccess);
-  const sendToSharePoint = useAction(api.sharepoint.sendToSharePoint);
-  const [spBusy, setSpBusy] = useState({});
-
-  /** A URL to open or extract a row: Vanta storage, or a fresh SharePoint link. */
-  const resolveUrl = async (row) => {
-    if (row.url) return row.url;
-    if (!row.documentId) return null;
-    const access = await fileAccess({ documentId: row.documentId });
-    return access.url;
-  };
-
-  const openFile = async (row, page) => {
-    setError("");
-    try {
-      const url = await resolveUrl(row);
-      if (!url) { setError("This file can't be opened."); return; }
-      setViewing({ ...row, url, ...(page ? { page } : {}) });
-    } catch (e) {
-      setError(String(e?.data || e?.message || "Could not open the file.").replace(/^.*Uncaught Error:s*/s, "").replace(/s+at .*$/s, ""));
-    }
-  };
-
-  const toSharePoint = async (row, move) => {
-    if (move) {
-      const ok = await confirmDialog({
-        title: "Move to SharePoint",
-        message: `“${row.name}” will be uploaded to the SharePoint folder “${sp?.link?.folderName}”. Once the upload is verified, Vanta's copy is deleted; Vanta keeps the record, extraction and search, and opens the file from SharePoint.`,
-        confirmLabel: "Move",
-      });
-      if (!ok) return;
-    }
-    setError(""); setNotice("");
-    setSpBusy((s) => ({ ...s, [row.key]: true }));
-    try {
-      const r = await sendToSharePoint({ documentId: row.documentId, move });
-      setNotice(r.moved ? `Moved “${row.name}” to SharePoint.` : `Copied “${row.name}” to SharePoint.`);
-    } catch (e) {
-      setError(String(e?.data || e?.message || "SharePoint upload failed.").replace(/^.*Uncaught Error:s*/s, "").replace(/s+at .*$/s, ""));
-    }
-    setSpBusy((s) => { const n = { ...s }; delete n[row.key]; return n; });
-  };
   const setAccessTier = useMutation(api.initiativeFiles.setAccessTier);
   const changeTier = async (row, tier) => {
     setError("");
@@ -214,7 +166,7 @@ export default function InitiativeFiles({ portfolioId, ideaName, canEdit }) {
       const res = await authFetch("/api/extract_document", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fileUrl: await resolveUrl({ ...row, documentId }), fileName: row.name, mimeType: row.mimeType, initiative: ideaName }),
+        body: JSON.stringify({ fileUrl: row.url, fileName: row.name, mimeType: row.mimeType, initiative: ideaName }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -335,9 +287,6 @@ export default function InitiativeFiles({ portfolioId, ideaName, canEdit }) {
         </div>
       )}
 
-      <SharePointPanel ventureId={portfolioId} status={sp} canEdit={canEdit}
-        onNotice={(t) => { setError(""); setNotice(t); }} onError={(t) => { setNotice(""); setError(t); }} />
-
       {notice && !error && (
         <div role="status" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--text)", background: "var(--accentBg)", padding: "8px 12px", borderRadius: 8, marginBottom: 12 }}>
           <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 17, color: "var(--success, #16a34a)" }}>check_circle</span>
@@ -369,8 +318,7 @@ export default function InitiativeFiles({ portfolioId, ideaName, canEdit }) {
         <div>
           {visible.map((row) => {
             const isRunning = !!running[row.key];
-            const canExtract = canEdit && isExtractable(row) && (row.url || row.storage === "sharepoint");
-            const canSend = canEdit && sp?.link && row.documentId && row.kind === "file" && row.url && row.storage !== "sharepoint";
+            const canExtract = canEdit && isExtractable(row) && row.url;
             const done = row.extractionStatus === "done" && row.extraction;
             const meta = [
               row.docType, row.period,
@@ -388,7 +336,7 @@ export default function InitiativeFiles({ portfolioId, ideaName, canEdit }) {
                       ) : row.kind === "link" ? (
                         <a href={row.url} target="_blank" rel="noreferrer" style={linkStyle}>{row.name} ↗</a>
                       ) : (
-                        <button type="button" onClick={() => openFile(row)} title="Open in Vanta"
+                        <button type="button" onClick={() => setViewing(row)} title="Open in Vanta"
                                 style={{ ...linkStyle, background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left", fontFamily: "inherit", textDecoration: "underline", textDecorationColor: "var(--cardBorder)", textUnderlineOffset: 3 }}>
                           {row.name}
                         </button>
@@ -406,17 +354,6 @@ export default function InitiativeFiles({ portfolioId, ideaName, canEdit }) {
                           <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 13 }}>lock</span>
                           {TIER_LABELS[row.confidentiality]}
                         </span>
-                      )}
-                      {row.storage === "sharepoint" && (
-                        <span style={{ ...chip(), display: "inline-flex", alignItems: "center", gap: 3 }} title="Stored in SharePoint; Vanta keeps the record and search">
-                          <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 13 }}>cloud</span>SharePoint
-                        </span>
-                      )}
-                      {row.spWebUrl && (
-                        <a href={row.spWebUrl} target="_blank" rel="noreferrer" title="Open in SharePoint" aria-label={`Open ${row.name} in SharePoint`}
-                           style={{ display: "inline-flex", color: "var(--textMuted)" }}>
-                          <span className="material-symbols-outlined" style={{ fontSize: 16 }}>open_in_new</span>
-                        </a>
                       )}
                       {done && !row.searchable && !isRunning && (
                         <span style={{ ...chip(), background: "var(--inputBg)", color: "var(--textMuted)" }}
@@ -439,24 +376,6 @@ export default function InitiativeFiles({ portfolioId, ideaName, canEdit }) {
                               style={{ ...btn(false), fontSize: 12, cursor: isRunning ? "wait" : "pointer" }}>
                         {isRunning ? "Extracting…" : row.extractionStatus === "done" || row.extractionStatus === "failed" ? "Re-extract" : "Extract"}
                       </button>
-                    )}
-                    {canSend && (
-                      <>
-                        <button type="button" onClick={() => toSharePoint(row, false)} disabled={isRunning || spBusy[row.key]}
-                                title="Copy to the initiative's SharePoint folder" aria-label={`Copy ${row.name} to SharePoint`}
-                                style={{ ...btn(false), fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4 }}>
-                          <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 15 }}>cloud_upload</span>
-                          {spBusy[row.key] ? "Sending…" : "Copy to SharePoint"}
-                        </button>
-                        {row.source !== "Idea submission" && (
-                          <button type="button" onClick={() => toSharePoint(row, true)} disabled={isRunning || spBusy[row.key]}
-                                  title="Upload to SharePoint, then remove Vanta's copy" aria-label={`Move ${row.name} to SharePoint`}
-                                  style={{ ...btn(false), fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4 }}>
-                            <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 15 }}>drive_file_move</span>
-                            Move
-                          </button>
-                        )}
-                      </>
                     )}
                     {canEdit && row.documentId && (
                       <select value={row.confidentiality || "internal"} onChange={(e) => changeTier(row, e.target.value)}
@@ -486,7 +405,7 @@ export default function InitiativeFiles({ portfolioId, ideaName, canEdit }) {
         <DocumentAsk ventureId={portfolioId}
           onOpenCitation={(c) => {
             const row = list.find((r) => r.documentId === c.documentId);
-            if (row) openFile(row, c.page || undefined);
+            if (row?.url) setViewing({ ...row, page: c.page || undefined });
           }} />
       )}
 
