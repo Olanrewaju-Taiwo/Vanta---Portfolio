@@ -1,0 +1,305 @@
+/**
+ * reportPacks.ts — MPR and Board packs (R-02, R-03).
+ *
+ *   gate     — generation is blocked until periodReviewStatus(period).reviewed
+ *              (core workstream, convex/metricValues.ts). The figures still
+ *              unvalidated are returned so the UI can list them.
+ *   assemble — reportPacksLib.assemblePack: validated metricValues + portfolio
+ *              status into one slide per section of the active house template.
+ *   narrate  — Opus 5.5 writes prose only (structured output with no numeric
+ *              fields); any figure that slips into the prose is flagged.
+ *   store    — a draft in reportPacks, edited and commented per slide, signed
+ *              off through the approvals engine (subjectType mpr|board), and
+ *              exported to PowerPoint in the browser.
+ *
+ * BR-2: packs are download only. There is no send path for them anywhere.
+ *
+ * Needs ANTHROPIC_KEY on the Convex deployment for the narrative; without it
+ * the pack is still assembled, with empty narrative to write by hand.
+ */
+import Anthropic from "@anthropic-ai/sdk";
+import { action, internalMutation, internalQuery, mutation, query, type QueryCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
+import { requirePermission } from "./authz";
+import { callerEmail, emitEvent } from "./lib_crud";
+// Core workstream contract (convex/metricValues.ts, convex/approvals.ts).
+import { periodReviewStatus } from "./metricValues";
+import { assertApproved, reopenForEdit } from "./approvals";
+import { activeTemplate } from "./houseTemplates";
+import { examplesForSection } from "./houseTemplatesLib";
+import {
+  NARRATIVE_SCHEMA,
+  allowedNumbers,
+  assemblePack,
+  buildNarrativePrompt,
+  isPeriod,
+  mergeNarrative,
+  reviewGate,
+  type PackType,
+  type Slide,
+} from "./reportPacksLib";
+import { loadDocumentSummaries, loadMetricRows, loadVentures } from "./reportsData";
+
+export const MODEL = "claude-opus-5-5";
+
+const packTypeArg = v.union(v.literal("mpr"), v.literal("board"));
+
+const metricArg = v.object({
+  venture: v.optional(v.string()),
+  label: v.string(),
+  value: v.union(v.number(), v.null()),
+  display: v.string(),
+  unit: v.optional(v.string()),
+  source: v.optional(v.object({ documentId: v.optional(v.string()), page: v.optional(v.number()) })),
+});
+const slideArg = v.object({
+  key: v.string(),
+  title: v.string(),
+  body: v.string(),
+  commentary: v.optional(v.string()),
+  metrics: v.array(metricArg),
+  warnings: v.optional(v.array(v.string())),
+});
+
+async function computeGate(ctx: QueryCtx, period: string) {
+  const [status, rows, ventures] = await Promise.all([
+    isPeriod(period) ? periodReviewStatus(ctx, period) : Promise.resolve(null),
+    isPeriod(period) ? loadMetricRows(ctx, period) : Promise.resolve([]),
+    loadVentures(ctx),
+  ]);
+  return { gate: reviewGate(status, rows, ventures, period), rows, ventures };
+}
+
+/** Whether a pack may be generated for the period, and which figures block it. */
+export const gateStatus = query({
+  args: { period: v.string() },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.view");
+    const { gate, rows } = await computeGate(ctx, args.period);
+    return { ...gate, validatedCount: rows.filter((r) => r.status === "validated").length };
+  },
+});
+
+export const list = query({
+  args: { type: v.optional(packTypeArg) },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.view");
+    const rows = await ctx.db.query("reportPacks").withIndex("by_period").order("desc").take(200);
+    return rows
+      .filter((r) => !args.type || r.type === args.type)
+      .map((r) => ({
+        _id: r._id, type: r.type, period: r.period, title: r.title, status: r.status,
+        templateVersion: r.templateVersion, createdBy: r.createdBy, createdAt: r.createdAt,
+        updatedAt: r.updatedAt, lastExportedAt: r.lastExportedAt, slideCount: r.slides.length,
+      }));
+  },
+});
+
+export const get = query({
+  args: { id: v.id("reportPacks") },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.view");
+    return await ctx.db.get(args.id);
+  },
+});
+
+/** Everything generation needs, read as the caller. Throws if the period is not reviewed. */
+export const loadContext = internalQuery({
+  args: { type: packTypeArg, period: v.string() },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.manage");
+    const { gate, rows, ventures } = await computeGate(ctx, args.period);
+    if (!gate.ok) {
+      const list = gate.unvalidated.slice(0, 12).map((u) => `${u.venture} / ${u.metric} (${u.status})`).join("; ");
+      throw new Error(`${gate.message}${list ? ` Unvalidated: ${list}.` : ""}`);
+    }
+    const { id, template } = await activeTemplate(ctx, args.type);
+    const documents = await loadDocumentSummaries(ctx, args.period);
+    return { templateId: id, template, metricRows: rows, ventures, documents };
+  },
+});
+
+export const insertPack = internalMutation({
+  args: {
+    type: packTypeArg,
+    period: v.string(),
+    title: v.string(),
+    templateId: v.union(v.id("houseTemplates"), v.null()),
+    templateVersion: v.number(),
+    slides: v.array(slideArg),
+    model: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    // Re-checked at write time: the review could have been reopened while the model was writing.
+    const status = await periodReviewStatus(ctx, args.period);
+    if (!status?.reviewed) throw new Error("The period review was reopened during generation. Nothing was saved.");
+    const by = await callerEmail(ctx);
+    const now = Date.now();
+    const id = await ctx.db.insert("reportPacks", {
+      type: args.type,
+      period: args.period,
+      title: args.title,
+      templateId: args.templateId ?? undefined,
+      templateVersion: args.templateVersion,
+      slides: args.slides,
+      status: "draft",
+      model: args.model,
+      createdBy: by,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await emitEvent(ctx, { type: "pack.generated", entity: "reportPacks", entityId: id, entityName: args.title });
+    return id;
+  },
+});
+
+async function writeNarrative(system: string, user: string): Promise<{ output: unknown; model: string | null }> {
+  const apiKey = process.env.ANTHROPIC_KEY;
+  if (!apiKey) return { output: null, model: null };
+  const client = new Anthropic({ apiKey });
+  const response = await client.beta.messages.create({
+    model: MODEL,
+    max_tokens: 8000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    thinking: { type: "adaptive" },
+    output_config: { effort: "medium", format: { type: "json_schema", schema: NARRATIVE_SCHEMA } },
+    system,
+    messages: [{ role: "user", content: user }],
+  } as Parameters<typeof client.beta.messages.create>[0]) as Anthropic.Beta.BetaMessage;
+  if (response.stop_reason === "refusal") throw new Error("The model declined to write this narrative.");
+  const text = response.content
+    .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
+    .map((b) => b.text).join("");
+  try {
+    return { output: JSON.parse(text), model: response.model as string };
+  } catch {
+    throw new Error("The generated narrative could not be read. Please try again.");
+  }
+}
+
+export const generate = action({
+  args: { type: packTypeArg, period: v.string() },
+  handler: async (ctx, args): Promise<{ id: Id<"reportPacks">; narrative: boolean }> => {
+    if (!isPeriod(args.period)) throw new Error("Choose a period in YYYY-MM form.");
+    const c = await ctx.runQuery(internal.reportPacks.loadContext, args);
+    const pack = assemblePack({
+      type: args.type as PackType,
+      period: args.period,
+      template: c.template,
+      metricRows: c.metricRows,
+      ventures: c.ventures,
+    });
+    const { system, user } = buildNarrativePrompt({
+      pack, template: c.template, ventures: c.ventures, documents: c.documents,
+      examplesFor: (key) => examplesForSection(c.template, key),
+    });
+    const { output, model } = await writeNarrative(system, user);
+    const slides: Slide[] = output
+      ? mergeNarrative(pack.slides, output as never, allowedNumbers(pack, c.ventures))
+      : pack.slides.map((s) => ({ ...s, warnings: ["Narrative not generated (ANTHROPIC_KEY is not set). Write this section by hand."] }));
+    const id: Id<"reportPacks"> = await ctx.runMutation(internal.reportPacks.insertPack, {
+      type: args.type,
+      period: args.period,
+      title: pack.title,
+      templateId: c.templateId,
+      templateVersion: pack.templateVersion,
+      slides,
+      model: model ?? undefined,
+    });
+    return { id, narrative: !!output };
+  },
+});
+
+async function editablePack(ctx: QueryCtx, id: Id<"reportPacks">) {
+  const pack = await ctx.db.get(id);
+  if (!pack) throw new Error("Pack not found.");
+  if (pack.status === "final") throw new Error("This pack is final. It can no longer be edited.");
+  return pack;
+}
+
+/** Edit a slide's prose. Metrics are not editable — they are data, not copy. */
+export const updateSlide = mutation({
+  args: {
+    id: v.id("reportPacks"),
+    index: v.number(),
+    title: v.optional(v.string()),
+    body: v.optional(v.string()),
+    commentary: v.optional(v.string()),
+    clearWarnings: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.manage");
+    const pack = await editablePack(ctx, args.id);
+    const slides = [...pack.slides];
+    const s = slides[args.index];
+    if (!s) throw new Error("Slide not found.");
+    slides[args.index] = {
+      ...s,
+      ...(args.title !== undefined ? { title: args.title } : {}),
+      ...(args.body !== undefined ? { body: args.body } : {}),
+      ...(args.commentary !== undefined ? { commentary: args.commentary } : {}),
+      ...(args.clearWarnings ? { warnings: undefined } : {}),
+    };
+    await ctx.db.patch(args.id, { slides, updatedAt: Date.now() });
+    // Content changed after sign-off: send the approval back to draft for re-review.
+    await reopenForEdit(ctx, pack.type as "mpr" | "board", String(args.id), "Slide edited");
+  },
+});
+
+export const addComment = mutation({
+  args: { id: v.id("reportPacks"), index: v.number(), text: v.string() },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.view");
+    const text = args.text.trim();
+    if (!text) throw new Error("Write a comment first.");
+    const pack = await ctx.db.get(args.id);
+    if (!pack) throw new Error("Pack not found.");
+    const by = await callerEmail(ctx);
+    const slides = [...pack.slides];
+    const s = slides[args.index];
+    if (!s) throw new Error("Slide not found.");
+    slides[args.index] = { ...s, comments: [...(s.comments ?? []), { by, at: Date.now(), text: text.slice(0, 4000) }] };
+    await ctx.db.patch(args.id, { slides, updatedAt: Date.now() });
+  },
+});
+
+/** Mark the pack final. Requires internal sign-off through the approvals engine. */
+export const finalize = mutation({
+  args: { id: v.id("reportPacks") },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.manage");
+    const pack = await ctx.db.get(args.id);
+    if (!pack) throw new Error("Pack not found.");
+    if (pack.status === "final") return;
+    await assertApproved(ctx, pack.type as "mpr" | "board", String(args.id));
+    const by = await callerEmail(ctx);
+    await ctx.db.patch(args.id, { status: "final", finalizedAt: Date.now(), finalizedBy: by });
+    await emitEvent(ctx, { type: "pack.finalized", entity: "reportPacks", entityId: args.id, entityName: pack.title });
+  },
+});
+
+/** Recorded when the browser builds the .pptx — the download itself never touches the server. */
+export const markExported = mutation({
+  args: { id: v.id("reportPacks") },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.export");
+    const pack = await ctx.db.get(args.id);
+    if (!pack) throw new Error("Pack not found.");
+    await ctx.db.patch(args.id, { lastExportedAt: Date.now() });
+    await emitEvent(ctx, { type: "pack.exported", entity: "reportPacks", entityId: args.id, entityName: pack.title });
+  },
+});
+
+export const remove = mutation({
+  args: { id: v.id("reportPacks") },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.manage");
+    const pack = await ctx.db.get(args.id);
+    if (!pack) return;
+    if (pack.status === "final") throw new Error("A final pack is a record of what was presented and cannot be deleted.");
+    await ctx.db.delete(args.id);
+  },
+});

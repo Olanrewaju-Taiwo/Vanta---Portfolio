@@ -24,6 +24,7 @@ const SOURCE_LABELS = {
   onboarding: "Onboarding",
   invitation: "Invitation",
   calendar: "Calendar Invite",
+  report: "Reports",
   automation: "Automation",
 };
 
