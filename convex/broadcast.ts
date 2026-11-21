@@ -22,6 +22,9 @@ import type { Id } from "./_generated/dataModel";
 import { sendEmail, resolveProvider, noProviderMessage } from "./emailProvider";
 import { renderEmail, renderText, escapeHtml, sanitizeEditorHtml, type EmailContent } from "./emailTemplate";
 import { requireSuperAdmin } from "./authz";
+import { assertApproved } from "./approvals";
+import { broadcastKey } from "./approvalKey";
+import { callerEmail } from "./lib_crud";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -367,11 +370,24 @@ export const sendCustom = mutation({
       throw new Error("Select at least one recipient — an onboarded user, a contact, or a typed external address.");
     }
 
+    // BR-1: nothing leaves Vanta unapproved. The approval covers this exact
+    // message and recipient selection (approvalKey.ts). The one exception is
+    // a test send to the sender's own address.
+    const me = (await callerEmail(ctx)).trim().toLowerCase();
+    const selfTest = targets.length === 1 && targets[0].email.trim().toLowerCase() === me
+      && !(args.userEmails?.length) && !(args.contactIds?.length);
+    let approvalId: Id<"approvals"> | null = null;
+    if (!selfTest) {
+      const approval = await assertApproved(ctx, "broadcast", broadcastKey(args));
+      approvalId = approval._id;
+    }
+
     await ctx.scheduler.runAfter(0, internal.broadcast.deliverCustom, {
       heading: args.heading, subject: args.subject, bodyHtml: args.bodyHtml,
       preheader: args.preheader, ctaLabel: args.ctaLabel, ctaUrl: args.ctaUrl,
       targets,
     });
+    if (approvalId) await ctx.scheduler.runAfter(0, internal.approvals.markSent, { approvalId, by: me });
     return { scheduled: true, recipientCount: targets.length };
   },
 });

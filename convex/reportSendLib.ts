@@ -67,7 +67,10 @@ export function dueScheduled<T extends ApprovalLike>(approvals: T[], now: number
     a.status === "scheduled" &&
     typeof a.scheduledFor === "number" &&
     a.scheduledFor <= now &&
-    isSendableSubject(a.subjectType));
+    isSendableSubject(a.subjectType) &&
+    // Form-sent items (legacy LP builder "rd:", broadcast "bc:"; see
+    // approvalKey.ts) have no stored draft to send later; only their screens send them.
+    !/^(rd|bc):/.test(a.subjectId));
 }
 
 /** Local assertion mirroring approvals.assertApproved, for code paths that already hold the record. */

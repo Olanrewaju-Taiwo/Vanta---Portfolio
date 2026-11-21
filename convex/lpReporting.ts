@@ -14,6 +14,8 @@ import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { emitEvent } from "./lib_crud";
 import { requirePermission, requireSuperAdmin } from "./authz";
+import { assertApproved } from "./approvals";
+import { lpSendKey } from "./approvalKey";
 import { sendEmail, resolveProvider, noProviderMessage } from "./emailProvider";
 import { renderEmail, renderText, escapeHtml } from "./emailTemplate";
 
@@ -667,6 +669,14 @@ export const sendReport = action({
       .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
     if (!clean.length) throw new Error("No valid recipient addresses.");
 
+    // BR-1: this exact saved version, to these recipients, must be approved.
+    const approval = await ctx.runQuery(internal.lpReporting.requireSendApproval, {
+      subjectId: lpSendKey({
+        reportId: String(doc._id), version: doc.updatedAt ?? doc._creationTime,
+        recipients: clean, subject: args.subject, intro: args.intro,
+      }),
+    });
+
     const accent = brand?.accentColor || "#F97316";
     const subject = args.subject?.trim() || `${doc.title}${doc.period ? ` — ${doc.period}` : ""}`;
 
@@ -702,7 +712,17 @@ export const sendReport = action({
 
     await ctx.runMutation(internal.lpReporting.recordSend, { id: args.id, sentTo: sent, rows, subject });
     if (sent === 0) throw new Error(errors[0] ?? "Could not send the report.");
+    await ctx.runMutation(internal.approvals.markSent, { approvalId: approval });
     return { sent, failed, errors: errors.slice(0, 10) };
+  },
+});
+
+/** Throws unless this LP send is approved (see approvalKey.ts); returns its approval id. */
+export const requireSendApproval = internalQuery({
+  args: { subjectId: v.string() },
+  handler: async (ctx, { subjectId }) => {
+    const approval = await assertApproved(ctx, "lp_report", subjectId);
+    return approval._id;
   },
 });
 

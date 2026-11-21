@@ -9,6 +9,8 @@
  *   title        human title, used when the approval is created
  *   canEdit      whether the viewer may create / submit / schedule (reports.manage)
  *   compact      optional: hide the history list
+ *   allowSchedule optional (default true): false for screens that send
+ *                directly once approved (legacy LP builder, broadcast)
  *
  * The server decides who may approve; the panel shows the buttons the server
  * says apply (awaitingMe) and never offers approval to the item's author.
@@ -34,7 +36,7 @@ function defaultSendAt() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export default function ApprovalPanel({ subjectType, subjectId, title, canEdit = false, compact = false }) {
+export default function ApprovalPanel({ subjectType, subjectId, title, canEdit = false, compact = false, allowSchedule = true }) {
   const approval = useQuery(
     api.approvals.getForSubject,
     subjectType && subjectId ? { subjectType, subjectId: String(subjectId) } : "skip",
@@ -142,7 +144,7 @@ export default function ApprovalPanel({ subjectType, subjectId, title, canEdit =
             </span>
           )}
 
-          {canEdit && (a.status === "approved" || a.status === "scheduled") && (
+          {canEdit && allowSchedule && (a.status === "approved" || a.status === "scheduled") && (
             <>
               <label style={{ display: "flex", flexDirection: "column" }}>
                 <span style={{ ...lbl, marginBottom: 4 }}>Send at (your time)</span>

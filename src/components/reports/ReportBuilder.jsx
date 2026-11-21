@@ -18,6 +18,8 @@ import { authFetch } from "../../utils.js";
 import { toastError, toastSuccess, friendlyError } from "../../toast.js";
 import { confirmDialog } from "../ui/DialogHost.jsx";
 import RecipientPicker from "./RecipientPicker.jsx";
+import ApprovalPanel from "../ApprovalPanel.jsx";
+import { lpSendKey } from "../../../convex/approvalKey";
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -271,6 +273,19 @@ export default function ReportBuilder({ reportId, onBack, isMobile, dark }) {
   const doc = draft ?? report;
   if (report && !draft) setTimeout(() => setDraft(report), 0);
 
+  // BR-1: a send needs approval of this exact saved version and recipient list
+  // (convex/approvalKey.ts). Unsaved edits must be saved first, because the
+  // approval follows the stored version.
+  const sendList = [...new Set(recipients.map((r) => r.trim().toLowerCase()).filter(Boolean))];
+  const sendSubject = report ? `${report.title}${report.period ? ` — ${report.period}` : ""}` : "";
+  const approvalKey = report && sendList.length
+    ? lpSendKey({ reportId: String(report._id), version: report.updatedAt ?? report._creationTime, recipients: sendList, subject: sendSubject, intro })
+    : null;
+  const approval = useQuery(api.approvals.getForSubject, approvalKey ? { subjectType: "lp_report", subjectId: approvalKey } : "skip");
+  const approvedToSend = Boolean(approval && !Array.isArray(approval) && (approval.status === "approved" || approval.status === "scheduled"));
+  const pick = (d) => d && JSON.stringify([d.title, d.period, d.companyName, d.brandId, d.templateId, d.blocks, d.status, d.pageSize, d.onePager]);
+  const unsaved = Boolean(draft && report && pick(draft) !== pick(report));
+
   const brand = useMemo(
     () => brands.find((b) => b._id === doc?.brandId) ?? brands.find((b) => b.isDefault) ?? null,
     [brands, doc?.brandId],
@@ -439,10 +454,11 @@ export default function ReportBuilder({ reportId, onBack, isMobile, dark }) {
 
     setSending(true);
     try {
-      await persist();
+      // No save here: the approval covers the stored version, and saving now
+      // would change it after approval.
       const result = await sendAct({
-        id: doc._id, recipients: list,
-        subject: `${doc.title}${doc.period ? ` — ${doc.period}` : ""}`,
+        id: report._id, recipients: list,
+        subject: sendSubject,
         intro: intro.trim() || undefined,
         viewUrl: window.location.origin + "/reports",
       });
@@ -663,10 +679,29 @@ export default function ReportBuilder({ reportId, onBack, isMobile, dark }) {
             <div style={{ ...lbl, marginTop: 12 }}>Intro note (optional)</div>
             <textarea style={{ ...IS, minHeight: 60 }} value={intro} onChange={(e) => setIntro(e.target.value)}
                       placeholder="A line before the report…" />
+            <div style={{ marginTop: 14 }}>
+              <div style={{ ...lbl, marginBottom: 6 }}>Approval</div>
+              {unsaved ? (
+                <div style={{ fontSize: 12.5, color: "var(--textMuted)", lineHeight: 1.6 }}>
+                  Save your changes first. Approval covers the saved version of the report.{" "}
+                  <button type="button" style={{ ...btn(false), fontSize: 12, padding: "3px 10px" }} onClick={() => persist()}>Save now</button>
+                </div>
+              ) : !approvalKey ? (
+                <div style={{ fontSize: 12.5, color: "var(--textMuted)" }}>Add recipients, then request approval for this send.</div>
+              ) : (
+                <ApprovalPanel subjectType="lp_report" subjectId={approvalKey}
+                  title={`${sendSubject} to ${sendList.length} recipient${sendList.length === 1 ? "" : "s"}`}
+                  canEdit allowSchedule={false} compact />
+              )}
+              <div style={{ fontSize: 11.5, color: "var(--textMuted)", marginTop: 6 }}>
+                Changing the report, the recipients or the intro after approval needs a fresh approval.
+              </div>
+            </div>
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 14 }}>
               <button style={btn(false)} onClick={() => setShowSend(false)} disabled={sending}>Cancel</button>
-              <button style={btn(true)} onClick={send} disabled={sending || recipients.length === 0}>
-                {sending ? "Sending…" : "Send report"}
+              <button style={btn(true)} onClick={send} disabled={sending || recipients.length === 0 || unsaved || !approvedToSend}
+                      title={approvedToSend ? "" : "Needs approval first"}>
+                {sending ? "Sending…" : approvedToSend ? "Send report" : "Send (needs approval)"}
               </button>
             </div>
           </div>

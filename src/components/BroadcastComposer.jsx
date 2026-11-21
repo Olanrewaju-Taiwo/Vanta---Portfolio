@@ -29,6 +29,8 @@ import { api } from "../../convex/_generated/api";
 import { card, IS, lbl, btn } from "../styles.js";
 import { confirmDialog } from "./ui/DialogHost.jsx";
 import { toastError, toastSuccess, friendlyError } from "../toast.js";
+import ApprovalPanel from "./ApprovalPanel.jsx";
+import { broadcastKey } from "../../convex/approvalKey";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -191,6 +193,18 @@ export default function BroadcastComposer({ isMobile }) {
     contactIds: [...selContacts],
     external: externalValid,
   }), [selUsers, selContacts, externalValid]);
+
+  // BR-1: a broadcast needs approval of this exact message and recipient
+  // selection (convex/approvalKey.ts); editing either after approval needs a
+  // fresh approval. The server recomputes the same key before sending.
+  const sendKey = useMemo(() => broadcastKey({
+    subject: subject.trim(), heading: heading.trim() || undefined, bodyHtml,
+    preheader: preheader.trim() || undefined, ctaLabel: ctaLabel.trim() || undefined, ctaUrl: ctaUrl.trim() || undefined,
+    ...recipientArgs,
+  }), [subject, heading, bodyHtml, preheader, ctaLabel, ctaUrl, recipientArgs]);
+  const readyForApproval = Boolean(subject.trim()) && roughCount > 0;
+  const approval = useQuery(api.approvals.getForSubject, readyForApproval ? { subjectType: "broadcast", subjectId: sendKey } : "skip");
+  const approvedToSend = Boolean(approval && !Array.isArray(approval) && (approval.status === "approved" || approval.status === "scheduled"));
 
   // ── Debounced preview args ──────────────────────────────────────────────
   // The preview calls the server (it has to — it's rendering through the
@@ -444,13 +458,26 @@ export default function BroadcastComposer({ isMobile }) {
                 Send test to this address
               </button>
             </div>
+            <div style={{ fontSize: 11.5, color: "var(--textMuted)" }}>
+              Test sends to your own address go out straight away; a test to any other address needs approval like any send.
+            </div>
+            {readyForApproval && !bodyIsEmpty ? (
+              <ApprovalPanel subjectType="broadcast" subjectId={sendKey} title={subject.trim()} canEdit allowSchedule={false} compact />
+            ) : (
+              <div style={{ fontSize: 12.5, color: "var(--textMuted)" }}>
+                Write the message and choose recipients, then request approval. Editing either afterwards needs a fresh approval.
+              </div>
+            )}
             <button
               type="button"
-              disabled={sending || bodyIsEmpty || !subject.trim() || roughCount === 0}
+              disabled={sending || bodyIsEmpty || !subject.trim() || roughCount === 0 || !approvedToSend}
+              title={approvedToSend ? "" : "Needs approval first"}
               style={{ ...btn(true), alignSelf: "flex-start", padding: "11px 26px" }}
               onClick={() => handleSend(null)}
             >
-              {sending ? "Sending…" : `Send to selected recipients (${preview?.recipientCount ?? roughCount})`}
+              {sending ? "Sending…" : approvedToSend
+                ? `Send to selected recipients (${preview?.recipientCount ?? roughCount})`
+                : "Send (needs approval)"}
             </button>
             {banner && (
               <div style={{

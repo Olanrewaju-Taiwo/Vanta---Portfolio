@@ -11,6 +11,7 @@
 import type * as actions from "../actions.js";
 import type * as activity from "../activity.js";
 import type * as appConfig from "../appConfig.js";
+import type * as approvalKey from "../approvalKey.js";
 import type * as approvals from "../approvals.js";
 import type * as approvalsLib from "../approvalsLib.js";
 import type * as assessQueue from "../assessQueue.js";
@@ -108,6 +109,7 @@ declare const fullApi: ApiFromModules<{
   actions: typeof actions;
   activity: typeof activity;
   appConfig: typeof appConfig;
+  approvalKey: typeof approvalKey;
   approvals: typeof approvals;
   approvalsLib: typeof approvalsLib;
   assessQueue: typeof assessQueue;
