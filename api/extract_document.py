@@ -55,11 +55,22 @@ def verify_token(auth_header: str) -> dict | None:
         client = _jwks_clients.get(issuer)
         if client is None:
             client = _jwks_clients[issuer] = jwt.PyJWKClient(f"{issuer}/.well-known/jwks.json")
-        key = client.get_signing_key_from_jwt(token)
-        return jwt.decode(token, key.key, algorithms=["RS256", "ES256"], issuer=issuer,
-                          options={"verify_aud": False})
+        # Convex Auth publishes its key without a `kid`, and its tokens carry
+        # none either, so PyJWT's get_signing_key_from_jwt() can never match
+        # them. Match by kid when there is one; otherwise try each signing key,
+        # as jose's createRemoteJWKSet does in api/_verifyAuth.js.
+        kid = jwt.get_unverified_header(token).get("kid")
+        keys = [k for k in client.get_signing_keys() if not kid or k.key_id == kid]
+        last_error: Exception = jwt.InvalidTokenError("no matching signing key")
+        for key in keys:
+            try:
+                return jwt.decode(token, key.key, algorithms=["RS256", "ES256"], issuer=issuer,
+                                  options={"verify_aud": False})
+            except jwt.InvalidSignatureError as exc:
+                last_error = exc
+        raise last_error
     except Exception as exc:  # invalid, expired, or JWKS unreachable
-        print(f"[extract_document] token rejected: {type(exc).__name__}", file=sys.stderr)
+        print(f"[extract_document] token rejected: {type(exc).__name__}: {str(exc)[:120]}", file=sys.stderr)
         return None
 
 

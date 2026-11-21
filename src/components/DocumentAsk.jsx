@@ -11,6 +11,8 @@
  *   ventureId   {string?}  — scope to one initiative's documents
  *   documentId  {string?}  — scope to one document
  *   placeholder {string?}
+ *   onOpenCitation {function?} — open a citation in the in-app viewer
+ *                  (called with the citation); without it, links open the file
  */
 
 import React, { useState } from "react";
@@ -24,7 +26,7 @@ const SUGGESTIONS = [
   "Summarise the most recent board deck.",
 ];
 
-function CitedAnswer({ answer, citations }) {
+function CitedAnswer({ answer, citations, onOpen }) {
   const byN = new Map(citations.map((c) => [c.n, c]));
   const parts = answer.split(/(\[S\d+\])/g);
   return (
@@ -41,6 +43,14 @@ function CitedAnswer({ answer, citations }) {
           background: "var(--accentBg)", color: "var(--brand)", textDecoration: "none",
           maxWidth: 240, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
         };
+        if (onOpen && c.url) {
+          return (
+            <button key={i} type="button" onClick={() => onOpen(c)} title={label}
+              style={{ ...style, border: "none", cursor: "pointer", fontFamily: "inherit" }}>
+              {c.location || `S${c.n}`}
+            </button>
+          );
+        }
         return c.url ? (
           <a key={i} href={c.url} target="_blank" rel="noreferrer" title={label} style={style}>{c.location || `S${c.n}`}</a>
         ) : (
@@ -51,7 +61,7 @@ function CitedAnswer({ answer, citations }) {
   );
 }
 
-export default function DocumentAsk({ ventureId, documentId, placeholder }) {
+export default function DocumentAsk({ ventureId, documentId, placeholder, onOpenCitation }) {
   const ask = useAction(api.docsAsk.ask);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
@@ -127,7 +137,7 @@ export default function DocumentAsk({ ventureId, documentId, placeholder }) {
           <div>
             <div style={{ fontSize: 12, color: "var(--textMuted)", marginBottom: 6 }}>“{asked}”</div>
             {result.found ? (
-              <CitedAnswer answer={result.answer} citations={result.citations} />
+              <CitedAnswer answer={result.answer} citations={result.citations} onOpen={onOpenCitation} />
             ) : (
               <div style={{ fontSize: 13.5, color: "var(--textMuted)", lineHeight: 1.7 }}>{result.answer}</div>
             )}
@@ -137,7 +147,9 @@ export default function DocumentAsk({ ventureId, documentId, placeholder }) {
                 <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: "var(--textMuted)", lineHeight: 1.6 }}>
                   {result.citations.map((c) => (
                     <li key={c.n} style={{ marginBottom: 6 }}>
-                      {c.url
+                      {c.url && onOpenCitation
+                        ? <button type="button" onClick={() => onOpenCitation(c)} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: "inherit", fontSize: "inherit", color: "var(--text)", fontWeight: 600, textDecoration: "underline" }}>{c.docName}</button>
+                        : c.url
                         ? <a href={c.url} target="_blank" rel="noreferrer" style={{ color: "var(--text)", fontWeight: 600 }}>{c.docName}</a>
                         : <span style={{ color: "var(--text)", fontWeight: 600 }}>{c.docName}</span>}
                       {c.location ? ` · ${c.location}` : ""}

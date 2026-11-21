@@ -18,6 +18,7 @@ import { api } from "../../convex/_generated/api";
 import { isExtractable, isSafeHttpUrl } from "../../convex/initiativeFilesLib";
 import DownloadLink from "./DownloadLink.jsx";
 import DocumentAsk from "./DocumentAsk.jsx";
+import DocumentViewer from "./DocumentViewer.jsx";
 
 const TIER_LABELS = { internal: "Internal", restricted: "Restricted", confidential: "Confidential" };
 import { authFetch } from "../utils.js";
@@ -135,6 +136,8 @@ export default function InitiativeFiles({ portfolioId, ideaName, canEdit }) {
   };
 
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [viewing, setViewing] = useState(null); // row open in the in-app viewer
   const [uploading, setUploading] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
@@ -205,36 +208,21 @@ export default function InitiativeFiles({ portfolioId, ideaName, canEdit }) {
       if (!res.ok) throw new Error(`Upload failed (${res.status})`);
       const { storageId } = await res.json();
       const mimeType = file.type || undefined;
-      const documentId = await addFile({
+      await addFile({
         portfolioId, fileId: storageId, name: file.name, size: file.size,
         ...(mimeType ? { mimeType } : {}),
       });
-      setUploading(false);
-      const row = { key: `file:${storageId}`, kind: "file", name: file.name, mimeType, size: file.size, fileId: storageId };
-      if (isExtractable(row)) {
-        // The query's signed URL is what the extractor fetches; wait for it.
-        const fresh = await waitForRowUrl(storageId);
-        if (fresh) await extract({ ...row, url: fresh }, documentId);
-      }
+      // Upload only confirms; extraction is the member's choice (it costs an
+      // AI call), made with the Extract button on the row.
+      const extractable = isExtractable({ kind: "file", mimeType, name: file.name });
+      setNotice(extractable
+        ? `Uploaded “${file.name}”. Press Extract on it when you want Vanta to read it and make it searchable.`
+        : `Uploaded “${file.name}”.`);
     } catch (e) {
       setError(e?.message || "Upload failed");
     } finally {
       setUploading(false);
     }
-  };
-
-  // The upload response carries no URL; the next query result does. Poll the
-  // latest rows briefly rather than threading a second query through state.
-  const latestRows = React.useRef(list);
-  latestRows.current = list;
-  const waitForRowUrl = async (storageId) => {
-    for (let i = 0; i < 20; i += 1) {
-      const hit = latestRows.current.find((r) => r.fileId === storageId && r.url);
-      if (hit) return hit.url;
-      await new Promise((r) => setTimeout(r, 250));
-    }
-    setError("Uploaded, but the file URL was not ready — press Extract to retry.");
-    return null;
   };
 
   const submitLink = async (event) => {
@@ -299,6 +287,17 @@ export default function InitiativeFiles({ portfolioId, ideaName, canEdit }) {
         </div>
       )}
 
+      {notice && !error && (
+        <div role="status" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--text)", background: "var(--accentBg)", padding: "8px 12px", borderRadius: 8, marginBottom: 12 }}>
+          <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 17, color: "var(--success, #16a34a)" }}>check_circle</span>
+          <span style={{ flex: 1 }}>{notice}</span>
+          <button type="button" onClick={() => setNotice("")} aria-label="Dismiss"
+                  style={{ background: "none", border: "none", cursor: "pointer", color: "var(--textMuted)", padding: 0, display: "flex" }}>
+            <span className="material-symbols-outlined" style={{ fontSize: 17 }}>close</span>
+          </button>
+        </div>
+      )}
+
       {list.length > FILTER_THRESHOLD && (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
           {sources.map((s) => (
@@ -337,7 +336,16 @@ export default function InitiativeFiles({ portfolioId, ideaName, canEdit }) {
                       ) : row.kind === "link" ? (
                         <a href={row.url} target="_blank" rel="noreferrer" style={linkStyle}>{row.name} ↗</a>
                       ) : (
-                        <DownloadLink href={row.url} fileName={row.name} style={linkStyle}>{row.name}</DownloadLink>
+                        <button type="button" onClick={() => setViewing(row)} title="Open in Vanta"
+                                style={{ ...linkStyle, background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left", fontFamily: "inherit", textDecoration: "underline", textDecorationColor: "var(--cardBorder)", textUnderlineOffset: 3 }}>
+                          {row.name}
+                        </button>
+                      )}
+                      {row.kind === "file" && row.url && (
+                        <DownloadLink href={row.url} fileName={row.name}
+                          style={{ display: "inline-flex", alignItems: "center", color: "var(--textMuted)", textDecoration: "none" }}>
+                          <span className="material-symbols-outlined" aria-label={`Download ${row.name}`} style={{ fontSize: 17 }}>download</span>
+                        </DownloadLink>
                       )}
                       <span style={{ ...chip(), background: "var(--inputBg)", color: "var(--textMuted)" }}>{row.source}</span>
                       <ExtractionStatus row={row} running={isRunning} />
@@ -393,7 +401,17 @@ export default function InitiativeFiles({ portfolioId, ideaName, canEdit }) {
         </div>
       )}
 
-      {list.some((r) => r.searchable) && <DocumentAsk ventureId={portfolioId} />}
+      {list.some((r) => r.searchable) && (
+        <DocumentAsk ventureId={portfolioId}
+          onOpenCitation={(c) => {
+            const row = list.find((r) => r.documentId === c.documentId);
+            if (row?.url) setViewing({ ...row, page: c.page || undefined });
+          }} />
+      )}
+
+      {viewing && (
+        <DocumentViewer file={viewing} page={viewing.page} onClose={() => setViewing(null)} />
+      )}
     </div>
   );
 }

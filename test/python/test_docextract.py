@@ -252,6 +252,45 @@ def test_rate_limit():
     assert extract_document.rate_limited(subject)
 
 
+def _rsa_jwk_and_signer():
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public_jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(private.public_key()))
+    public_jwk.pop("kid", None)  # Convex Auth publishes its key without a kid
+    return private, jwt.PyJWK(public_jwk, algorithm="RS256")
+
+
+def test_convex_tokens_without_kid_verify(monkeypatch):
+    """Regression: Convex tokens and JWKS carry no kid; PyJWT's kid lookup failed."""
+    import jwt
+
+    site = "https://bold-crow-754.eu-west-1.convex.site"
+    monkeypatch.setenv("VITE_CONVEX_SITE_URL", site)
+    private, public = _rsa_jwk_and_signer()
+    other_private, _ = _rsa_jwk_and_signer()
+
+    class FakeClient:
+        def get_signing_keys(self):
+            return [public]
+
+    extract_document._jwks_clients.clear()
+    extract_document._jwks_clients[site] = FakeClient()
+
+    good = jwt.encode({"sub": "user|1", "iss": site, "aud": "convex", "exp": 4102444800}, private, algorithm="RS256")
+    assert "kid" not in jwt.get_unverified_header(good)
+    assert extract_document.verify_token(f"Bearer {good}")["sub"] == "user|1"
+
+    forged = jwt.encode({"sub": "user|1", "iss": site, "exp": 4102444800}, other_private, algorithm="RS256")
+    assert extract_document.verify_token(f"Bearer {forged}") is None
+    wrong_issuer = jwt.encode({"sub": "user|1", "iss": "https://evil.example", "exp": 4102444800}, private, algorithm="RS256")
+    assert extract_document.verify_token(f"Bearer {wrong_issuer}") is None
+    expired = jwt.encode({"sub": "user|1", "iss": site, "exp": 1}, private, algorithm="RS256")
+    assert extract_document.verify_token(f"Bearer {expired}") is None
+    extract_document._jwks_clients.clear()
+
+
 def test_unsigned_token_is_rejected(monkeypatch):
     monkeypatch.setenv("VITE_CONVEX_SITE_URL", "https://bold-crow-754.eu-west-1.convex.site")
     assert extract_document.verify_token("") is None
