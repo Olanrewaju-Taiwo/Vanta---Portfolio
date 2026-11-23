@@ -104,6 +104,7 @@ import type * as userInvites from "../userInvites.js";
 import type * as userProfiles from "../userProfiles.js";
 import type * as userRoles from "../userRoles.js";
 import type * as webResearch from "../webResearch.js";
+import type * as webScraping from "../webScraping.js";
 import type * as workload from "../workload.js";
 
 import type {
@@ -209,6 +210,7 @@ declare const fullApi: ApiFromModules<{
   userProfiles: typeof userProfiles;
   userRoles: typeof userRoles;
   webResearch: typeof webResearch;
+  webScraping: typeof webScraping;
   workload: typeof workload;
 }>;
 

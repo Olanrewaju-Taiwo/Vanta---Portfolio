@@ -44,6 +44,11 @@ export default defineSchema({
     importedAt:       v.optional(v.number()),
     importedBy:       v.optional(v.string()),
     result:           v.optional(v.string()),   // "passed" | "reserved" | "declined"
+
+    /** Archive flag — super admin hides completed assessments from active log. */
+    archived:         v.optional(v.boolean()),
+    archivedAt:       v.optional(v.number()),
+    archivedBy:       v.optional(v.string()),
   })
     .index("by_key",    ["key"])
     .index("by_idea",   ["ideaName"])
