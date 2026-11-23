@@ -272,12 +272,18 @@ export default function AssessmentHub({
   const [logYear,    setLogYear]    = useState("All");
   const [logQuarter, setLogQuarter] = useState("All");
   const [importing,  setImporting]  = useState("");
+  const [showArchived, setShowArchived] = useState(false);
   const [queueSearch, setQueueSearch] = useState("");
   const [queueView, setQueueView] = useState("released");
 
   const cvxAssessments    = useQuery(api.assessments.list, {
     year:    logYear    === "All" ? undefined : Number(logYear),
     quarter: logQuarter === "All" ? undefined : Number(logQuarter),
+  });
+  const cvxAssessmentsWithArchived = useQuery(api.assessments.list, {
+    year:    logYear    === "All" ? undefined : Number(logYear),
+    quarter: logQuarter === "All" ? undefined : Number(logQuarter),
+    includeArchived: true,
   });
   const cvxAllAssessments = useQuery(api.assessments.list, {});
   const cvxAllWithArchived = useQuery(api.assessments.list, { includeArchived: true });
@@ -365,6 +371,8 @@ export default function AssessmentHub({
   // Export picker state
   const [showExportPicker, setShowExportPicker] = useState(false);
   const [exportSelected, setExportSelected] = useState(new Set());
+  const [archiveSelecting, setArchiveSelecting] = useState(false);
+  const [archiveSelected, setArchiveSelected] = useState(new Set());
 
   // Assessment guide drawer
   const [showGuide,   setShowGuide]   = useState(false);
@@ -593,9 +601,7 @@ export default function AssessmentHub({
       idea.additional || "",
     ].filter(Boolean).join("\n\n");
 
-    const systemPrompt = [{
-      type: "text",
-      text: `You are a strict African venture capital analyst evaluating business ideas for Trium Limited, a Nigerian venture studio. Most ideas should score C or D. A* is extremely rare. Penalise vagueness, hype, saturation, copy-paste Western models, and poor Nigeria/Africa realism.
+    const systemPrompt = `You are a strict African venture capital analyst evaluating business ideas for Trium Limited, a Nigerian venture studio. Most ideas should score C or D. A* is extremely rare. Penalise vagueness, hype, saturation, copy-paste Western models, and poor Nigeria/Africa realism.
 
 Score across exactly 7 criteria. Each score must be an integer within the allowed range.
 
@@ -621,9 +627,7 @@ Reply ONLY with valid JSON (no markdown):
     "monetization": "<1-2 sentence summary of the monetization model>",
     "competitors": "<1-2 sentence summary of similar solutions and how this differs>"
   }
-}`,
-      cache_control: { type: "ephemeral" },
-    }];
+}`;
 
     const prompt = `Idea Name: "${idea.name || "Unnamed"}"
 Context:
@@ -2167,10 +2171,14 @@ ${ctx.slice(0, 3500)}`;
 
   // ── LOG SUB-VIEW ───────────────────────────────────────────────────────────
   const renderLog = () => {
+    const allWithArchived = cvxAssessmentsWithArchived ?? [];
+    const archivedOnly = allWithArchived.filter((a) => a.archived);
+    const logAssessments = showArchived ? archivedOnly : assessments;
+
     // Build ordered idea list for the matrix
     const ideaOrder = [];
     const seenIdeas = new Set();
-    [...assessments].reverse().forEach((a) => {
+    [...logAssessments].reverse().forEach((a) => {
       if (!seenIdeas.has(a.ideaName)) { seenIdeas.add(a.ideaName); ideaOrder.push(a.ideaName); }
     });
 
@@ -2178,7 +2186,7 @@ ${ctx.slice(0, 3500)}`;
     // Derive per-idea avg human score → grade → outcome bucket
     // (A* / A = Passed, B / C = Reserved, D = Declined)
     const ideaAvgScores = {};
-    assessments.forEach((a) => {
+    logAssessments.forEach((a) => {
       if (!ideaAvgScores[a.ideaName]) ideaAvgScores[a.ideaName] = [];
       ideaAvgScores[a.ideaName].push(a.humanTotal);
     });
@@ -2211,14 +2219,14 @@ ${ctx.slice(0, 3500)}`;
 
     // Lookup: ideaName → assessorName → record
     const lookup = {};
-    assessments.forEach((a) => {
+    logAssessments.forEach((a) => {
       if (!lookup[a.ideaName]) lookup[a.ideaName] = {};
       lookup[a.ideaName][a.assessorName] = a;
     });
 
     const thStyle = { padding: "8px 10px", fontSize: 11, fontWeight: 700, color: "var(--textMuted)", textAlign: "center", whiteSpace: "nowrap", borderBottom: "2px solid var(--cardBorder)", background: "var(--inputBg)" };
     const tdStyle = { padding: "7px 10px", fontSize: 12, borderBottom: "1px solid var(--cardBorder)", textAlign: "center", color: "var(--text)" };
-    const tdIdeaStyle = { padding: "10px 12px", fontSize: 13, fontWeight: 700, color: "var(--text)", borderBottom: "1px solid var(--cardBorder)", background: "var(--card)", verticalAlign: "top", whiteSpace: "nowrap", maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis" };
+    const tdIdeaStyle = { padding: "10px 12px", fontSize: 13, fontWeight: 700, color: "var(--text)", borderBottom: "1px solid var(--cardBorder)", background: "var(--card)", verticalAlign: "top", maxWidth: 300, overflow: "hidden" };
     const tdAssessorStyle = { ...tdStyle, textAlign: "left", paddingLeft: 14, color: "var(--textMuted)", fontStyle: "italic" };
 
     return (
@@ -2291,6 +2299,14 @@ ${ctx.slice(0, 3500)}`;
                 <button key={id} onClick={() => setLogScoreType(id)} style={{ ...btn(logScoreType === id), padding: "5px 14px", fontSize: 12, borderRadius: 6, border: "none" }}>{lbl}</button>
               ))}
             </div>
+            {isSuperAdmin && (
+              <button
+                onClick={() => { setShowArchived(!showArchived); setArchiveSelecting(false); setArchiveSelected(new Set()); }}
+                style={{ ...btn(showArchived), padding: "5px 14px", fontSize: 12, borderRadius: 6 }}
+              >
+                {showArchived ? "← Back to Active" : `Archived${archivedOnly.length ? ` (${new Set(archivedOnly.map((a) => a.ideaName)).size})` : ""}`}
+              </button>
+            )}
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             {canImport && (
@@ -2335,12 +2351,54 @@ ${ctx.slice(0, 3500)}`;
               </>
             )}
             <button onClick={openExportPicker} disabled={!(cvxAllWithArchived ?? []).length} style={{ ...btn(true), opacity: (cvxAllWithArchived ?? []).length ? 1 : 0.4 }}>↓ Export Excel</button>
+            {isSuperAdmin && !showArchived && logAssessments.length > 0 && !archiveSelecting && (
+              <button
+                onClick={() => { setArchiveSelecting(true); setArchiveSelected(new Set()); }}
+                style={{ ...btn(false), fontSize: 12 }}
+              >
+                Archive…
+              </button>
+            )}
+            {!showArchived && archiveSelecting && (
+              <>
+                <button
+                  onClick={() => {
+                    if (archiveSelected.size === filteredIdeas.length) setArchiveSelected(new Set());
+                    else setArchiveSelected(new Set(filteredIdeas));
+                  }}
+                  style={{ ...btn(false), fontSize: 12 }}
+                >
+                  {archiveSelected.size === filteredIdeas.length ? "Deselect All" : "Select All"}
+                </button>
+                <button
+                  disabled={archiveSelected.size === 0}
+                  onClick={async () => {
+                    const names = [...archiveSelected];
+                    const ok = await confirmDialog({
+                      title: `Archive ${names.length} initiative${names.length === 1 ? "" : "s"}?`,
+                      message: `All assessments for ${names.length === 1 ? `"${names[0]}"` : `${names.length} initiatives`} will be archived and hidden from the active log. You can unarchive them later.`,
+                      confirmLabel: "Archive", tone: "default",
+                    });
+                    if (ok) {
+                      for (const ideaName of names) await archiveIdeaMut({ ideaName });
+                      toastSuccess("Archived", `${names.length} initiative${names.length === 1 ? "" : "s"} archived.`);
+                      setArchiveSelecting(false);
+                      setArchiveSelected(new Set());
+                    }
+                  }}
+                  style={{ ...btn(true), fontSize: 12, opacity: archiveSelected.size === 0 ? 0.4 : 1 }}
+                >
+                  Archive {archiveSelected.size > 0 ? `(${archiveSelected.size})` : ""}
+                </button>
+                <button onClick={() => { setArchiveSelecting(false); setArchiveSelected(new Set()); }} style={{ ...btn(false), fontSize: 12 }}>Cancel</button>
+              </>
+            )}
           </div>
         </div>
 
         {filteredIdeas.length === 0 ? (
           <div style={{ ...card, textAlign: "center", padding: "44px 24px", color: "var(--textMuted)" }}>
-            {assessments.length ? "No ideas match your search." : "No completed assessments yet. Start from the Queue tab."}
+            {logAssessments.length ? "No ideas match your search." : showArchived ? "No archived assessments." : "No completed assessments yet. Start from the Queue tab."}
           </div>
         ) : (
           <div style={{ overflowX: "auto" }}>
@@ -2377,21 +2435,32 @@ ${ctx.slice(0, 3500)}`;
                         {/* Idea name cell spans all assessor rows; admin gets a clear button */}
                         {idx === 0 ? (
                           <td style={{ ...tdIdeaStyle, verticalAlign: "middle" }} rowSpan={list.length} title={ideaName}>
-                            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                              <span>{ideaName}</span>
-                              {isSuperAdmin && ideaComplete[ideaName] && (
+                            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                              {!showArchived && archiveSelecting && (
+                                <input
+                                  type="checkbox"
+                                  checked={archiveSelected.has(ideaName)}
+                                  onChange={() => {
+                                    setArchiveSelected((prev) => {
+                                      const next = new Set(prev);
+                                      if (next.has(ideaName)) next.delete(ideaName);
+                                      else next.add(ideaName);
+                                      return next;
+                                    });
+                                  }}
+                                  style={{ cursor: "pointer", width: 15, height: 15, flexShrink: 0 }}
+                                />
+                              )}
+                              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block", minWidth: 0, flex: 1 }}>{ideaName}</span>
+                              {showArchived && isSuperAdmin && (
                                 <button
                                   onClick={async () => {
-                                    const ok = await confirmDialog({
-                                      title: "Archive assessments?",
-                                      message: `All assessments for "${ideaName}" will be archived and hidden from the active log. You can unarchive them later.`,
-                                      confirmLabel: "Archive", tone: "default",
-                                    });
-                                    if (ok) await archiveIdeaMut({ ideaName });
+                                    await unarchiveIdeaMut({ ideaName });
+                                    toastSuccess("Unarchived", `"${ideaName}" restored to the active log.`);
                                   }}
-                                  style={{ background: "none", border: "1px solid var(--border)", borderRadius: 5, padding: "2px 8px", fontSize: 10, color: "var(--accent)", cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
+                                  style={{ ...btn(false), fontSize: 11, padding: "2px 8px", flexShrink: 0, whiteSpace: "nowrap" }}
                                 >
-                                  Archive
+                                  Unarchive
                                 </button>
                               )}
                             </div>
