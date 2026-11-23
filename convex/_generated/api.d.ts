@@ -10,6 +10,7 @@
 
 import type * as actions from "../actions.js";
 import type * as activity from "../activity.js";
+import type * as analyst from "../analyst.js";
 import type * as appConfig from "../appConfig.js";
 import type * as approvalKey from "../approvalKey.js";
 import type * as approvals from "../approvals.js";
@@ -24,12 +25,15 @@ import type * as assessorNames from "../assessorNames.js";
 import type * as auth from "../auth.js";
 import type * as authz from "../authz.js";
 import type * as automations from "../automations.js";
+import type * as benchmarksEngine from "../benchmarksEngine.js";
+import type * as biDashboards from "../biDashboards.js";
 import type * as broadcast from "../broadcast.js";
 import type * as calendarInvite from "../calendarInvite.js";
 import type * as capitalCalls from "../capitalCalls.js";
 import type * as commitments from "../commitments.js";
 import type * as contacts from "../contacts.js";
 import type * as crons from "../crons.js";
+import type * as dataCollection from "../dataCollection.js";
 import type * as decisions from "../decisions.js";
 import type * as developer from "../developer.js";
 import type * as diligence from "../diligence.js";
@@ -46,6 +50,7 @@ import type * as engagements from "../engagements.js";
 import type * as engine from "../engine.js";
 import type * as events from "../events.js";
 import type * as fieldDefs from "../fieldDefs.js";
+import type * as firecrawl from "../firecrawl.js";
 import type * as fundMath from "../fundMath.js";
 import type * as fundraising from "../fundraising.js";
 import type * as funds from "../funds.js";
@@ -74,6 +79,7 @@ import type * as notifications from "../notifications.js";
 import type * as organizations from "../organizations.js";
 import type * as permissionCatalog from "../permissionCatalog.js";
 import type * as portfolio from "../portfolio.js";
+import type * as projectTasks from "../projectTasks.js";
 import type * as reportPacks from "../reportPacks.js";
 import type * as reportPacksLib from "../reportPacksLib.js";
 import type * as reportSend from "../reportSend.js";
@@ -83,6 +89,8 @@ import type * as reportingCalendarLib from "../reportingCalendarLib.js";
 import type * as reportingNotify from "../reportingNotify.js";
 import type * as reportsData from "../reportsData.js";
 import type * as research from "../research.js";
+import type * as riskWorkspace from "../riskWorkspace.js";
+import type * as scouter from "../scouter.js";
 import type * as search from "../search.js";
 import type * as seed from "../seed.js";
 import type * as seedOps from "../seedOps.js";
@@ -95,6 +103,7 @@ import type * as uploadedFiles from "../uploadedFiles.js";
 import type * as userInvites from "../userInvites.js";
 import type * as userProfiles from "../userProfiles.js";
 import type * as userRoles from "../userRoles.js";
+import type * as webResearch from "../webResearch.js";
 import type * as workload from "../workload.js";
 
 import type {
@@ -106,6 +115,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   actions: typeof actions;
   activity: typeof activity;
+  analyst: typeof analyst;
   appConfig: typeof appConfig;
   approvalKey: typeof approvalKey;
   approvals: typeof approvals;
@@ -120,12 +130,15 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   authz: typeof authz;
   automations: typeof automations;
+  benchmarksEngine: typeof benchmarksEngine;
+  biDashboards: typeof biDashboards;
   broadcast: typeof broadcast;
   calendarInvite: typeof calendarInvite;
   capitalCalls: typeof capitalCalls;
   commitments: typeof commitments;
   contacts: typeof contacts;
   crons: typeof crons;
+  dataCollection: typeof dataCollection;
   decisions: typeof decisions;
   developer: typeof developer;
   diligence: typeof diligence;
@@ -142,6 +155,7 @@ declare const fullApi: ApiFromModules<{
   engine: typeof engine;
   events: typeof events;
   fieldDefs: typeof fieldDefs;
+  firecrawl: typeof firecrawl;
   fundMath: typeof fundMath;
   fundraising: typeof fundraising;
   funds: typeof funds;
@@ -170,6 +184,7 @@ declare const fullApi: ApiFromModules<{
   organizations: typeof organizations;
   permissionCatalog: typeof permissionCatalog;
   portfolio: typeof portfolio;
+  projectTasks: typeof projectTasks;
   reportPacks: typeof reportPacks;
   reportPacksLib: typeof reportPacksLib;
   reportSend: typeof reportSend;
@@ -179,6 +194,8 @@ declare const fullApi: ApiFromModules<{
   reportingNotify: typeof reportingNotify;
   reportsData: typeof reportsData;
   research: typeof research;
+  riskWorkspace: typeof riskWorkspace;
+  scouter: typeof scouter;
   search: typeof search;
   seed: typeof seed;
   seedOps: typeof seedOps;
@@ -191,6 +208,7 @@ declare const fullApi: ApiFromModules<{
   userInvites: typeof userInvites;
   userProfiles: typeof userProfiles;
   userRoles: typeof userRoles;
+  webResearch: typeof webResearch;
   workload: typeof workload;
 }>;
 

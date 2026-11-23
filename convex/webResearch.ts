@@ -22,7 +22,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 
-export const RESEARCH_MODEL = "claude-opus-5-5";
+export const RESEARCH_MODEL = "claude-haiku-5-5";
 
 export type WebSource = { url: string; title?: string; pageAge?: string };
 
@@ -67,13 +67,16 @@ export async function webResearch<T = unknown>(opts: WebResearchOptions): Promis
   const client = opts.client ?? (apiKey ? new Anthropic({ apiKey }) : null);
   if (!client) throw new Error("AI research is not configured yet (ANTHROPIC_KEY is not set on the Convex deployment).");
 
-  const tool: Record<string, unknown> = {
-    type: "web_search_20260209",
-    name: "web_search",
-    max_uses: opts.maxSearches ?? 6,
-    ...(opts.allowedDomains?.length ? { allowed_domains: opts.allowedDomains } : {}),
-    ...(!opts.allowedDomains?.length && opts.blockedDomains?.length ? { blocked_domains: opts.blockedDomains } : {}),
-  };
+  const useSearch = (opts.maxSearches ?? 6) > 0;
+  const tools: Record<string, unknown>[] = useSearch
+    ? [{
+        type: "web_search_20250305",
+        name: "web_search",
+        max_uses: opts.maxSearches ?? 6,
+        ...(opts.allowedDomains?.length ? { allowed_domains: opts.allowedDomains } : {}),
+        ...(!opts.allowedDomains?.length && opts.blockedDomains?.length ? { blocked_domains: opts.blockedDomains } : {}),
+      }]
+    : [];
 
   const messages: any[] = [{ role: "user", content: opts.prompt }];
   const sources = new Map<string, WebSource>();
@@ -84,12 +87,10 @@ export async function webResearch<T = unknown>(opts: WebResearchOptions): Promis
     response = await client.beta.messages.create({
       model: RESEARCH_MODEL,
       max_tokens: opts.maxTokens ?? 16000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
       thinking: { type: "adaptive" },
       output_config: { effort: opts.effort ?? "medium", format: { type: "json_schema", schema: opts.schema } },
       system: opts.system,
-      tools: [tool],
+      ...(tools.length ? { tools } : {}),
       messages,
     } as any);
     collectSources(response.content, sources);

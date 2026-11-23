@@ -79,6 +79,7 @@ const FundraisingPipeline = React.lazy(() => import("./components/FundraisingPip
 const ContactsView        = React.lazy(() => import("./components/ContactsView.jsx"));
 const AiDock              = React.lazy(() => import("./components/AiDock.jsx"));
 const WorkloadView        = React.lazy(() => import("./components/WorkloadView.jsx"));
+const ProjectsView        = React.lazy(() => import("./components/ProjectsView.jsx"));
 const CustomFieldsAdmin   = React.lazy(() => import("./components/CustomFieldsAdmin.jsx"));
 const MPRView             = React.lazy(() => import("./components/MPRView.jsx"));
 const AppConfig           = React.lazy(() => import("./components/AppConfig.jsx"));
@@ -95,6 +96,11 @@ const ApprovalsView           = React.lazy(() => import("./components/ApprovalsV
 const ReportingCalendarView   = React.lazy(() => import("./components/ReportingCalendarView.jsx"));
 const ReportPacksView         = React.lazy(() => import("./components/ReportPacksView.jsx"));
 const LPProfilesView          = React.lazy(() => import("./components/LPProfilesView.jsx"));
+const ScouterView             = React.lazy(() => import("./components/ScouterView.jsx"));
+const BenchmarksView          = React.lazy(() => import("./components/BenchmarksView.jsx"));
+const DataCollectionView      = React.lazy(() => import("./components/DataCollectionView.jsx"));
+const AnalystView             = React.lazy(() => import("./components/AnalystView.jsx"));
+const DashboardsView          = React.lazy(() => import("./components/DashboardsView.jsx"));
 
 // ── CONSTANTS ──────────────────────────────────────────────────────────────────
 
@@ -141,6 +147,11 @@ const VIEW_LABELS = {
   calendar:    "Reporting Calendar",
   packs:       "Report Packs",
   lpprofiles:  "LP Profiles & Newsletter",
+  scouter:         "Idea Scouter",
+  benchmarks:      "Benchmarks",
+  datacollection:  "Data Collection",
+  analyst:         "AI Analyst",
+  dashboards:      "Dashboards",
   profile:     "My Profile",
 };
 
@@ -1156,6 +1167,8 @@ export default function App() {
             onOpenContact={(id) => { setFocusContact(id); navTo("contacts"); }}
           />
         );
+      case "projects":
+        return <ProjectsView portfolio={portfolio} isMobile={isMobile} />;
       case "pipeline":
         return (
           <PipelineView
@@ -1227,6 +1240,16 @@ export default function App() {
         return <LPProfilesView canManage={canAccess("reports.manage")} canExport={canAccess("reports.export")} />;
       case "automations":
         return isAdmin ? <AutomationsView /> : null;
+      case "scouter":
+        return <ScouterView isMobile={isMobile} />;
+      case "benchmarks":
+        return <BenchmarksView isMobile={isMobile} />;
+      case "datacollection":
+        return <DataCollectionView portfolio={portfolio} isMobile={isMobile} />;
+      case "analyst":
+        return <AnalystView portfolio={portfolio} isMobile={isMobile} />;
+      case "dashboards":
+        return <DashboardsView isMobile={isMobile} />;
       default:
         return null;
     }

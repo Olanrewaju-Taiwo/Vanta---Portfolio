@@ -24,7 +24,7 @@ import { allowedTiers, canReadTier } from "./documentAccess";
 import { locationLabel } from "./docChunker";
 import { accessMember } from "./documentAccessMember";
 
-export const MODEL = "claude-opus-5-5";
+export const MODEL = "claude-haiku-5-5";
 const PER_TIER_RESULTS = 8;
 const MAX_SOURCES = 12;
 const RATE_LIMIT_PER_MINUTE = 10;
@@ -216,9 +216,6 @@ export const ask = action({
     const response = await client.beta.messages.create({
       model: MODEL,
       max_tokens: 4000,
-      // On a policy decline the API re-runs the request on a fallback model.
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
       thinking: { type: "adaptive" },
       output_config: { effort: "medium", format: { type: "json_schema", schema: ANSWER_SCHEMA } },
       system: SYSTEM,

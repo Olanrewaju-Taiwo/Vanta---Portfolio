@@ -9,3 +9,6 @@ dist/
 
 # Python bytecode (api/*.py extraction function, uv test runs)
 __pycache__/
+
+# Reva Intelligence reference clone (read-only, not part of Vanta)
+Reva-Intelligence/

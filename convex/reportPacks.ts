@@ -42,7 +42,7 @@ import {
 } from "./reportPacksLib";
 import { loadDocumentSummaries, loadMetricRows, loadVentures } from "./reportsData";
 
-export const MODEL = "claude-opus-5-5";
+export const MODEL = "claude-haiku-5-5";
 
 const packTypeArg = v.union(v.literal("mpr"), v.literal("board"));
 
@@ -162,8 +162,6 @@ async function writeNarrative(system: string, user: string): Promise<{ output: u
   const response = await client.beta.messages.create({
     model: MODEL,
     max_tokens: 8000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
     thinking: { type: "adaptive" },
     output_config: { effort: "medium", format: { type: "json_schema", schema: NARRATIVE_SCHEMA } },
     system,
