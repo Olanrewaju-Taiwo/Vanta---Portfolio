@@ -279,6 +279,7 @@ export default function AssessmentHub({
     quarter: logQuarter === "All" ? undefined : Number(logQuarter),
   });
   const cvxAllAssessments = useQuery(api.assessments.list, {});
+  const cvxAllWithArchived = useQuery(api.assessments.list, { includeArchived: true });
   const periodInfo        = useQuery(api.assessments.periods) ?? { years: [], byYear: {}, undated: 0, total: 0 };
   const importAssessments = useMutation(api.assessments.importBatch);
   const cvxUsers          = useQuery(api.userRoles.listAssessors, canViewAssessment ? {} : "skip");
@@ -286,8 +287,8 @@ export default function AssessmentHub({
   const currentMembership = useQuery(api.userRoles.getCurrentRole);
   const cvxQueueItems     = useQuery(api.assessQueue.list) ?? [];
   const saveAssessmentMut    = useMutation(api.assessments.save);
-  const clearByIdeaMut       = useMutation(api.assessments.clearByIdea);
-  const clearAllAssessments  = useMutation(api.assessments.clearAll);
+  const archiveIdeaMut       = useMutation(api.assessments.archiveIdea);
+  const unarchiveIdeaMut     = useMutation(api.assessments.unarchiveIdea);
   const uploadUrlMut         = useMutation(api.assessQueue.generateUploadUrl);
   const addFromIntakeMut     = useMutation(api.portfolio.addFromIntake);
   const pushToMondayAct      = useAction(api.mondayPush.pushEntry);
@@ -300,6 +301,13 @@ export default function AssessmentHub({
 
   const assessments       = cvxAssessments ?? [];
   const allAssessments    = useMemo(() => cvxAllAssessments ?? [], [cvxAllAssessments]);
+  const ideaComplete      = useMemo(() => {
+    const map = {};
+    [...portfolio, ...cvxQueueItems].forEach((item) => {
+      if (item.assessmentComplete) map[item.name] = true;
+    });
+    return map;
+  }, [portfolio, cvxQueueItems]);
 
   const cvxAssessorsFromRoles = useMemo(() => {
     const list = [];
@@ -352,6 +360,10 @@ export default function AssessmentHub({
   const [logSort,      setLogSort]      = useState("recent");
   const [nodeFilter,   setNodeFilter]   = useState("All");
   const [logScoreType, setLogScoreType] = useState("human");
+
+  // Export picker state
+  const [showExportPicker, setShowExportPicker] = useState(false);
+  const [exportSelected, setExportSelected] = useState(new Set());
 
   // Assessment guide drawer
   const [showGuide,   setShowGuide]   = useState(false);
@@ -526,6 +538,39 @@ export default function AssessmentHub({
     setSubView("assess");
   };
 
+  const editAssessment = (record) => {
+    const idea = [...portfolio, ...cvxQueueItems].find(
+      (p) => (p.name || "").trim().toLowerCase() === (record.ideaName || "").trim().toLowerCase()
+    ) || { name: record.ideaName };
+    const humanScores = {};
+    ASSESS_CRITERIA.forEach((c) => {
+      const cr = (record.criteria || {})[c.key] || {};
+      humanScores[c.key] = {
+        score: cr.humanScore ?? cr.aiScore ?? 0,
+        action: cr.humanScore != null ? "manual" : null,
+        reason: cr.reason || "",
+        rationale: cr.rationale || "",
+      };
+    });
+    setAssessing({
+      idea,
+      manualMode: record.assessmentType === "manual",
+      assessorName: record.assessorName || sessionAssessorName,
+      assessorRole: "",
+      aiResult: record.aiResult || null,
+      aiTotal: record.aiTotal || 0,
+      tldr: record.tldr || null,
+      humanScores,
+      overallComments: record.overallComments || "",
+      keyStrengths: record.keyStrengths || [],
+      keyRisks: record.keyRisks || [],
+      editingKey: record.key,
+    });
+    setAiErr("");
+    setSubmitOk("");
+    setSubView("assess");
+  };
+
   // ── Run AI pre-score ───────────────────────────────────────────────────────
   /**
    * Sends the idea context to Claude and populates the humanScores with the
@@ -547,11 +592,9 @@ export default function AssessmentHub({
       idea.additional || "",
     ].filter(Boolean).join("\n\n");
 
-    const prompt = `You are a strict African venture capital analyst evaluating a business idea for Trium Limited, a Nigerian venture studio. Most ideas should score C or D. A* is extremely rare. Penalise vagueness, hype, saturation, copy-paste Western models, and poor Nigeria/Africa realism.
-
-Idea Name: "${idea.name || "Unnamed"}"
-Context:
-${ctx.slice(0, 3500)}
+    const systemPrompt = [{
+      type: "text",
+      text: `You are a strict African venture capital analyst evaluating business ideas for Trium Limited, a Nigerian venture studio. Most ideas should score C or D. A* is extremely rare. Penalise vagueness, hype, saturation, copy-paste Western models, and poor Nigeria/Africa realism.
 
 Score across exactly 7 criteria. Each score must be an integer within the allowed range.
 
@@ -577,10 +620,16 @@ Reply ONLY with valid JSON (no markdown):
     "monetization": "<1-2 sentence summary of the monetization model>",
     "competitors": "<1-2 sentence summary of similar solutions and how this differs>"
   }
-}`;
+}`,
+      cache_control: { type: "ephemeral" },
+    }];
+
+    const prompt = `Idea Name: "${idea.name || "Unnamed"}"
+Context:
+${ctx.slice(0, 3500)}`;
 
     try {
-      const text = await callClaude(prompt, 2048);
+      const text = await callClaude(prompt, 2048, { system: systemPrompt });
       const data = parseJSON(text);
       const aiTotal = ASSESS_CRITERIA.reduce(
         (s, c) => s + (data.criteria?.[c.key]?.score || 0), 0
@@ -635,7 +684,7 @@ Reply ONLY with valid JSON (no markdown):
     const humanTotal = ASSESS_CRITERIA.reduce((s, c) => s + (humanScores[c.key]?.score ?? 0), 0);
 
     const entry = {
-      key:       "asmnt_" + Date.now(),
+      key:       assessing.editingKey || ("asmnt_" + Date.now()),
       ideaName:  idea.name,
       submitter: idea.submitter || idea.lead || "—",
       sector:    idea.sector || "—",
@@ -688,14 +737,28 @@ Reply ONLY with valid JSON (no markdown):
    * @param {"human"|"ai"} scoreType
    * @returns {Array<Array>}
    */
-  const exportXLSX = () => {
-    if (!allAssessments.length) return;
+  const openExportPicker = () => {
+    const all = cvxAllWithArchived ?? [];
+    if (!all.length) return;
+    const ideaNames = [...new Set(all.map((a) => a.ideaName))];
+    const recentFirst = ideaNames.sort((a, b) => {
+      const aMax = Math.max(...all.filter((r) => r.ideaName === a).map((r) => r._creationTime || 0));
+      const bMax = Math.max(...all.filter((r) => r.ideaName === b).map((r) => r._creationTime || 0));
+      return bMax - aMax;
+    });
+    setExportSelected(new Set(recentFirst.filter((name) => !all.find((r) => r.ideaName === name && r.archived))));
+    setShowExportPicker(true);
+  };
+
+  const exportXLSX = (selectedIdeas) => {
+    const sourceAssessments = (cvxAllWithArchived ?? []).filter((a) => selectedIdeas.has(a.ideaName));
+    if (!sourceAssessments.length) return;
     const headersTop = ["S/N", "Name of Idea", "Link to Idea", "Sector", "Full Name of Assessor", "Role of Assessor", "Assessment Date", "", "ASSESSMENT CRITERIA", "", "", "", "", "", "", "SCORING", "", "", "", "Assessor's Comments"];
     const headersSub = ["", "", "", "", "", "", "", "", ...ASSESS_CRITERIA.map((c) => `${c.label} [${c.weight}]`), "Total Score (100)", "Individual Rating", "AVG.\nScore", "AVG.\nRating", ""];
     const aoa = [headersTop, headersSub];
     const wb = XLSX.utils.book_new();
     const byIdea = new Map();
-    const allLatestRows = latestAssessmentRows(allAssessments, (name) =>
+    const allLatestRows = latestAssessmentRows(sourceAssessments, (name) =>
       canonicalAssessorName(name).toLowerCase()
     );
     for (const a of allLatestRows) {
@@ -711,7 +774,7 @@ Reply ONLY with valid JSON (no markdown):
       { s: { r: 0, c: 15 }, e: { r: 0, c: 18 } },
     ];
     const averages = new Map([...averageScoresByIdea(
-      allAssessments,
+      sourceAssessments,
       (name) => canonicalAssessorName(name).toLowerCase(),
     )].map(([name, average]) => [
       name,
@@ -2215,24 +2278,7 @@ Reply ONLY with valid JSON (no markdown):
                 </button>
               </>
             )}
-            <button onClick={exportXLSX} disabled={!allAssessments.length} style={{ ...btn(true), opacity: allAssessments.length ? 1 : 0.4 }}>↓ Export Excel</button>
-            {canManageAssessment && assessments.length > 0 && (
-              <button
-                onClick={async () => {
-                  const ok = await confirmDialog({
-                    title: "Clear all assessments?",
-                    message: `All ${assessments.length} assessment record${assessments.length > 1 ? "s" : ""} will be permanently deleted. This cannot be undone.`,
-                    confirmLabel: "Clear all", tone: "danger",
-                  });
-                  if (!ok) return;
-                  await clearAllAssessments();
-                  setSubmitOk("");
-                }}
-                style={{ ...btn(false), fontSize: 13, padding: "7px 16px", color: "var(--danger)", border: "1px solid var(--dangerBorder)" }}
-              >
-                ✕ Clear All Assessments
-              </button>
-            )}
+            <button onClick={openExportPicker} disabled={!(cvxAllWithArchived ?? []).length} style={{ ...btn(true), opacity: (cvxAllWithArchived ?? []).length ? 1 : 0.4 }}>↓ Export Excel</button>
           </div>
         </div>
 
@@ -2277,29 +2323,39 @@ Reply ONLY with valid JSON (no markdown):
                           <td style={{ ...tdIdeaStyle, verticalAlign: "middle" }} rowSpan={list.length} title={ideaName}>
                             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                               <span>{ideaName}</span>
-                              {canManageAssessment && (
+                              {isSuperAdmin && ideaComplete[ideaName] && (
                                 <button
                                   onClick={async () => {
                                     const ok = await confirmDialog({
-                                      title: "Clear assessments?",
-                                      message: `All assessments for "${ideaName}" will be permanently deleted.`,
-                                      confirmLabel: "Clear", tone: "danger",
+                                      title: "Archive assessments?",
+                                      message: `All assessments for "${ideaName}" will be archived and hidden from the active log. You can unarchive them later.`,
+                                      confirmLabel: "Archive", tone: "default",
                                     });
-                                    if (ok) await clearByIdeaMut({ ideaName });
+                                    if (ok) await archiveIdeaMut({ ideaName });
                                   }}
-                                  style={{ background: "none", border: "1px solid var(--dangerBorder)", borderRadius: 5, padding: "2px 8px", fontSize: 10, color: "var(--danger)", cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
+                                  style={{ background: "none", border: "1px solid var(--border)", borderRadius: 5, padding: "2px 8px", fontSize: 10, color: "var(--accent)", cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
                                 >
-                                  ✕ Clear
+                                  Archive
                                 </button>
                               )}
                             </div>
                           </td>
                         ) : null}
                         <td style={tdAssessorStyle}>
-                          {assessorName}
-                          {a?.assessmentType === "manual" && (
-                            <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, background: "var(--accentBg)", color: "var(--accent)", padding: "1px 6px", borderRadius: 8 }}>Manual</span>
-                          )}
+                          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                            {assessorName}
+                            {a?.assessmentType === "manual" && (
+                              <span style={{ fontSize: 10, fontWeight: 700, background: "var(--accentBg)", color: "var(--accent)", padding: "1px 6px", borderRadius: 8 }}>Manual</span>
+                            )}
+                            {a && canonicalAssessorName(a.assessorName).toLowerCase() === sessionAssessorName.toLowerCase() && (
+                              <button
+                                onClick={() => editAssessment(a)}
+                                style={{ background: "none", border: "1px solid var(--border)", borderRadius: 5, padding: "1px 6px", fontSize: 10, color: "var(--accent)", cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
+                              >
+                                Edit
+                              </button>
+                            )}
+                          </div>
                         </td>
                         {ASSESS_CRITERIA.map((c) => {
                           const cr    = a ? ((a.criteria || {})[c.key] || {}) : null;
@@ -2503,6 +2559,60 @@ Reply ONLY with valid JSON (no markdown):
       {subView === "log"      && renderLog()}
       {subView === "progress" && (canManageAssessment || canAssess || isAdmin) && renderProgress()}
       {subView === "remind"   && (canSendReminders || canManageAssessment || isAdmin || canAssess) && renderRemind()}
+
+      {showExportPicker && (() => {
+        const all = cvxAllWithArchived ?? [];
+        const ideaNames = [...new Set(all.map((a) => a.ideaName))];
+        const recentFirst = ideaNames.sort((a, b) => {
+          const aMax = Math.max(...all.filter((r) => r.ideaName === a).map((r) => r._creationTime || 0));
+          const bMax = Math.max(...all.filter((r) => r.ideaName === b).map((r) => r._creationTime || 0));
+          return bMax - aMax;
+        });
+        const archivedIdeas = new Set(all.filter((r) => r.archived).map((r) => r.ideaName));
+        return (
+          <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center" }} onClick={() => setShowExportPicker(false)}>
+            <div style={{ background: "var(--card)", borderRadius: 12, padding: 24, maxWidth: 480, width: "90%", maxHeight: "80vh", display: "flex", flexDirection: "column", boxShadow: "0 8px 32px rgba(0,0,0,0.25)" }} onClick={(e) => e.stopPropagation()}>
+              <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>Select Initiatives to Export</h3>
+              <p style={{ margin: "0 0 16px", fontSize: 13, color: "var(--textMuted)" }}>Recently assessed are pre-selected. Archived initiatives are marked.</p>
+              <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+                <button onClick={() => setExportSelected(new Set(recentFirst))} style={{ fontSize: 12, padding: "4px 10px", borderRadius: 6, border: "1px solid var(--border)", background: "var(--pageBg)", cursor: "pointer", fontFamily: "inherit", color: "var(--text)" }}>Select All</button>
+                <button onClick={() => setExportSelected(new Set())} style={{ fontSize: 12, padding: "4px 10px", borderRadius: 6, border: "1px solid var(--border)", background: "var(--pageBg)", cursor: "pointer", fontFamily: "inherit", color: "var(--text)" }}>Deselect All</button>
+              </div>
+              <div style={{ overflow: "auto", flex: 1, border: "1px solid var(--border)", borderRadius: 8, padding: 4 }}>
+                {recentFirst.map((name) => (
+                  <label key={name} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 8px", cursor: "pointer", borderRadius: 6, fontSize: 13, background: exportSelected.has(name) ? "var(--accentBg)" : "transparent" }}>
+                    <input
+                      type="checkbox"
+                      checked={exportSelected.has(name)}
+                      onChange={() => {
+                        setExportSelected((prev) => {
+                          const next = new Set(prev);
+                          next.has(name) ? next.delete(name) : next.add(name);
+                          return next;
+                        });
+                      }}
+                    />
+                    <span style={{ flex: 1 }}>{name}</span>
+                    {archivedIdeas.has(name) && (
+                      <span style={{ fontSize: 10, fontWeight: 700, background: "var(--pageBg)", color: "var(--textMuted)", padding: "1px 6px", borderRadius: 8, border: "1px solid var(--border)" }}>Archived</span>
+                    )}
+                  </label>
+                ))}
+              </div>
+              <div style={{ display: "flex", gap: 8, marginTop: 16, justifyContent: "flex-end" }}>
+                <button onClick={() => setShowExportPicker(false)} style={{ fontSize: 13, padding: "8px 16px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--pageBg)", cursor: "pointer", fontFamily: "inherit", color: "var(--text)" }}>Cancel</button>
+                <button
+                  disabled={exportSelected.size === 0}
+                  onClick={() => { exportXLSX(exportSelected); setShowExportPicker(false); }}
+                  style={{ fontSize: 13, padding: "8px 16px", borderRadius: 8, border: "none", background: "var(--accent)", color: "#fff", cursor: exportSelected.size ? "pointer" : "not-allowed", fontFamily: "inherit", fontWeight: 600, opacity: exportSelected.size ? 1 : 0.5 }}
+                >
+                  Export {exportSelected.size} Initiative{exportSelected.size !== 1 ? "s" : ""}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

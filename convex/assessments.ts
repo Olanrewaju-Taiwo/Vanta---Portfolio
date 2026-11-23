@@ -153,13 +153,15 @@ export const list = query({
   args: {
     year:    v.optional(v.number()),
     quarter: v.optional(v.number()),
+    includeArchived: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     await requirePermission(ctx, "assess.view");
     const rows = await ctx.db.query("assessments").order("desc").collect();
     return rows.filter((r) =>
       (args.year === undefined || r.periodYear === args.year) &&
-      (args.quarter === undefined || r.periodQuarter === args.quarter))
+      (args.quarter === undefined || r.periodQuarter === args.quarter) &&
+      (args.includeArchived || !r.archived))
       .map((r) => ({ ...r, assessorName: canonicalAssessorName(r.assessorName) }));
   },
 });
@@ -435,17 +437,25 @@ export const save = mutation({
       .query("assessments")
       .withIndex("by_key", (q) => q.eq("key", args.key))
       .first();
-    if (!existing) {
-      const idea = await ctx.db.query("portfolio").withIndex("by_name", (q) => q.eq("name", args.ideaName)).first();
-      const queued = await ctx.db.query("assessQueue").withIndex("by_name", (q) => q.eq("name", args.ideaName)).first();
-      if (idea?.assessmentComplete || queued?.assessmentComplete) throw new Error("This assessment has already been marked complete.");
+    const idea = await ctx.db.query("portfolio").withIndex("by_name", (q) => q.eq("name", args.ideaName)).first();
+    const queued = await ctx.db.query("assessQueue").withIndex("by_name", (q) => q.eq("name", args.ideaName)).first();
+    assertRationales(args.criteria);
+    if (existing) {
+      const isOwn = existing.assessorEmail === email || existing.assessorName === assessorName;
+      if (!isOwn && membership?.role !== "superAdmin") {
+        throw new Error("You can only edit your own assessment.");
+      }
+      await ctx.db.patch(existing._id, {
+        ...args,
+        assessorName: isOwn ? assessorName : existing.assessorName,
+        assessorEmail: isOwn ? (email || undefined) : existing.assessorEmail,
+        ...derivePeriod(args.date),
+      });
+      await updateIdeaAverage(ctx, args.ideaName);
+    } else {
       if (!idea?.assessmentSelected && !queued?.assessmentSelected && membership?.role !== "superAdmin") {
         throw new Error("This idea has not been released for assessment yet.");
       }
-      // Derived here as well as on import, so an assessment scored in the app
-      // is filterable by period on the same terms as imported history. A field
-      // populated on only one of two write paths is a filter that quietly
-      // omits half the data.
       await ctx.db.insert("assessments", {
         ...args,
         assessorName,
@@ -601,5 +611,50 @@ export const clearAll = mutation({
     await requirePermission(ctx, "assess.manage");
     const all = await ctx.db.query("assessments").collect();
     await Promise.all(all.map((a) => ctx.db.delete(a._id)));
+  },
+});
+
+export const archiveIdea = mutation({
+  args: { ideaName: v.string() },
+  handler: async (ctx, args) => {
+    await requireSuperAdmin(ctx);
+    const records = await ctx.db
+      .query("assessments")
+      .withIndex("by_idea", (q) => q.eq("ideaName", args.ideaName))
+      .collect();
+    if (records.length === 0) throw new Error("No assessments found for this idea.");
+    const user = await ctx.auth.getUserIdentity();
+    const now = Date.now();
+    await Promise.all(
+      records.map((r) =>
+        ctx.db.patch(r._id, {
+          archived: true,
+          archivedAt: now,
+          archivedBy: user?.email || "unknown",
+        })
+      )
+    );
+    return { archived: records.length };
+  },
+});
+
+export const unarchiveIdea = mutation({
+  args: { ideaName: v.string() },
+  handler: async (ctx, args) => {
+    await requireSuperAdmin(ctx);
+    const records = await ctx.db
+      .query("assessments")
+      .withIndex("by_idea", (q) => q.eq("ideaName", args.ideaName))
+      .collect();
+    await Promise.all(
+      records.map((r) =>
+        ctx.db.patch(r._id, {
+          archived: false,
+          archivedAt: undefined,
+          archivedBy: undefined,
+        })
+      )
+    );
+    return { unarchived: records.length };
   },
 });

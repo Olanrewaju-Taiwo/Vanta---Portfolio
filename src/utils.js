@@ -203,15 +203,17 @@ export async function authFetch(url, options = {}) {
  * @param {number} maxTokens  — maximum tokens in the response (default 1200)
  * @returns {Promise<string>}
  */
-export async function callClaude(prompt, maxTokens = 1200) {
+export async function callClaude(prompt, maxTokens = 1200, opts = {}) {
+  const body = {
+    model: opts.model || "claude-sonnet-5",
+    max_tokens: maxTokens,
+    messages: [{ role: "user", content: prompt }],
+  };
+  if (opts.system) body.system = opts.system;
   const res = await authFetch("/api/claude", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: "claude-haiku-4-5-20251001",
-      max_tokens: maxTokens,
-      messages: [{ role: "user", content: prompt }],
-    }),
+    body: JSON.stringify(body),
   });
   let data;
   try {
