@@ -28,8 +28,14 @@ type CriterionEntry = {
 /** The assessor's written comment for one criterion, trimmed. */
 export function criterionComment(entry: CriterionEntry | null | undefined): string {
   if (!entry) return "";
-  const text = entry.action === "manual" ? entry.rationale : entry.reason;
-  return typeof text === "string" ? text.trim() : "";
+  if (entry.action === "manual") {
+    const t = entry.rationale;
+    return typeof t === "string" ? t.trim() : "";
+  }
+  const reason = typeof entry.reason === "string" ? entry.reason.trim() : "";
+  if (reason) return reason;
+  const rationale = typeof entry.rationale === "string" ? entry.rationale.trim() : "";
+  return rationale;
 }
 
 /** Inline message for one criterion, or "" when its comment is long enough. */
