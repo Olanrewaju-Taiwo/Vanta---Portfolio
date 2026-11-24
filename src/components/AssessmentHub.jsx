@@ -615,7 +615,7 @@ ${ctx.slice(0, 3500)}`;
 
     let rawText = "";
     try {
-      rawText = await callClaude(prompt, 2048, { system: systemPrompt });
+      rawText = await callClaude(prompt, 4096, { system: systemPrompt });
       const data = parseJSON(rawText);
       const aiTotal = ASSESS_CRITERIA.reduce(
         (s, c) => s + (data.criteria?.[c.key]?.score || 0), 0
