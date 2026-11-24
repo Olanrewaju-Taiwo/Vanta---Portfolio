@@ -86,6 +86,40 @@ const ASSESS_CRITERIA = [
   ]},
 ];
 
+// ── DRAFT AUTO-SAVE ─────────────────────────────────────────────────────────
+const _draftKey = (ideaName, assessor) =>
+  `vanta_draft_${(ideaName || "").trim().toLowerCase()}_${(assessor || "").trim().toLowerCase()}`;
+
+function saveDraft(state) {
+  try {
+    if (!state?.idea?.name) return;
+    localStorage.setItem(_draftKey(state.idea.name, state.assessorName), JSON.stringify({
+      manualMode: state.manualMode,
+      humanScores: state.humanScores,
+      assessorName: state.assessorName,
+      assessorRole: state.assessorRole || "",
+      aiResult: state.aiResult,
+      aiTotal: state.aiTotal,
+      tldr: state.tldr,
+      overallComments: state.overallComments || "",
+      keyStrengths: state.keyStrengths || [],
+      keyRisks: state.keyRisks || [],
+      savedAt: Date.now(),
+    }));
+  } catch { /* localStorage unavailable */ }
+}
+
+function loadDraft(ideaName, assessor) {
+  try {
+    const raw = localStorage.getItem(_draftKey(ideaName, assessor));
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+}
+
+function clearDraft(ideaName, assessor) {
+  try { localStorage.removeItem(_draftKey(ideaName, assessor)); } catch {}
+}
+
 // ── GRADE HELPER ──��────────────────────────────────────────────────────────────
 
 /**
@@ -477,6 +511,13 @@ export default function AssessmentHub({
   );
   useEffect(() => { setLogPage(0); }, [logSearch, logYear, logQuarter, logSort]);
 
+  // Auto-save draft when assessor modifies scores/rationales
+  useEffect(() => {
+    if (!assessing?.aiResult && !assessing?.manualMode) return;
+    const t = setTimeout(() => saveDraft(assessing), 800);
+    return () => clearTimeout(t);
+  }, [assessing?.humanScores, assessing?.overallComments, assessing?.assessorRole]);
+
   // Aggregate stats for the Queue tab header — always shows remaining for this assessor
   const qCount = queueView === "all" ? allQueue.length : myQueue.length;
   const logCount = assessments.length;
@@ -508,6 +549,14 @@ export default function AssessmentHub({
       && canonicalAssessorName(a.assessorName).toLowerCase() === sessionAssessorName.toLowerCase()
     );
     if (existing) { editAssessment(existing); return; }
+    const draft = loadDraft(idea.name, sessionAssessorName);
+    if (draft?.aiResult) {
+      setAssessing({ ...draft, idea });
+      setAiErr("");
+      setSubmitOk("");
+      setSubView("assess");
+      return;
+    }
      setAssessing({
       idea, manualMode: false,
       humanScores: Object.fromEntries(
@@ -658,6 +707,17 @@ ${ctx.slice(0, 3500)}`;
         keyStrengths:    data.key_strengths || [],
         keyRisks:        data.key_risks || [],
       }));
+      saveDraft({
+        idea, manualMode: false,
+        assessorName: assessing.assessorName, assessorRole: assessing.assessorRole || "",
+        aiResult: data, aiTotal, tldr: data.tldr || null,
+        humanScores: Object.fromEntries(
+          ASSESS_CRITERIA.map((c) => [c.key, { score: data.criteria?.[c.key]?.score ?? 0, action: "accepted", reason: "", rationale: data.criteria?.[c.key]?.rationale || "" }])
+        ),
+        overallComments: data.overall_comments || "",
+        keyStrengths: data.key_strengths || [],
+        keyRisks: data.key_risks || [],
+      });
     } catch (e) {
       console.error("AI raw response:", rawText?.slice(0, 500));
       setAiErr("AI scoring failed: " + e.message);
@@ -732,6 +792,7 @@ ${ctx.slice(0, 3500)}`;
       return;
     }
 
+    clearDraft(idea.name, assessing.assessorName);
     setSubmitOk(
       `✓ Assessment saved · ${humanTotal}/100 · Grade ${getGrade(humanTotal).grade} — ${getGrade(humanTotal).label}`
     );
