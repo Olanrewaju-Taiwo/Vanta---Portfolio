@@ -705,11 +705,14 @@ ${ctx.slice(0, 3500)}`;
     };
 
     setSubmitting(true);
-    await saveAssessmentMut(entry);
-    // Idea stays in the queue — other assessors still need to score it.
-    // It disappears from THIS assessor's queue automatically (myAssessedIdeas filter).
-    // Admin uses "Mark Assessed" (portfolio items) or "Remove" (uploaded items)
-    // to close it out once all assessors are done.
+    try {
+      await saveAssessmentMut(entry);
+    } catch (e) {
+      console.error("Submit error:", e?.message || e);
+      toastError("Could not save assessment", friendlyError(e));
+      setSubmitting(false);
+      return;
+    }
 
     setSubmitOk(
       `✓ Assessment saved · ${humanTotal}/100 · Grade ${getGrade(humanTotal).grade} — ${getGrade(humanTotal).label}`
