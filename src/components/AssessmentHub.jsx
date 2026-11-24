@@ -504,6 +504,11 @@ export default function AssessmentHub({
    * before a method is chosen.
    */
    const openEntryPage = (idea) => {
+    const existing = allAssessments.find((a) =>
+      (a.ideaName || "").trim().toLowerCase() === (idea.name || "").trim().toLowerCase()
+      && canonicalAssessorName(a.assessorName).toLowerCase() === sessionAssessorName.toLowerCase()
+    );
+    if (existing) { editAssessment(existing); return; }
      setAssessing({
       idea, manualMode: false,
       humanScores: Object.fromEntries(
@@ -1306,7 +1311,14 @@ ${ctx.slice(0, 3500)}`;
                     {(idea.submitterName || idea.lead || idea.submitter) && <> · {idea.submitterName || idea.lead || idea.submitter}</>}
                   </div>
                 </div>
-                <button onClick={() => openEntryPage(idea)} style={{ ...btn(false), fontSize: 13, padding: "6px 14px" }}>
+                <button onClick={() => {
+                  const myRecord = allAssessments.find((a) =>
+                    (a.ideaName || "").trim().toLowerCase() === (idea.name || "").trim().toLowerCase()
+                    && canonicalAssessorName(a.assessorName).toLowerCase() === sessionAssessorName.toLowerCase()
+                  );
+                  if (myRecord) editAssessment(myRecord);
+                  else openEntryPage(idea);
+                }} style={{ ...btn(false), fontSize: 13, padding: "6px 14px" }}>
                   Review →
                 </button>
               </div>
