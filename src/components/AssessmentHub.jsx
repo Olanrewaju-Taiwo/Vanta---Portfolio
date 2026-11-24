@@ -616,8 +616,14 @@ ${ctx.slice(0, 3500)}`;
 
     let rawText = "";
     try {
-      rawText = await callClaude(prompt, 4096, { system: systemPrompt });
-      const data = parseJSON(rawText);
+      let data;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        rawText = await callClaude(prompt, 4096, { system: systemPrompt });
+        try { data = parseJSON(rawText); break; } catch (parseErr) {
+          if (attempt === 1) throw parseErr;
+          console.warn("AI parse retry after:", parseErr.message, rawText?.slice(0, 200));
+        }
+      }
       const aiTotal = ASSESS_CRITERIA.reduce(
         (s, c) => s + (data.criteria?.[c.key]?.score || 0), 0
       );
