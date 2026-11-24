@@ -600,14 +600,17 @@ export default function AssessmentHub({
       idea.additional || "",
     ].filter(Boolean).join("\n\n");
 
+    const criteriaSchema = ASSESS_CRITERIA.map(
+      (c) => `"${c.key}":{"score":"INT_0_${c.weight}","rationale":"STRING"}`
+    ).join(",");
     const systemPrompt = `You are a strict African venture capital analyst evaluating business ideas for Trium Limited, a Nigerian venture studio. Most ideas should score C or D. A* is extremely rare. Penalise vagueness, hype, saturation, copy-paste Western models, and poor Nigeria/Africa realism.
 
-Score across exactly 7 criteria. Each score must be an integer within the allowed range.
+Score across exactly ${ASSESS_CRITERIA.length} criteria. Each score must be an integer within the allowed range.
 
 You MUST reply with ONLY a single valid JSON object. No markdown, no code fences, no comments, no extra text before or after the JSON. Every string value must use double quotes and must not contain unescaped newlines or special characters.
 
 JSON schema:
-{"criteria":{"strategic_alignment":{"score":INT_0_20,"rationale":"STRING"},"customer_problem":{"score":INT_0_20,"rationale":"STRING"},"market_opportunity":{"score":INT_0_15,"rationale":"STRING"},"differentiation":{"score":INT_0_15,"rationale":"STRING"},"sustainable_advantage":{"score":INT_0_10,"rationale":"STRING"},"feasibility":{"score":INT_0_10,"rationale":"STRING"},"scalability":{"score":INT_0_10,"rationale":"STRING"}},"overall_comments":"STRING","key_strengths":["STRING","STRING","STRING"],"key_risks":["STRING","STRING","STRING"],"tldr":{"problem":"STRING","solution":"STRING","customers":"STRING","go_to_market":"STRING","monetization":"STRING","competitors":"STRING"}}`;
+{"criteria":{${criteriaSchema}},"overall_comments":"STRING","key_strengths":["STRING","STRING","STRING"],"key_risks":["STRING","STRING","STRING"],"tldr":{"problem":"STRING","solution":"STRING","customers":"STRING","go_to_market":"STRING","monetization":"STRING","competitors":"STRING"}}`;
 
     const prompt = `Idea Name: "${idea.name || "Unnamed"}"
 Context:
