@@ -1080,7 +1080,7 @@ ${ctx.slice(0, 3500)}`;
         </button>
       </div>
 
-      {/* Summary stat cards */}
+      {/* Summary stat cards — My Queue and Completed are clickable toggles */}
       <div
         style={{
           display: "grid",
@@ -1089,17 +1089,20 @@ ${ctx.slice(0, 3500)}`;
         }}
       >
         {[
-          ["My Queue",   qCount,                            sessionAssessorName ? "Ideas left for you" : "Using your registered account"],
-          ["Completed",  logCount,                          "Assessment records"],
-          ["Avg Score",  avgScore != null ? avgScore + "/100" : "—", "Human-adjusted"],
-        ].map(([label, value, sub]) => (
+          ["My Queue",   qCount,                            sessionAssessorName ? "Ideas left for you" : "Using your registered account", "released"],
+          ["Completed",  myCompletedQueue.length,           "Your assessments", "completed"],
+          ["Avg Score",  avgScore != null ? avgScore + "/100" : "—", "Human-adjusted", null],
+        ].map(([label, value, sub, view]) => (
           <div key={label}
+            onClick={view ? () => setQueueView(view) : undefined}
             style={{
-              background: "var(--card)", border: "1px solid var(--cardBorder)",
+              background: "var(--card)", border: `1.5px solid ${queueView === view ? "var(--accent)" : "var(--cardBorder)"}`,
               borderRadius: 10, padding: "14px 16px", textAlign: "center",
+              cursor: view ? "pointer" : "default",
+              transition: "border-color 0.15s",
             }}
           >
-            <div style={{ fontSize: 10, fontWeight: 700, color: "var(--textMuted)", letterSpacing: "0.5px", textTransform: "uppercase", marginBottom: 4 }}>{label}</div>
+            <div style={{ fontSize: 10, fontWeight: 700, color: queueView === view ? "var(--accent)" : "var(--textMuted)", letterSpacing: "0.5px", textTransform: "uppercase", marginBottom: 4 }}>{label}</div>
             <div style={{ fontSize: 22, fontWeight: 700, color: "var(--text)", lineHeight: 1.1 }}>{value}</div>
             <div style={{ fontSize: 11, color: "var(--textDim)", marginTop: 2 }}>{sub}</div>
           </div>
@@ -1201,7 +1204,7 @@ ${ctx.slice(0, 3500)}`;
         </div>
       )}
 
-      <div style={{ marginBottom: 12 }}>
+      {queueView !== "completed" && (<div style={{ marginBottom: 12 }}>
         <input
           aria-label="Search initiatives in the assessment queue"
           value={queueSearch}
@@ -1209,13 +1212,13 @@ ${ctx.slice(0, 3500)}`;
           placeholder="Search initiatives by name…"
           style={{ ...IS, maxWidth: 420 }}
         />
-      </div>
+      </div>)}
 
       {/* Idea node filter — the first cut a reviewer makes, before reading a
           single idea, because only some nodes are ours to progress. Hidden
           when every submission came from the same place, since a filter with
           one option is furniture. */}
-      {queueNodes.length > 2 && (
+      {queueView !== "completed" && queueNodes.length > 2 && (
         <div style={{
           display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap",
           padding: "10px 14px", borderRadius: 12, background: "var(--bgSub)", marginBottom: 14,
@@ -1244,8 +1247,45 @@ ${ctx.slice(0, 3500)}`;
         </div>
       )}
 
-      {/* Empty state */}
-      {displayQueue.length === 0 ? (
+      {/* Completed assessments list */}
+      {queueView === "completed" ? (
+        myCompletedQueue.length === 0 ? (
+          <div style={{ ...card, textAlign: "center", padding: "44px 24px", color: "var(--textMuted)" }}>
+            <div style={{ fontSize: 32, marginBottom: 10 }}>◈</div>
+            <div style={{ fontWeight: 600, marginBottom: 6 }}>No completed assessments yet</div>
+            <div style={{ fontSize: 13 }}>Ideas you assess will appear here.</div>
+          </div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {myCompletedQueue.map((idea) => (
+              <div key={idea._id ?? idea.id}
+                style={{ ...card, padding: "14px 18px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}
+              >
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 2 }}>
+                    <span style={{ fontWeight: 700, fontSize: 15 }}>{idea.name}</span>
+                    <span style={{ background: "var(--successBg, #dcfce7)", color: "var(--success, #16a34a)", fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 12, display: "inline-flex", alignItems: "center", gap: 3 }}>
+                      <span className="material-symbols-outlined" style={{ fontSize: 11, lineHeight: 1 }}>check_circle</span>Assessed
+                    </span>
+                    {idea.assessmentScore != null && (
+                      <span style={{ fontSize: 11, fontWeight: 700, color: "var(--accent)" }}>
+                        {idea.assessmentScore}/100{idea.assessmentGrade ? ` · Grade ${idea.assessmentGrade}` : ""}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 12, color: "var(--textMuted)" }}>
+                    {idea.ideaNode || idea.submissionType || idea.source || "Submitted"}
+                    {(idea.submitterName || idea.lead || idea.submitter) && <> · {idea.submitterName || idea.lead || idea.submitter}</>}
+                  </div>
+                </div>
+                <button onClick={() => openEntryPage(idea)} style={{ ...btn(false), fontSize: 13, padding: "6px 14px" }}>
+                  Review →
+                </button>
+              </div>
+            ))}
+          </div>
+        )
+      ) : displayQueue.length === 0 ? (
         <div style={{ ...card, textAlign: "center", padding: "44px 24px", color: "var(--textMuted)" }}>
           <div style={{ fontSize: 32, marginBottom: 10 }}>◈</div>
           <div style={{ fontWeight: 600, marginBottom: 6 }}>
@@ -1421,44 +1461,8 @@ ${ctx.slice(0, 3500)}`;
           ))}
         </div>
       )}
-      <Pagination {...queuePagination} itemCount={displayQueue.length} onPageChange={queuePagination.setPage} />
-
-      {/* Completed by you — separate section for ideas this assessor has assessed */}
-      {queueView !== "all" && myCompletedQueue.length > 0 && (
-        <div style={{ marginTop: 28 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
-            <div style={{ flex: 1, height: 1, background: "var(--cardBorder)" }} />
-            <span style={{ fontSize: 11, fontWeight: 700, color: "var(--success, #16a34a)", letterSpacing: "0.5px", textTransform: "uppercase", whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 4 }}>
-              <span className="material-symbols-outlined" style={{ fontSize: 14, lineHeight: 1 }}>check_circle</span>
-              Completed by you ({myCompletedQueue.length})
-            </span>
-            <div style={{ flex: 1, height: 1, background: "var(--cardBorder)" }} />
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {myCompletedQueue.map((idea) => (
-              <div key={idea._id ?? idea.id}
-                style={{ ...card, padding: "12px 16px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", opacity: 0.6 }}
-              >
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <span style={{ fontWeight: 600, fontSize: 14 }}>{idea.name}</span>
-                    <span style={{ background: "var(--successBg, #dcfce7)", color: "var(--success, #16a34a)", fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 12, display: "inline-flex", alignItems: "center", gap: 3 }}>
-                      <span className="material-symbols-outlined" style={{ fontSize: 11, lineHeight: 1 }}>check_circle</span>Assessed
-                    </span>
-                    {idea.assessmentScore != null && (
-                      <span style={{ fontSize: 11, fontWeight: 700, color: "var(--accent)" }}>
-                        {idea.assessmentScore}/100{idea.assessmentGrade ? ` · ${idea.assessmentGrade}` : ""}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <button onClick={() => openEntryPage(idea)} style={{ ...btn(false), fontSize: 12, padding: "5px 12px" }}>
-                  Review →
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
+      {queueView !== "completed" && (
+        <Pagination {...queuePagination} itemCount={displayQueue.length} onPageChange={queuePagination.setPage} />
       )}
     </div>
   );
