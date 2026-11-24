@@ -677,6 +677,10 @@ ${ctx.slice(0, 3500)}`;
    */
   const submitAssessment = async () => {
     if (!assessing || !assessing.assessorName.trim()) return;
+    if (!assessing.assessorRole?.trim()) {
+      toastError("Role required", "Please enter your Role / Title before submitting.");
+      return;
+    }
     if (!assessing.manualMode && !assessing.aiResult) return;
     // R-13: every score needs a written comment. The button is disabled while
     // any is missing; this is the backstop, and the server checks again.
