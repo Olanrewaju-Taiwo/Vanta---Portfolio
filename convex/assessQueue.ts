@@ -1,7 +1,13 @@
-import { query, mutation, internalMutation } from "./_generated/server";
+import { query, mutation, internalMutation, internalAction } from "./_generated/server";
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { requirePermission, requireSuperAdmin } from "./authz";
 import { normaliseIntakeFields } from "./portfolio";
+import { sendEmail } from "./emailProvider";
+import { renderEmail, renderText, escapeHtml } from "./emailTemplate";
+
+const DIT_EMAIL = "digital-incubation@trium.ng";
+const APP_URL = () => (process.env.VANTA_APP_URL || "https://vanta.trium.ng").replace(/\/$/, "");
 
 export const list = query({
   args: {},
@@ -53,7 +59,51 @@ export const add = mutation({
     if (existing) return existing._id;
     // Strip client-side-only fields before inserting
     const { _id, id, _source, assessmentStatus: _s, ...rest } = args.item;
-    return await ctx.db.insert("assessQueue", { ...rest, assessmentStatus: "not_assessed" });
+    const newId = await ctx.db.insert("assessQueue", { ...rest, assessmentStatus: "not_assessed" });
+    // Notify DIT that a new idea has landed
+    await ctx.scheduler.runAfter(0, internal.assessQueue.notifyNewIdea, {
+      ideaName: rest.name || "Unnamed idea",
+      submitter: rest.submitterName || rest.submitter || rest.lead || "Unknown",
+      source: rest.origination || rest.submissionType || rest.source || "External",
+    });
+    return newId;
+  },
+});
+
+export const notifyNewIdea = internalAction({
+  args: {
+    ideaName: v.string(),
+    submitter: v.string(),
+    source: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const subject = `New idea submitted: ${args.ideaName}`;
+    const content = {
+      preheader: `A new idea "${args.ideaName}" has been submitted to Vanta.`,
+      title: "New idea in Vanta",
+      heading: "A new idea has landed",
+      lead: [
+        `A new idea <strong>${escapeHtml(args.ideaName)}</strong> has been submitted to the Vanta assessment queue.`,
+      ],
+      sections: [{
+        heading: "Details",
+        bullets: [
+          `Idea: ${escapeHtml(args.ideaName)}`,
+          `Submitted by: ${escapeHtml(args.submitter)}`,
+          `Source: ${escapeHtml(args.source)}`,
+        ],
+      }],
+      cta: { label: "View in assessment queue", url: `${APP_URL()}/assess` },
+      footnotes: ["This notification was sent automatically by Vanta."],
+    };
+    const text = renderText(content);
+    const result = await sendEmail({
+      to: DIT_EMAIL,
+      subject,
+      html: renderEmail(content),
+      text,
+    });
+    if (!result.ok) console.error("New idea notification email failed:", result.error);
   },
 });
 

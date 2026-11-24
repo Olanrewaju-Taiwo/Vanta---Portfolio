@@ -463,6 +463,14 @@ export const save = mutation({
         ...derivePeriod(args.date),
         source: "app",
       });
+      // Check if all assessors have now completed this idea
+      const allAssessors = (await ctx.db.query("userRoles").collect()).filter((r: any) => r.isAssessor && r.email);
+      const ideaAssessments = await ctx.db.query("assessments").withIndex("by_idea", (q: any) => q.eq("ideaName", args.ideaName)).collect();
+      const assessedEmails = new Set(ideaAssessments.map((a: any) => (a.assessorEmail || "").toLowerCase()).filter(Boolean));
+      // Include this new submission
+      if (email) assessedEmails.add(email.toLowerCase());
+      const allDone = allAssessors.length > 0 && allAssessors.every((a: any) => assessedEmails.has((a.email || "").toLowerCase()));
+
       await ctx.scheduler.runAfter(0, internal.assessments.notifySuperAdmin, {
         ideaName: args.ideaName,
         assessorName,
@@ -470,6 +478,9 @@ export const save = mutation({
         date: args.date,
         humanTotal: args.humanTotal,
         humanGrade: args.humanGrade,
+        allAssessorsComplete: allDone,
+        assessorCount: allAssessors.length,
+        completedCount: assessedEmails.size,
       });
       if (idea && idea.assessmentStatus !== "assessed") await ctx.db.patch(idea._id, { assessmentStatus: "in_progress" });
       if (queued) await ctx.db.patch(queued._id, { assessmentStatus: "in_progress" });
@@ -508,25 +519,33 @@ export const notifySuperAdmin = internalAction({
     date: v.string(),
     humanTotal: v.number(),
     humanGrade: v.string(),
+    allAssessorsComplete: v.optional(v.boolean()),
+    assessorCount: v.optional(v.number()),
+    completedCount: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const subject = `Assessment submitted: ${args.ideaName}`;
+    // Only send email when ALL assessors have completed this idea
+    if (!args.allAssessorsComplete) return;
+
+    const subject = `All assessments complete: ${args.ideaName}`;
     const content = {
-      preheader: `${args.assessorName} submitted an assessment for ${args.ideaName}.`,
-      title: "Vanta assessment submitted",
-      heading: "A new assessment is ready",
+      preheader: `All ${args.assessorCount} assessors have completed their assessment for ${args.ideaName}.`,
+      title: "Vanta assessment complete",
+      heading: "All assessors have completed",
       lead: [
-        `<strong>${escapeHtml(args.assessorName)}</strong> has submitted an assessment for <strong>${escapeHtml(args.ideaName)}</strong>.`,
+        `All <strong>${args.assessorCount} assessors</strong> have submitted their assessment for <strong>${escapeHtml(args.ideaName)}</strong>.`,
+        `The latest was submitted by <strong>${escapeHtml(args.assessorName)}</strong>.`,
       ],
       sections: [{
-        heading: "Assessment summary",
+        heading: "Latest assessment",
         bullets: [
           `Assessor: ${escapeHtml(args.assessorName)} (${escapeHtml(args.assessorEmail)})`,
           `Date: ${escapeHtml(args.date)}`,
           `Score: ${args.humanTotal} (${escapeHtml(args.humanGrade)})`,
+          `Total assessors: ${args.assessorCount}`,
         ],
       }],
-      cta: { label: "Open the assessment tab", url: `${APP_URL()}/assess` },
+      cta: { label: "Review all assessments", url: `${APP_URL()}/assess` },
       footnotes: ["This notification was sent automatically by Vanta."],
     };
     const text = renderText(content);
@@ -542,7 +561,7 @@ export const notifySuperAdmin = internalAction({
       status: result.ok ? "Sent" : (result.provider === null ? "No Provider" : "Failed"),
       error: result.ok ? undefined : result.error,
     });
-    if (!result.ok) console.error("Assessment submission email failed:", result.error);
+    if (!result.ok) console.error("Assessment completion email failed:", result.error);
   },
 });
 
