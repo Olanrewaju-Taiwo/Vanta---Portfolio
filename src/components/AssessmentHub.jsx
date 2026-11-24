@@ -430,9 +430,10 @@ export default function AssessmentHub({
   const selectedQueue = allQueue.filter((q) => q.assessmentSelected === true);
   const myQueue = selectedQueue.filter((q) => !myAssessedIdeas.has((q.name || "").trim().toLowerCase()));
 
-  // Every reviewer can inspect all ideas. Their work view leads with released
-  // ideas; assessed ones stay visible (faded) so progress is tangible.
-  const baseQueue = queueView === "all" ? allQueue : selectedQueue;
+  // Released view shows only unassessed ideas; assessed ones appear in a
+  // separate "Completed by you" section below the queue.
+  const myCompletedQueue = selectedQueue.filter((q) => myAssessedIdeas.has((q.name || "").trim().toLowerCase()));
+  const baseQueue = queueView === "all" ? allQueue : myQueue;
 
   /**
    * Idea nodes present in the queue, for the filter.
@@ -468,16 +469,9 @@ export default function AssessmentHub({
     ? baseQueue
     : baseQueue.filter((q) => (q.ideaNode || "").trim() === nodeFilter);
   const normalizedQueueSearch = queueSearch.trim().toLowerCase();
-  const isAssessedByMe = (idea) => myAssessedIdeas.has((idea.name || "").trim().toLowerCase());
-  const filteredQueue = nodeQueue.filter((idea) =>
+  const displayQueue = nodeQueue.filter((idea) =>
     !normalizedQueueSearch || (idea.name || "").toLowerCase().includes(normalizedQueueSearch)
   );
-  // Sort: unassessed ideas first, then assessed (per-assessor)
-  const displayQueue = queueView === "all" ? filteredQueue : [...filteredQueue].sort((a, b) => {
-    const aDone = isAssessedByMe(a) ? 1 : 0;
-    const bDone = isAssessedByMe(b) ? 1 : 0;
-    return aDone - bDone;
-  });
   const queuePagination = usePaginatedItems(
     displayQueue,
     `${queueView}|${nodeFilter}|${normalizedQueueSearch}`,
@@ -1104,7 +1098,7 @@ ${ctx.slice(0, 3500)}`;
 
       <div style={{ display: "flex", gap: 8, marginBottom: 16, borderBottom: "1px solid var(--cardBorder)" }}>
         <button onClick={() => setQueueView("released")} style={tabStyle(queueView === "released")}>
-          Released for assessment ({myQueue.length}{myAssessedIdeas.size > 0 ? ` + ${Math.min(myAssessedIdeas.size, selectedQueue.length - myQueue.length)} done` : ""})
+          Released for assessment ({myQueue.length})
         </button>
         <button onClick={() => setQueueView("all")} style={tabStyle(queueView === "all")}>
           All queue ({allQueue.length})
@@ -1120,7 +1114,7 @@ ${ctx.slice(0, 3500)}`;
         }}
       >
         {[
-          ["My Queue",   qCount,                            sessionAssessorName ? (queueView === "all" ? "Total ideas" : "Ideas left for you") : "Using your registered account"],
+          ["My Queue",   qCount,                            sessionAssessorName ? "Ideas left for you" : "Using your registered account"],
           ["Completed",  logCount,                          "Assessment records"],
           ["Avg Score",  avgScore != null ? avgScore + "/100" : "—", "Human-adjusted"],
         ].map(([label, value, sub]) => (
@@ -1295,31 +1289,13 @@ ${ctx.slice(0, 3500)}`;
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {queuePagination.visibleItems.map((idea, idx, arr) => {
-            const assessed = queueView !== "all" && isAssessedByMe(idea);
-            const prevAssessed = idx > 0 && queueView !== "all" && isAssessedByMe(arr[idx - 1]);
-            const showDivider = assessed && !prevAssessed;
-            return (<React.Fragment key={idea._id ?? idea.id}>
-            {showDivider && (
-              <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "12px 0 4px", padding: "0 4px" }}>
-                <div style={{ flex: 1, height: 1, background: "var(--cardBorder)" }} />
-                <span style={{ fontSize: 11, fontWeight: 700, color: "var(--textMuted)", letterSpacing: "0.5px", textTransform: "uppercase", whiteSpace: "nowrap" }}>
-                  Assessed by you ({selectedQueue.length - myQueue.length})
-                </span>
-                <div style={{ flex: 1, height: 1, background: "var(--cardBorder)" }} />
-              </div>
-            )}
-            <div
-              style={{ ...card, padding: "16px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", ...(assessed ? { opacity: 0.5, filter: "grayscale(0.3)" } : {}) }}
+          {queuePagination.visibleItems.map((idea) => (
+            <div key={idea._id ?? idea.id}
+              style={{ ...card, padding: "16px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}
             >
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
                   <span style={{ fontWeight: 700, fontSize: 15 }}>{idea.name}</span>
-                  {assessed && (
-                    <span style={{ background: "var(--successBg, #dcfce7)", color: "var(--success, #16a34a)", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 12, display: "inline-flex", alignItems: "center", gap: 3 }}>
-                      <span className="material-symbols-outlined" style={{ fontSize: 12, lineHeight: 1 }}>check_circle</span>Assessed
-                    </span>
-                  )}
                   {idea.assessmentScore != null && (
                     <span style={{ fontSize: 11, fontWeight: 700, color: "var(--accent)" }}>
                       Current average {idea.assessmentScore}/100{idea.assessmentGrade ? ` · Grade ${idea.assessmentGrade}` : ""}
@@ -1463,15 +1439,52 @@ ${ctx.slice(0, 3500)}`;
                   will you score this?" before the idea had been read.
                 */}
                 <button onClick={() => openEntryPage(idea)} disabled={canAssess && !isSuperAdmin && !idea.assessmentSelected} title={!isSuperAdmin && !idea.assessmentSelected ? "This idea has not been released for assessment." : undefined} style={{ ...btn(canAssess && (isSuperAdmin || idea.assessmentSelected)), fontSize: 13, opacity: canAssess && !isSuperAdmin && !idea.assessmentSelected ? 0.55 : 1 }}>
-                  {canAssess ? (assessed ? "Review →" : "Assess →") : "View details →"}
+                  {canAssess ? "Assess →" : "View details →"}
                 </button>
               </div>
             </div>
-            </React.Fragment>);
-          })}
+          ))}
         </div>
       )}
       <Pagination {...queuePagination} itemCount={displayQueue.length} onPageChange={queuePagination.setPage} />
+
+      {/* Completed by you — separate section for ideas this assessor has assessed */}
+      {queueView !== "all" && myCompletedQueue.length > 0 && (
+        <div style={{ marginTop: 28 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
+            <div style={{ flex: 1, height: 1, background: "var(--cardBorder)" }} />
+            <span style={{ fontSize: 11, fontWeight: 700, color: "var(--success, #16a34a)", letterSpacing: "0.5px", textTransform: "uppercase", whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 4 }}>
+              <span className="material-symbols-outlined" style={{ fontSize: 14, lineHeight: 1 }}>check_circle</span>
+              Completed by you ({myCompletedQueue.length})
+            </span>
+            <div style={{ flex: 1, height: 1, background: "var(--cardBorder)" }} />
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {myCompletedQueue.map((idea) => (
+              <div key={idea._id ?? idea.id}
+                style={{ ...card, padding: "12px 16px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", opacity: 0.6 }}
+              >
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <span style={{ fontWeight: 600, fontSize: 14 }}>{idea.name}</span>
+                    <span style={{ background: "var(--successBg, #dcfce7)", color: "var(--success, #16a34a)", fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 12, display: "inline-flex", alignItems: "center", gap: 3 }}>
+                      <span className="material-symbols-outlined" style={{ fontSize: 11, lineHeight: 1 }}>check_circle</span>Assessed
+                    </span>
+                    {idea.assessmentScore != null && (
+                      <span style={{ fontSize: 11, fontWeight: 700, color: "var(--accent)" }}>
+                        {idea.assessmentScore}/100{idea.assessmentGrade ? ` · ${idea.assessmentGrade}` : ""}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <button onClick={() => openEntryPage(idea)} style={{ ...btn(false), fontSize: 12, padding: "5px 12px" }}>
+                  Review →
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 
