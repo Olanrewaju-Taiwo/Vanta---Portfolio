@@ -663,6 +663,10 @@ ${ctx.slice(0, 3500)}`;
    */
   const submitAssessment = async () => {
     if (!assessing || !assessing.assessorName.trim()) return;
+    if (!assessing.assessorRole?.trim()) {
+      toastError("Role required", "Please enter your Role / Title before submitting.");
+      return;
+    }
     if (!assessing.manualMode && !assessing.aiResult) return;
 
     const { idea, manualMode, assessorRole, humanScores, aiTotal, overallComments, keyStrengths, keyRisks } = assessing;

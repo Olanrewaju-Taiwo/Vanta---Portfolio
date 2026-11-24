@@ -238,16 +238,21 @@ export async function callClaude(prompt, maxTokens = 1200, opts = {}) {
  * @throws {Error} if no valid JSON can be found
  */
 export function parseJSON(t) {
-  // Remove ```json ... ``` or ``` ... ``` fences added by some LLM responses
   const c = t.replace(/```json|```/g, "").trim();
-  try {
-    return JSON.parse(c);
-  } catch {
-    // Try to extract the first {...} or [...] block from mixed prose + JSON
-    const m = c.match(/[[{][\s\S]*[\]}]/);
-    if (m) return JSON.parse(m[0]);
-    throw new Error("Parse error");
+  const tryParse = (s) => { try { return JSON.parse(s); } catch { return undefined; } };
+  const sanitize = (s) => s.replace(/[\x00-\x1f]/g, (ch) => ch === "\n" || ch === "\r" || ch === "\t" ? " " : "");
+  let r = tryParse(c);
+  if (r !== undefined) return r;
+  r = tryParse(sanitize(c));
+  if (r !== undefined) return r;
+  const m = c.match(/\{[\s\S]*\}/);
+  if (m) {
+    r = tryParse(m[0]);
+    if (r !== undefined) return r;
+    r = tryParse(sanitize(m[0]));
+    if (r !== undefined) return r;
   }
+  throw new Error("Parse error");
 }
 
 // ── PORTFOLIO HEALTH SCORE ─────────────────────────────────────────────────────
