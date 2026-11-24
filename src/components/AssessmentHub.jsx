@@ -605,29 +605,10 @@ export default function AssessmentHub({
 
 Score across exactly 7 criteria. Each score must be an integer within the allowed range.
 
-Reply ONLY with valid JSON (no markdown):
-{
-  "criteria": {
-    "strategic_alignment": {"score": <0-20 integer>, "rationale": "<2-3 sentences>"},
-    "customer_problem": {"score": <0-20 integer>, "rationale": "<2-3 sentences>"},
-    "market_opportunity": {"score": <0-15 integer>, "rationale": "<2-3 sentences>"},
-    "differentiation": {"score": <0-15 integer>, "rationale": "<2-3 sentences>"},
-    "sustainable_advantage": {"score": <0-10 integer>, "rationale": "<2-3 sentences>"},
-    "feasibility": {"score": <0-10 integer>, "rationale": "<2-3 sentences>"},
-    "scalability": {"score": <0-10 integer>, "rationale": "<2-3 sentences>"}
-  },
-  "overall_comments": "<3-4 sentence overall verdict>",
-  "key_strengths": ["<strength 1>", "<strength 2>", "<strength 3>"],
-  "key_risks": ["<risk 1>", "<risk 2>", "<risk 3>"],
-  "tldr": {
-    "problem": "<1-2 sentence summary of the problem and idea>",
-    "solution": "<1-2 sentence summary of the proposed solution>",
-    "customers": "<1-2 sentence summary of target customers>",
-    "go_to_market": "<1-2 sentence summary of the go-to-market approach>",
-    "monetization": "<1-2 sentence summary of the monetization model>",
-    "competitors": "<1-2 sentence summary of similar solutions and how this differs>"
-  }
-}`;
+You MUST reply with ONLY a single valid JSON object. No markdown, no code fences, no comments, no extra text before or after the JSON. Every string value must use double quotes and must not contain unescaped newlines or special characters.
+
+JSON schema:
+{"criteria":{"strategic_alignment":{"score":INT_0_20,"rationale":"STRING"},"customer_problem":{"score":INT_0_20,"rationale":"STRING"},"market_opportunity":{"score":INT_0_15,"rationale":"STRING"},"differentiation":{"score":INT_0_15,"rationale":"STRING"},"sustainable_advantage":{"score":INT_0_10,"rationale":"STRING"},"feasibility":{"score":INT_0_10,"rationale":"STRING"},"scalability":{"score":INT_0_10,"rationale":"STRING"}},"overall_comments":"STRING","key_strengths":["STRING","STRING","STRING"],"key_risks":["STRING","STRING","STRING"],"tldr":{"problem":"STRING","solution":"STRING","customers":"STRING","go_to_market":"STRING","monetization":"STRING","competitors":"STRING"}}`;
 
     const prompt = `Idea Name: "${idea.name || "Unnamed"}"
 Context:
