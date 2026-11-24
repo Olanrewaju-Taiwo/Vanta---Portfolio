@@ -604,7 +604,7 @@ export default function AssessmentHub({
     const criteriaSchema = ASSESS_CRITERIA.map(
       (c) => `"${c.key}":{"score":"INT_0_${c.weight}","rationale":"STRING"}`
     ).join(",");
-    const systemPrompt = `You are a strict African venture capital analyst evaluating business ideas for Trium Limited, a Nigerian venture studio. Most ideas should score C or D. A* is extremely rare. Penalise vagueness, hype, saturation, copy-paste Western models, and poor Nigeria/Africa realism.
+    const systemPrompt = `You are a strict African venture capital analyst evaluating business ideas for Trium Limited, a Nigerian venture studio. Penalise vagueness, hype, saturation, copy-paste Western models, and poor Nigeria/Africa realism.
 
 Score across exactly ${ASSESS_CRITERIA.length} criteria. Each score must be an integer within the allowed range.
 
@@ -621,7 +621,10 @@ ${ctx.slice(0, 3500)}`;
     try {
       let data;
       for (let attempt = 0; attempt < 2; attempt++) {
-        rawText = await callClaude(prompt, 4096, { system: systemPrompt });
+        rawText = await callClaude(prompt, 4096, {
+          model: "claude-haiku-5-5",
+          system: [{ type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } }],
+        });
         try { data = parseJSON(rawText); break; } catch (parseErr) {
           if (attempt === 1) throw parseErr;
           console.warn("AI parse retry after:", parseErr.message, rawText?.slice(0, 200));
