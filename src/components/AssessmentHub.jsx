@@ -729,6 +729,7 @@ ${ctx.slice(0, 3500)}`;
     try {
       await saveAssessmentMut(entry);
     } catch (e) {
+      console.error("Submit error:", e?.message || e);
       toastError("Could not save assessment", friendlyError(e));
       setSubmitting(false);
       return;
