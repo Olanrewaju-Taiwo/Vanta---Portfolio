@@ -240,16 +240,26 @@ export async function callClaude(prompt, maxTokens = 1200, opts = {}) {
 export function parseJSON(t) {
   const c = t.replace(/```json|```/g, "").trim();
   const tryParse = (s) => { try { return JSON.parse(s); } catch { return undefined; } };
-  const sanitize = (s) => s.replace(/[\x00-\x1f]/g, (ch) => ch === "\n" || ch === "\r" || ch === "\t" ? " " : "");
-  let r = tryParse(c);
-  if (r !== undefined) return r;
-  r = tryParse(sanitize(c));
-  if (r !== undefined) return r;
+  const sanitize = (s) => s.replace(/[\x00-\x1f]/g, " ");
+  const repairQuotes = (s) => {
+    let inStr = false, esc = false, out = "";
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (esc) { out += ch; esc = false; continue; }
+      if (ch === "\\") { out += ch; esc = true; continue; }
+      if (ch === '"') { inStr = !inStr; out += ch; continue; }
+      if (inStr && (ch === "\n" || ch === "\r" || ch === "\t")) { out += " "; continue; }
+      out += ch;
+    }
+    return out;
+  };
+  const attempts = [c, sanitize(c)];
   const m = c.match(/\{[\s\S]*\}/);
-  if (m) {
-    r = tryParse(m[0]);
-    if (r !== undefined) return r;
-    r = tryParse(sanitize(m[0]));
+  if (m) { attempts.push(m[0], sanitize(m[0])); }
+  attempts.push(repairQuotes(c));
+  if (m) attempts.push(repairQuotes(m[0]));
+  for (const a of attempts) {
+    const r = tryParse(a);
     if (r !== undefined) return r;
   }
   throw new Error("Parse error");
