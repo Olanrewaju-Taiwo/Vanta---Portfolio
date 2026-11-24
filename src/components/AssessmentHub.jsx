@@ -614,9 +614,10 @@ JSON schema:
 Context:
 ${ctx.slice(0, 3500)}`;
 
+    let rawText = "";
     try {
-      const text = await callClaude(prompt, 2048, { system: systemPrompt });
-      const data = parseJSON(text);
+      rawText = await callClaude(prompt, 2048, { system: systemPrompt });
+      const data = parseJSON(rawText);
       const aiTotal = ASSESS_CRITERIA.reduce(
         (s, c) => s + (data.criteria?.[c.key]?.score || 0), 0
       );
@@ -625,7 +626,6 @@ ${ctx.slice(0, 3500)}`;
         aiResult: data,
         aiTotal,
         tldr: data.tldr || null,
-        // Pre-load human scores from AI baseline, all marked as "accepted"
         humanScores: Object.fromEntries(
           ASSESS_CRITERIA.map((c) => [
             c.key,
@@ -642,6 +642,7 @@ ${ctx.slice(0, 3500)}`;
         keyRisks:        data.key_risks || [],
       }));
     } catch (e) {
+      console.error("AI raw response:", rawText?.slice(0, 500));
       setAiErr("AI scoring failed: " + e.message);
     }
     setAiLoading(false);
@@ -1570,7 +1571,7 @@ ${ctx.slice(0, 3500)}`;
                 <button
                   onClick={() => startAssess(idea)}
                   style={{ ...btn(!assessing.manualMode && Boolean(assessing.aiResult)), padding: "7px 16px", fontSize: 13 }}
-                  title="Claude pre-scores from the idea's detail, then you review and adjust every criterion."
+                  title="Vanta Intelligence pre-scores from the idea's detail, then you review and adjust every criterion."
                 >
                   AI-assisted
                 </button>
@@ -1851,8 +1852,8 @@ ${ctx.slice(0, 3500)}`;
           <div style={{ ...card, marginBottom: 14, textAlign: "center", padding: "32px 24px" }}>
             <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 6 }}>Generate AI Pre-Score</div>
             <div style={{ fontSize: 13, color: "var(--textMuted)", marginBottom: 18, lineHeight: 1.6 }}>
-              Claude will evaluate this idea across 7 venture assessment criteria.<br />
-              You can accept, modify, or override each score before submitting.
+              Vanta Intelligence will evaluate this idea across 7 venture assessment criteria.<br />
+              You can review, adjust, or override each score before submitting.
             </div>
             {aiErr && <div style={{ fontSize: 13, color: "var(--accent)", marginBottom: 14, background: "var(--accentBg)", borderRadius: 8, padding: "8px 14px" }}>{aiErr}</div>}
             <button onClick={runAI} disabled={aiLoading} style={{ ...btn(true), fontSize: 14, padding: "11px 28px", opacity: aiLoading ? 0.7 : 1 }}>
