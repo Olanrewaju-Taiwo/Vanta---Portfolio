@@ -8,6 +8,7 @@ const ALLOWED_MODELS = new Set([
   "claude-opus-5",
   "claude-sonnet-5",
   "claude-haiku-4-5",
+  "claude-haiku-5-5",
   // Kept so anything still pinned to an older id keeps working.
   "claude-haiku-4-5-20251001",
   "claude-sonnet-4-5",
@@ -76,7 +77,18 @@ const BODY_SCHEMA = {
     const { ok, errors } = validate(MESSAGE_SCHEMA, msg);
     return ok ? null : errors[0];
   })},
-  system:      { required: false, check: str(20000), trim: true },
+  system:      { required: false, check: (v) => {
+    if (isStr(v)) return v.trim().length > 20000 ? 'exceeds maximum length of 20000 characters' : null;
+    if (Array.isArray(v)) {
+      if (v.length > 10) return 'system array exceeds 10 blocks';
+      for (const b of v) {
+        if (!isObj(b) || b.type !== "text" || !isStr(b.text)) return 'system block must be {type:"text",text:"..."}';
+        if (b.text.length > 20000) return 'system block text exceeds 20000 characters';
+      }
+      return null;
+    }
+    return 'system must be a string or array';
+  }, trim: true },
   // Agentic tool-calling: caller supplies tool schemas; Anthropic returns
   // tool_use blocks which the client executes and returns as tool_result.
   tools:       { required: false, check: (v) => !Array.isArray(v) ? 'tools must be an array' : (v.length > 24 ? 'too many tools' : null) },
@@ -137,7 +149,12 @@ module.exports = async function handler(req, res) {
 
     const r    = await fetch("https://api.anthropic.com/v1/messages", {
       method:  "POST",
-      headers: { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+        "anthropic-beta": "prompt-caching-2024-07-31",
+      },
       body:    JSON.stringify(body),
     });
     const response = await r.json();
