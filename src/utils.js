@@ -204,10 +204,12 @@ export async function authFetch(url, options = {}) {
  * @returns {Promise<string>}
  */
 export async function callClaude(prompt, maxTokens = 1200, opts = {}) {
+  const messages = [{ role: "user", content: prompt }];
+  if (opts.prefill) messages.push({ role: "assistant", content: opts.prefill });
   const body = {
     model: opts.model || "claude-sonnet-5",
     max_tokens: maxTokens,
-    messages: [{ role: "user", content: prompt }],
+    messages,
   };
   if (opts.system) body.system = opts.system;
   const res = await authFetch("/api/claude", {
