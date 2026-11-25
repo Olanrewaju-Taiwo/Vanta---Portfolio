@@ -326,6 +326,7 @@ export default function AssessmentHub({
   const cvxUsers          = useQuery(api.userRoles.listAssessors, canViewAssessment ? {} : "skip");
   const cvxAllRoles       = useQuery(api.userRoles.list, (isAdmin || isSuperAdmin) ? {} : "skip");
   const currentMembership = useQuery(api.userRoles.getCurrentRole);
+  const currentProfile    = useQuery(api.userProfiles.current);
   const cvxQueueItems     = useQuery(api.assessQueue.list) ?? [];
   const saveAssessmentMut    = useMutation(api.assessments.save);
   const archiveIdeaMut       = useMutation(api.assessments.archiveIdea);
@@ -563,7 +564,7 @@ export default function AssessmentHub({
       humanScores: Object.fromEntries(
         ASSESS_CRITERIA.map((c) => [c.key, { score: 0, action: null, reason: "", rationale: "" }])
       ),
-      assessorName: sessionAssessorName, assessorRole: "",
+      assessorName: sessionAssessorName, assessorRole: currentProfile?.title || "",
       aiResult: null, aiTotal: 0, tldr: null,
       overallComments: "", keyStrengths: [], keyRisks: [],
     });
@@ -575,7 +576,7 @@ export default function AssessmentHub({
   const startAssess = (idea) => {
     setAssessing({
       idea, manualMode: false,
-      assessorName: sessionAssessorName, assessorRole: "",
+      assessorName: sessionAssessorName, assessorRole: currentProfile?.title || "",
       aiResult: null, aiTotal: 0, tldr: null,
       humanScores: Object.fromEntries(
         ASSESS_CRITERIA.map((c) => [c.key, { score: (c.weight * 0.5) | 0, action: null, reason: "", rationale: "" }])
@@ -590,7 +591,7 @@ export default function AssessmentHub({
   const startManualAssess = (idea) => {
     setAssessing({
       idea, manualMode: true,
-      assessorName: sessionAssessorName, assessorRole: "",
+      assessorName: sessionAssessorName, assessorRole: currentProfile?.title || "",
       aiResult: null, aiTotal: 0, tldr: null,
       humanScores: Object.fromEntries(
         ASSESS_CRITERIA.map((c) => [c.key, { score: 0, action: "manual", reason: "", rationale: "" }])
@@ -633,7 +634,7 @@ export default function AssessmentHub({
       idea,
       manualMode: record.assessmentType === "manual",
       assessorName: record.assessorName || sessionAssessorName,
-      assessorRole: record.assessorRole || "",
+      assessorRole: record.assessorRole || currentProfile?.title || "",
       aiResult: savedAiResult,
       aiTotal: record.aiTotal || ASSESS_CRITERIA.reduce((s, c) => s + ((record.criteria || {})[c.key]?.aiScore ?? 0), 0),
       tldr: record.tldr || null,
@@ -689,9 +690,11 @@ ${ctx.slice(0, 3500)}`;
     try {
       let data;
       for (let attempt = 0; attempt < 2; attempt++) {
-        rawText = await callClaude(prompt, 4096, {
+        const prefill = '{"criteria":{';
+        rawText = prefill + await callClaude(prompt, 4096, {
           model: "claude-haiku-5-5",
           system: [{ type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } }],
+          prefill,
         });
         try { data = parseJSON(rawText); break; } catch (parseErr) {
           if (attempt === 1) throw parseErr;
@@ -1876,6 +1879,11 @@ ${ctx.slice(0, 3500)}`;
             <div>
               <div style={lbl}>Role / Title</div>
               <input style={IS} value={assessorRole} onChange={(e) => setAssessing((p) => ({ ...p, assessorRole: e.target.value }))} placeholder="e.g. Venture Analyst" />
+              {!currentProfile?.title && !assessorRole && (
+                <div style={{ fontSize: 11, color: "var(--warning)", marginTop: 4 }}>
+                  Complete your profile to auto-fill this field.
+                </div>
+              )}
             </div>
           </div>
         </div>
