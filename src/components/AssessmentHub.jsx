@@ -616,13 +616,26 @@ export default function AssessmentHub({
         rationale: cr.rationale || "",
       };
     });
+    // Reconstruct aiResult from saved criteria so the scoring UI renders
+    // without requiring a fresh AI run.
+    const savedAiResult = record.aiResult || (record.criteria ? {
+      criteria: Object.fromEntries(
+        ASSESS_CRITERIA.map((c) => {
+          const cr = (record.criteria || {})[c.key] || {};
+          return [c.key, { score: cr.aiScore ?? cr.humanScore ?? 0, rationale: cr.rationale || "" }];
+        })
+      ),
+      overall_comments: record.overallComments || "",
+      key_strengths: record.keyStrengths || [],
+      key_risks: record.keyRisks || [],
+    } : null);
     setAssessing({
       idea,
       manualMode: record.assessmentType === "manual",
       assessorName: record.assessorName || sessionAssessorName,
-      assessorRole: "",
-      aiResult: record.aiResult || null,
-      aiTotal: record.aiTotal || 0,
+      assessorRole: record.assessorRole || "",
+      aiResult: savedAiResult,
+      aiTotal: record.aiTotal || ASSESS_CRITERIA.reduce((s, c) => s + ((record.criteria || {})[c.key]?.aiScore ?? 0), 0),
       tldr: record.tldr || null,
       humanScores,
       overallComments: record.overallComments || "",
