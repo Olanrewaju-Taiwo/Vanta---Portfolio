@@ -112,6 +112,7 @@ const VIEWS = [
   ["AppConfig",               () => import("../src/components/AppConfig.jsx")],
   ["TeamAccess",              () => import("../src/components/TeamAccess.jsx")],
   ["SideNav",                 () => import("../src/components/SideNav.jsx")],
+  ["SectionTabs",             () => import("../src/components/ui/SectionTabs.jsx"), { currentView: "pipeline" }],
   ["InitiativeProfile",       () => import("../src/components/InitiativeProfile.jsx")],
 ];
 
@@ -131,7 +132,7 @@ describe.each([
   ["with data",    fixtures,      false],
   ["with no data", emptyFixtures, true],
 ])("workspace views render %s", (_label, bag, isEmpty) => {
-  it.each(VIEWS)("%s", async (name, load) => {
+  it.each(VIEWS)("%s", async (name, load, extra = {}) => {
     mode = { empty: isEmpty };
 
     const mod = await load();
@@ -144,7 +145,7 @@ describe.each([
     try {
       const { container } = render(
         <MemoryRouter>
-          <View {...propsFor(bag)} />
+          <View {...propsFor(bag)} {...extra} />
         </MemoryRouter>,
       );
       // A view is allowed to render nothing only if it genuinely has no shell;

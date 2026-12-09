@@ -24,7 +24,9 @@ import {
 } from "../../convex/permissionCatalog";
 import { card, IS, lbl, btn } from "../styles.js";
 import { confirmDialog, notifyDialog } from "./ui/DialogHost.jsx";
+import { setupCodeFromToken } from "../../convex/setupCode";
 import Pagination, { PAGE_SIZE } from "./ui/Pagination.jsx";
+import { inviteState, isInviteUsable, canResendInvite } from "../utils/inviteStatus.js";
 
 function accessLevel(role, isAssessor) {
   return role === "admin" && isAssessor ? "admin-assessor" : role;
@@ -36,14 +38,7 @@ function roleSettings(level) {
   return { role: level, isAssessor: false };
 }
 
-/** Maps an invitation row to a display state for the delivery panel. */
-function inviteState(inv) {
-  if (inv.status === "accepted") return { label: "Accepted",  color: "var(--success)", bg: "var(--successBg)" };
-  if (inv.status === "revoked")  return { label: "Revoked",   color: "var(--textDim)", bg: "var(--inputBg)" };
-  if (inv.status === "failed")   return { label: "Email failed — link valid", color: "var(--danger)", bg: "var(--dangerBg)" };
-  if (inv.sentAt)                return { label: "Sent — awaiting signup", color: "var(--warning)", bg: "var(--warningBg)" };
-  return { label: "Sending…", color: "var(--textMuted)", bg: "var(--inputBg)" };
-}
+// Invitation display state (including "Expired") lives in utils/inviteStatus.js.
 
 /** Turns a raw provider error into something a human can act on. */
 function friendlyError(raw) {
@@ -98,7 +93,7 @@ class DrawerErrorBoundary extends React.Component {
             padding: 32, display: "flex", flexDirection: "column",
             alignItems: "center", justifyContent: "center", textAlign: "center",
           }}>
-            <div style={{ fontSize: 36, marginBottom: 12 }}>👤</div>
+            <div style={{ marginBottom: 12, color: "var(--textDim)" }}><span className="material-symbols-outlined" style={{ fontSize: 40, lineHeight: 1 }}>person_off</span></div>
             <div style={{ fontSize: 16, fontWeight: 800, color: "var(--text)" }}>Profile Information Unavailable</div>
             <div style={{ fontSize: 13, color: "var(--textMuted)", margin: "8px 0 24px", maxWidth: 360, lineHeight: 1.5 }}>
               {this.state.error?.message || "Could not load this team member's profile record."}
@@ -226,7 +221,7 @@ function MemberProfileDrawer({ user, isSuperAdmin, onClose }) {
               color: "var(--textMuted)", fontSize: 18, padding: 6, lineHeight: 1,
             }}
           >
-            ✕
+            <span className="material-symbols-outlined" style={{ fontSize: 20, lineHeight: 1 }}>close</span>
           </button>
         </div>
 
@@ -358,7 +353,7 @@ function MemberProfileDrawer({ user, isSuperAdmin, onClose }) {
                     onClick={() => setIsEditing(true)}
                     style={{ ...btn(false), width: "100%", padding: "8px 16px", fontSize: 13, fontWeight: 700 }}
                   >
-                    ✏️ Edit Profile Details
+                    <span className="material-symbols-outlined" style={{ fontSize: 16, lineHeight: 1, verticalAlign: "-3px", marginRight: 6 }}>edit</span>Edit Profile Details
                   </button>
                 </div>
               )}
@@ -458,7 +453,7 @@ function MemberProfileDrawer({ user, isSuperAdmin, onClose }) {
             </div>
             {user.role === "superAdmin" ? (
               <div style={{ fontSize: 12, color: "var(--accent)", fontWeight: 700 }}>
-                ★ Full Administrative Access (All 27 Permissions)
+                <span className="material-symbols-outlined" style={{ fontSize: 15, lineHeight: 1, verticalAlign: "-3px", marginRight: 5 }}>verified_user</span>Full Administrative Access (All 27 Permissions)
               </div>
             ) : (
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -668,6 +663,25 @@ export default function TeamAccess() {
     }
   }
 
+  // Setup code: the Sign up tab's fallback when the invite email never
+  // arrives. Derived from the invitation token (convex/setupCode.ts), so it
+  // stops working when the invitation is accepted, revoked, expires or is
+  // re-sent.
+  async function copySetupCode(inv) {
+    const code = setupCodeFromToken(inv.token);
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setErr("");
+      setSuccess(`Setup code for ${inv.email} copied: ${code}. They can use it on the Sign up tab of the login page with this exact email. Share it directly (Teams, WhatsApp, in person), not by the same email that failed.`);
+    } catch {
+      await notifyDialog({
+        title: `Setup code for ${inv.email}`,
+        message: `${code}\n\nThey enter it on the Sign up tab of the login page, with this exact email address.`,
+      });
+    }
+  }
+
   async function resendInvite(inv) {
     try {
       await inviteMut({
@@ -676,7 +690,7 @@ export default function TeamAccess() {
         name: inv.name || undefined,
         isAssessor: inv.isAssessor ?? false,
       });
-      setSuccess(`Invitation re-sent to ${inv.email}.`);
+      setSuccess(`Invitation re-sent to ${inv.email} with a fresh link and setup code, valid for 7 days. The previous link no longer works.`);
       setErr("");
     } catch {
       setErr(`Could not resend the invitation to ${inv.email}.`);
@@ -751,14 +765,14 @@ export default function TeamAccess() {
       {/* ── Tab Navigation ── */}
       <div style={{ borderBottom: "1px solid var(--cardBorder)", marginBottom: 20, display: "flex", gap: 4, flexWrap: "wrap" }}>
         <button onClick={() => setActiveTab("members")} style={tabStyle(activeTab === "members")}>
-          <span>👥 Team Members</span>
+          <span className="material-symbols-outlined" style={{ fontSize: 16, lineHeight: 1 }}>group</span><span>Team Members</span>
           <span style={{ background: "var(--accentBg)", color: "var(--accent)", fontSize: 10, fontWeight: 700, padding: "1px 7px", borderRadius: 10 }}>
             {users.length}
           </span>
         </button>
 
         <button onClick={() => setActiveTab("profiles")} style={tabStyle(activeTab === "profiles")}>
-          <span>👤 Profiles</span>
+          <span className="material-symbols-outlined" style={{ fontSize: 16, lineHeight: 1 }}>badge</span><span>Profiles</span>
           <span style={{ background: "var(--accentBg)", color: "var(--accent)", fontSize: 10, fontWeight: 700, padding: "1px 7px", borderRadius: 10 }}>
             {users.length}
           </span>
@@ -766,13 +780,13 @@ export default function TeamAccess() {
 
         {isSuperAdmin && (
           <button onClick={() => setActiveTab("invite")} style={tabStyle(activeTab === "invite")}>
-            <span>➕ Approve &amp; Invite</span>
+            <span className="material-symbols-outlined" style={{ fontSize: 16, lineHeight: 1 }}>person_add</span><span>Approve &amp; Invite</span>
           </button>
         )}
 
         {invitations.length > 0 && (
           <button onClick={() => setActiveTab("invitations")} style={tabStyle(activeTab === "invitations")}>
-            <span>✉️ Invitations</span>
+            <span className="material-symbols-outlined" style={{ fontSize: 16, lineHeight: 1 }}>mail</span><span>Invitations</span>
             <span style={{ background: "var(--bgSub)", color: "var(--textMuted)", fontSize: 10, fontWeight: 700, padding: "1px 7px", borderRadius: 10 }}>
               {invitations.length}
             </span>
@@ -781,13 +795,13 @@ export default function TeamAccess() {
 
         {isSuperAdmin && (
           <button onClick={() => setActiveTab("monday")} style={tabStyle(activeTab === "monday")}>
-            <span>⚡ Monday.com Intake</span>
+            <span className="material-symbols-outlined" style={{ fontSize: 16, lineHeight: 1 }}>sync</span><span>Monday.com Intake</span>
           </button>
         )}
 
         {orphans.length > 0 && (
           <button onClick={() => setActiveTab("orphans")} style={tabStyle(activeTab === "orphans")}>
-            <span>⚠️ Leftover Accounts</span>
+            <span className="material-symbols-outlined" style={{ fontSize: 16, lineHeight: 1 }}>warning</span><span>Leftover Accounts</span>
             <span style={{ background: "var(--dangerBg)", color: "var(--danger)", fontSize: 10, fontWeight: 700, padding: "1px 7px", borderRadius: 10 }}>
               {orphans.length}
             </span>
@@ -942,7 +956,7 @@ export default function TeamAccess() {
                             title="Email this member their password-setup link"
                             style={{ ...btn(false, false, true), padding: "5px 12px", fontSize: 12 }}
                           >
-                            ✉ Send Invite
+                            <span className="material-symbols-outlined" style={{ fontSize: 14, lineHeight: 1, verticalAlign: "-2px", marginRight: 5 }}>send</span>Send Invite
                           </button>
                         )}
 
@@ -1061,7 +1075,7 @@ export default function TeamAccess() {
                       fontSize: 14, padding: 4, lineHeight: 1,
                     }}
                   >
-                    ✕
+                    <span className="material-symbols-outlined" style={{ fontSize: 16, lineHeight: 1 }}>close</span>
                   </button>
                 )}
               </div>
@@ -1222,7 +1236,7 @@ export default function TeamAccess() {
             <div style={{
               ...card, borderRadius: 14, padding: "48px 24px", textAlign: "center", color: "var(--textMuted)",
             }}>
-              <div style={{ fontSize: 32, marginBottom: 10, opacity: 0.6 }}>🔍</div>
+              <div style={{ marginBottom: 10, opacity: 0.6 }}><span className="material-symbols-outlined" style={{ fontSize: 34, lineHeight: 1 }}>search_off</span></div>
               <div style={{ fontSize: 15, fontWeight: 700, color: "var(--text)" }}>No profiles matched your search</div>
               <div style={{ fontSize: 12.5, marginTop: 4 }}>Try clearing your search query or role filter.</div>
             </div>
@@ -1368,26 +1382,39 @@ export default function TeamAccess() {
                     </div>
 
                     <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-                      <span style={{ fontSize: 11, fontWeight: 700, background: st.bg, color: st.color, padding: "2px 10px", borderRadius: 12 }}>
+                      <span style={{ fontSize: 11, fontWeight: 700, background: st.bg, color: st.color, border: st.border ?? "1px solid transparent", padding: "2px 10px", borderRadius: 12, display: "inline-flex", alignItems: "center", gap: 4 }}
+                            title={st.key === "expired" ? `The link expired on ${new Date(inv.expiresAt).toLocaleDateString()}. Resend to issue a new link and setup code.` : undefined}>
+                        {st.key === "expired" && <span className="material-symbols-outlined" style={{ fontSize: 13, lineHeight: 1 }}>schedule</span>}
                         {st.label}
                       </span>
 
-                      {isSuperAdmin && (inv.status === "pending" || inv.status === "failed") && (
+                      {isSuperAdmin && isInviteUsable(inv) && (
                         <button
                           onClick={() => copyInviteLink(inv)}
                           title="Copy the signup link to share manually"
                           style={{ ...btn(false, false, true), padding: "4px 12px", fontSize: 11.5, color: "var(--accent)" }}
                         >
-                          🔗 Copy Link
+                          <span className="material-symbols-outlined" style={{ fontSize: 14, lineHeight: 1, verticalAlign: "-3px", marginRight: 4 }}>link</span>Copy Link
                         </button>
                       )}
 
-                      {isSuperAdmin && (inv.status === "failed" || (inv.status === "pending" && inv.sentAt)) && (
+                      {isSuperAdmin && isInviteUsable(inv) && setupCodeFromToken(inv.token) && (
+                        <button
+                          onClick={() => copySetupCode(inv)}
+                          title="Copy the setup code for the Sign up tab — for when the invite email didn't arrive"
+                          style={{ ...btn(false, false, true), padding: "4px 12px", fontSize: 11.5, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", letterSpacing: 0.5 }}
+                        >
+                          <span className="material-symbols-outlined" style={{ fontSize: 14, lineHeight: 1, verticalAlign: "-3px", marginRight: 4 }}>key</span>{setupCodeFromToken(inv.token)}
+                        </button>
+                      )}
+
+                      {isSuperAdmin && canResendInvite(inv) && (
                         <button
                           onClick={() => resendInvite(inv)}
-                          style={{ ...btn(false, false, true), padding: "4px 12px", fontSize: 11.5 }}
+                          title={st.key === "expired" ? "Issue a fresh link and setup code, valid for 7 days" : "Send the invitation email again with a fresh link"}
+                          style={{ ...btn(st.key === "expired", false, st.key !== "expired"), padding: "4px 12px", fontSize: 11.5 }}
                         >
-                          Resend
+                          <span className="material-symbols-outlined" style={{ fontSize: 14, lineHeight: 1, verticalAlign: "-3px", marginRight: 4 }}>forward_to_inbox</span>Resend
                         </button>
                       )}
 
@@ -1410,7 +1437,7 @@ export default function TeamAccess() {
                             color: "var(--textDim)", fontSize: 14, padding: "2px 6px",
                           }}
                         >
-                          ✕
+                          <span className="material-symbols-outlined" style={{ fontSize: 16, lineHeight: 1 }}>close</span>
                         </button>
                       )}
                     </div>

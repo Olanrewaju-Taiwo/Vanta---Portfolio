@@ -123,6 +123,19 @@ export const AGENT_TOOLS = [
     },
   },
   {
+    name: "ask_documents",
+    description:
+      "Ask a question of the portfolio documents filed in Vanta (board decks, investor updates, financial reports, pitch decks). Returns an answer with citations to the document and page it came from. Only documents the user is allowed to open are searched. Use this for anything that lives in documents rather than in records; quote the citations (document · page) in your reply.",
+    input_schema: {
+      type: "object",
+      properties: {
+        question: { type: "string", description: "The question, in plain English." },
+        initiative: { type: "string", description: "Optional initiative/venture name to limit the search to its files." },
+      },
+      required: ["question"],
+    },
+  },
+  {
     name: "navigate",
     description: "Take the user to a section of the app. Use only when the user asks to open/go to a screen.",
     input_schema: {
@@ -189,6 +202,27 @@ export function makeToolExecutor({ convex, onNav }) {
         const row = rows.find((r) => (COLLECTIONS[key].name(r) || "").toString().toLowerCase() === want)
           || rows.find((r) => (COLLECTIONS[key].name(r) || "").toString().toLowerCase().includes(want));
         return row ? { collection: key, record: slim(row) } : { error: `no ${key} record matching "${input.name}"` };
+      }
+
+      if (name === "ask_documents") {
+        const question = String(input.question || "").trim();
+        if (question.length < 3) return { error: "question too short" };
+        let ventureId;
+        if (input.initiative) {
+          const want = String(input.initiative).toLowerCase().trim();
+          const ventures = await load("ventures");
+          const match = ventures.find((r) => (r.name || "").toLowerCase() === want)
+            || ventures.find((r) => (r.name || "").toLowerCase().includes(want));
+          if (!match?._id) return { error: `no initiative matching "${input.initiative}"` };
+          ventureId = match._id;
+        }
+        const res = await convex.action(api.docsAsk.ask, { question, ...(ventureId ? { ventureId } : {}) });
+        return {
+          found: res.found,
+          answer: res.answer,
+          citations: (res.citations || []).map((c) => ({ source: `S${c.n}`, document: c.docName, location: c.location, url: c.url })),
+          recordedMetrics: res.company?.metrics || [],
+        };
       }
 
       if (name === "navigate") {

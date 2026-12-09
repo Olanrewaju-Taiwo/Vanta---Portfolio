@@ -86,7 +86,7 @@ function EditableSelect({ field, label, value, onChange, options, onSaveOptions,
             style={miniBtn(mode === "add")}>＋</button>
           <button type="button" title={`Edit ${label.toLowerCase()} options`}
             onClick={() => { setEditList(options.slice()); setMode(mode === "manage" ? null : "manage"); }}
-            style={miniBtn(mode === "manage")}>✎</button>
+            style={miniBtn(mode === "manage")}><span className="material-symbols-outlined" style={{ fontSize: 14, lineHeight: 1 }}>edit</span></button>
         </span>
       </div>
 

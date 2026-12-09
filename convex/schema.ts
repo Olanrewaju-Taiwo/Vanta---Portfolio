@@ -61,13 +61,15 @@ export default defineSchema({
     role:       v.union(v.literal("superAdmin"), v.literal("admin"), v.literal("viewer")),
     name:       v.optional(v.string()),
     isAssessor: v.optional(v.boolean()),
+    department: v.optional(v.string()),
     // An explicit per-user allow-list. Undefined preserves the role defaults
     // for existing members; once set, changes apply on the next request.
     permissions: v.optional(v.array(v.string())),
   })
     .index("by_email", ["email"])
     .index("by_role", ["role"])
-    .index("by_isAssessor", ["isAssessor"]),
+    .index("by_isAssessor", ["isAssessor"])
+    .index("by_department", ["department"]),
 
   userProfiles: defineTable({
     userId: v.id("users"),
@@ -604,14 +606,66 @@ export default defineSchema({
     notes:     v.optional(v.string()),
     legacyId:  v.optional(v.string()),
     sourceMessageId: v.optional(v.id("inboxMessages")),
+
+    // ── Document Vault / Initiative Files (PRD E1, FR-1.1–1.12) ──────────────
+    // All additive and optional: existing vault rows keep their shape.
+    /** Where the row came from: "Initiative files", "Idea submission", "Document Vault", … */
+    source:        v.optional(v.string()),
+    addedBy:       v.optional(v.string()),
+    addedAt:       v.optional(v.number()),
+    docType:       v.optional(v.string()),  // board_deck | investor_update | financial_report | pitch_deck | legal | mpr_input | other
+    period:        v.optional(v.string()),  // reporting period, e.g. "2026-10"
+    confidentiality: v.optional(v.string()), // internal | restricted | confidential
+    // Extraction pipeline: PyMuPDF / python-docx → Opus 5.5 → structured output.
+    extractionStatus: v.optional(v.string()), // pending | processing | done | failed
+    extraction:       v.optional(v.any()),    // the structured output JSON
+    extractionError:  v.optional(v.string()),
+    extractionModel:  v.optional(v.string()),
+    extractedAt:      v.optional(v.number()),
+    pageCount:        v.optional(v.number()),
   })
     .index("by_category", ["category"])
     .index("by_venture",  ["venture"])
     .index("by_ventureId", ["ventureId"])
+    .index("by_fileId", ["fileId"])
     // Deleting an Info Room message has to find what was already filed from it.
     // Without this it was a full scan of every document in the system, which
     // grows precisely as the feature gets used.
     .index("by_sourceMessage", ["sourceMessageId"]),
+
+  // ── Document Q&A index (PRD FR-1.5–1.8) ─────────────────────────────────────
+  // Page-anchored text from the extraction pipeline. Retrieval is Convex
+  // full-text search filtered by access tier before anything reaches the
+  // model; embeddings can be layered on later without changing callers.
+  documentChunks: defineTable({
+    documentId: v.id("documents"),
+    ventureId:  v.optional(v.id("portfolio")),
+    docName:    v.string(),
+    page:       v.optional(v.number()),   // 1-based PDF page; absent for DOCX
+    section:    v.optional(v.number()),   // DOCX section number
+    chunkIndex: v.number(),
+    text:       v.string(),
+    accessTier: v.string(),               // internal | restricted | confidential
+  })
+    .index("by_document", ["documentId"])
+    .searchIndex("search_text", {
+      searchField: "text",
+      filterFields: ["accessTier", "ventureId", "documentId"],
+    }),
+
+  /** Audit of every document question (BR-10): who asked what, what was cited. */
+  docQuestions: defineTable({
+    askedBy:   v.string(),
+    question:  v.string(),
+    ventureId: v.optional(v.id("portfolio")),
+    documentId: v.optional(v.id("documents")),
+    citedChunkIds: v.array(v.id("documentChunks")),
+    found:     v.boolean(),
+    model:     v.optional(v.string()),
+    inputTokens:  v.optional(v.number()),
+    outputTokens: v.optional(v.number()),
+    askedAt:   v.number(),
+  }).index("by_askedBy", ["askedBy", "askedAt"]),
 
   uploadedFiles: defineTable({
     fileId: v.id("_storage"),
@@ -1374,4 +1428,677 @@ export default defineSchema({
   })
     .index("by_userEmail",    ["userEmail"])
     .index("by_accountEmail", ["accountEmail"]),
+
+  // ── PHASE 2 CORE TABLES (numbers, approvals, calendar) ─────────────────────
+  // Owned by the Phase 2 core workstream. Add tables only between these markers.
+
+  /** One number for one company, metric and month, under maker-checker (R-08, R-14). */
+  metricValues: defineTable({
+    ventureId:  v.id("portfolio"),
+    metric:     v.string(),             // revenue | burn | cash | runway_months | headcount | customers | gmv | custom key
+    period:     v.string(),             // "YYYY-MM"
+    value:      v.number(),
+    unit:       v.optional(v.string()), // currency code (NGN, USD) or unit ("%", "months")
+    source:     v.optional(v.object({
+      documentId: v.id("documents"),
+      page:       v.optional(v.number()),
+    })),
+    note:       v.optional(v.string()),
+    enteredBy:  v.string(),
+    enteredAt:  v.number(),
+    status:     v.union(v.literal("entered"), v.literal("validated"), v.literal("rejected")),
+    validatedBy:  v.optional(v.string()),
+    validatedAt:  v.optional(v.number()),
+    rejectReason: v.optional(v.string()),
+  })
+    .index("by_period", ["period"])
+    .index("by_venture_period", ["ventureId", "period"]),
+
+  /** Sign-off that a month's numbers were reviewed. Latest row per period wins. */
+  periodReviews: defineTable({
+    period:         v.string(),
+    reviewedBy:     v.string(),
+    reviewedAt:     v.number(),
+    overrideReason: v.optional(v.string()),
+    status:         v.union(v.literal("reviewed"), v.literal("overridden")),
+  }).index("by_period", ["period", "reviewedAt"]),
+
+  /** Generic approval record for anything that leaves Vanta (R-06, BR-1). */
+  approvals: defineTable({
+    subjectType: v.union(
+      v.literal("lp_report"), v.literal("newsletter"), v.literal("mpr"),
+      v.literal("board"), v.literal("broadcast"),
+    ),
+    subjectId:   v.string(),
+    title:       v.string(),
+    status:      v.union(
+      v.literal("draft"), v.literal("in_review"), v.literal("approved"),
+      v.literal("scheduled"), v.literal("sent"), v.literal("rejected"),
+    ),
+    steps: v.array(v.object({
+      approverEmail: v.string(),            // an email, or "*" = any reports.manage holder but the author
+      decision:  v.optional(v.union(v.literal("approved"), v.literal("rejected"))),
+      decidedAt: v.optional(v.number()),
+      decidedBy: v.optional(v.string()),
+      comment:   v.optional(v.string()),
+    })),
+    currentStep:  v.number(),
+    scheduledFor: v.optional(v.number()),
+    sentAt:       v.optional(v.number()),
+    createdBy:    v.string(),
+    createdAt:    v.number(),
+    submittedBy:  v.optional(v.string()),
+    stepStartedAt: v.optional(v.number()),  // when the current step began waiting (escalation)
+    history: v.array(v.object({
+      at:      v.number(),
+      by:      v.string(),
+      action:  v.string(),
+      comment: v.optional(v.string()),
+    })),
+  })
+    .index("by_subject", ["subjectType", "subjectId"])
+    .index("by_status", ["status"]),
+
+  /** Configured approver chain per subject type. None = one any-approver step. */
+  approvalChains: defineTable({
+    subjectType:    v.string(),
+    approverEmails: v.array(v.string()),
+    updatedBy:      v.optional(v.string()),
+    updatedAt:      v.optional(v.number()),
+  }).index("by_subjectType", ["subjectType"]),
+
+  /** Overrides for the reporting calendar defaults (R-07). */
+  reportingCalendar: defineTable({
+    key:            v.string(),
+    dayOfMonth:     v.number(),
+    label:          v.string(),
+    reminderEmails: v.optional(v.array(v.string())),
+  }).index("by_key", ["key"]),
+
+  /** One row per reminder or escalation sent: makes the daily cron idempotent. */
+  reminderLog: defineTable({
+    key:        v.string(),
+    sentAt:     v.number(),
+    recipients: v.array(v.string()),
+  }).index("by_key", ["key"]),
+  // ── END PHASE 2 CORE TABLES ────────────────────────────────────────────────
+
+  // ── PHASE 2 REPORTS TABLES (templates, MPR/Board, LP, newsletter) ──────────
+  // Owned by the Phase 2 reports workstream. Add tables only between these markers.
+
+  /**
+   * Versioned house-style templates (R-09), one series per report type.
+   * Separate from `reportTemplates`, which holds the LP builder's derived
+   * section structures with no version/status lifecycle. Only drafts are
+   * editable; at most one version per type is active.
+   */
+  houseTemplates: defineTable({
+    reportType:  v.string(),               // mpr | board | lp_report | newsletter
+    version:     v.number(),
+    status:      v.string(),               // draft | active | retired
+    name:        v.optional(v.string()),
+    styleGuide:  v.optional(v.string()),
+    sections:    v.array(v.object({
+      key:          v.string(),
+      title:        v.string(),
+      instructions: v.optional(v.string()),
+      data:         v.optional(v.string()), // metrics | ventures | none
+      metricNames:  v.optional(v.array(v.string())),
+    })),
+    examples:    v.optional(v.array(v.object({
+      sectionKey: v.optional(v.string()),
+      text:       v.string(),
+      source:     v.optional(v.string()),
+      addedAt:    v.number(),
+      addedBy:    v.optional(v.string()),
+    }))),
+    pptxMasterId:   v.optional(v.id("_storage")),
+    pptxMasterName: v.optional(v.string()),
+    basedOnVersion: v.optional(v.number()),
+    createdBy:   v.optional(v.string()),
+    createdAt:   v.number(),
+    updatedAt:   v.optional(v.number()),
+    activatedBy: v.optional(v.string()),
+    activatedAt: v.optional(v.number()),
+    retiredAt:   v.optional(v.number()),
+  })
+    .index("by_type", ["reportType", "version"])
+    .index("by_type_status", ["reportType", "status"]),
+
+  /** Reviewer ratings (1–5) and corrections on generated sections. */
+  sectionRatings: defineTable({
+    reportType:      v.string(),
+    subjectType:     v.string(),           // mpr | board | lp_report | newsletter
+    subjectId:       v.string(),
+    templateVersion: v.optional(v.number()),
+    sectionKey:      v.string(),
+    sectionTitle:    v.optional(v.string()),
+    generatedText:   v.optional(v.string()),
+    rating:          v.number(),
+    correction:      v.optional(v.string()),
+    ratedBy:         v.string(),
+    ratedAt:         v.number(),
+    promotedAt:      v.optional(v.number()),
+    promotedToVersion: v.optional(v.number()),
+  })
+    .index("by_subject", ["subjectType", "subjectId"])
+    .index("by_type", ["reportType", "ratedAt"]),
+
+  /** Generated MPR / Board packs (R-02, R-03). Download only — never emailed (BR-2). */
+  reportPacks: defineTable({
+    type:            v.string(),           // mpr | board
+    period:          v.string(),           // YYYY-MM
+    title:           v.string(),
+    templateId:      v.optional(v.id("houseTemplates")),
+    templateVersion: v.number(),
+    slides:          v.array(v.object({
+      key:        v.string(),
+      title:      v.string(),
+      body:       v.string(),
+      commentary: v.optional(v.string()),
+      metrics:    v.array(v.object({
+        venture:  v.optional(v.string()),
+        label:    v.string(),
+        value:    v.union(v.number(), v.null()),
+        display:  v.string(),
+        unit:     v.optional(v.string()),
+        source:   v.optional(v.object({ documentId: v.optional(v.string()), page: v.optional(v.number()) })),
+      })),
+      warnings:   v.optional(v.array(v.string())),
+      comments:   v.optional(v.array(v.object({ by: v.string(), at: v.number(), text: v.string() }))),
+    })),
+    status:          v.string(),           // draft | final
+    model:           v.optional(v.string()),
+    createdBy:       v.string(),
+    createdAt:       v.number(),
+    updatedAt:       v.optional(v.number()),
+    finalizedAt:     v.optional(v.number()),
+    finalizedBy:     v.optional(v.string()),
+    lastExportedAt:  v.optional(v.number()),
+  })
+    .index("by_period", ["period"])
+    .index("by_type_period", ["type", "period"]),
+
+  /** What each LP receives: companies, sections, recipients and send day. */
+  lpProfiles: defineTable({
+    investorId: v.id("investors"),
+    ventureIds: v.array(v.id("portfolio")),
+    sections:   v.array(v.string()),       // quantitative | qualitative | highlights
+    recipients: v.array(v.string()),
+    sendDay:    v.optional(v.number()),    // 1–28
+    active:     v.optional(v.boolean()),
+    updatedBy:  v.optional(v.string()),
+    updatedAt:  v.number(),
+  }).index("by_investor", ["investorId"]),
+
+  /** One LP's report for one period. Content shape: lpReportsLib.LpDraftContent. */
+  lpReportDrafts: defineTable({
+    profileId:  v.id("lpProfiles"),
+    investorId: v.id("investors"),
+    investorName: v.string(),
+    period:     v.string(),
+    content:    v.any(),
+    /** Per-recipient intro edits made in the preview. */
+    recipientIntros: v.optional(v.array(v.object({ email: v.string(), intro: v.string() }))),
+    status:     v.string(),                // draft | sent
+    createdBy:  v.optional(v.string()),
+    createdAt:  v.number(),
+    updatedAt:  v.optional(v.number()),
+    sentAt:     v.optional(v.number()),
+    sentCount:  v.optional(v.number()),
+  })
+    .index("by_period", ["period"])
+    .index("by_profile_period", ["profileId", "period"]),
+
+  /** One-page monthly newsletter per portfolio company. Content: lpReportsLib.NewsletterContent. */
+  newsletters: defineTable({
+    ventureId:  v.id("portfolio"),
+    period:     v.string(),
+    content:    v.any(),
+    recipients: v.array(v.string()),
+    status:     v.string(),                // draft | sent
+    createdBy:  v.optional(v.string()),
+    createdAt:  v.number(),
+    updatedAt:  v.optional(v.number()),
+    sentAt:     v.optional(v.number()),
+    sentCount:  v.optional(v.number()),
+  })
+    .index("by_period", ["period"])
+    .index("by_venture_period", ["ventureId", "period"]),
+  // ── END PHASE 2 REPORTS TABLES ─────────────────────────────────────────────
+
+  // ── SCOUTER TABLES (Reva Intelligence port: scouting, ideas, queue) ───────
+
+  scoutSources: defineTable({
+    name:        v.string(),
+    url:         v.string(),
+    category:    v.string(),
+    region:      v.optional(v.string()),
+    route:       v.optional(v.string()),
+    sector:      v.optional(v.string()),
+    enabled:     v.boolean(),
+    approved:    v.optional(v.boolean()),
+    lastScraped: v.optional(v.number()),
+    scrapeCount: v.optional(v.number()),
+    addedAt:     v.optional(v.number()),
+    addedBy:     v.optional(v.string()),
+  })
+    .index("by_category", ["category"])
+    .index("by_enabled", ["enabled"])
+    .index("by_route", ["route"]),
+
+  scoutRuns: defineTable({
+    status:          v.union(v.literal("pending"), v.literal("running"), v.literal("done"), v.literal("failed")),
+    group:           v.optional(v.string()),
+    sourceId:        v.optional(v.id("scoutSources")),
+    prompt:          v.optional(v.string()),
+    rawResults:      v.optional(v.number()),
+    ideasFound:      v.optional(v.number()),
+    articlesFound:   v.optional(v.number()),
+    error:           v.optional(v.string()),
+    startedAt:       v.optional(v.number()),
+    finishedAt:      v.optional(v.number()),
+    createdBy:       v.optional(v.string()),
+  })
+    .index("by_status", ["status"]),
+
+  scoutArticles: defineTable({
+    runId:        v.optional(v.id("scoutRuns")),
+    sourceId:     v.optional(v.id("scoutSources")),
+    sourceName:   v.string(),
+    sourceUrl:    v.string(),
+    title:        v.string(),
+    url:          v.string(),
+    summary:      v.string(),
+    route:        v.string(),
+    sector:       v.optional(v.string()),
+    tags:         v.optional(v.array(v.string())),
+    evaluated:    v.optional(v.boolean()),
+    status:       v.union(v.literal("active"), v.literal("archived")),
+    scrapedAt:    v.number(),
+    publishedAt:  v.optional(v.number()),
+  })
+    .index("by_route", ["route"])
+    .index("by_route_status", ["route", "status"])
+    .index("by_status", ["status"])
+    .index("by_source", ["sourceId"])
+    .index("by_run", ["runId"])
+    .searchIndex("search_articles", { searchField: "title", filterFields: ["route", "status", "sector"] }),
+
+  scoutIdeas: defineTable({
+    runId:            v.optional(v.id("scoutRuns")),
+    articleId:        v.optional(v.id("scoutArticles")),
+    ideaName:         v.string(),
+    description:      v.string(),
+    category:         v.string(),
+    route:            v.optional(v.string()),
+    problem:          v.string(),
+    solution:         v.string(),
+    similarExists:    v.string(),
+    targetCustomer:   v.string(),
+    goToMarket:       v.string(),
+    valueDrivers:     v.array(v.string()),
+    monetization:     v.string(),
+    sourceUrls:       v.optional(v.array(v.string())),
+    duplicateOf:      v.optional(v.string()),
+    duplicateScore:   v.optional(v.number()),
+    prelimStatus:     v.union(
+      v.literal("pending"), v.literal("passed"), v.literal("failed"), v.literal("promoted")
+    ),
+    prelimScore:      v.optional(v.number()),
+    prelimGrade:      v.optional(v.string()),
+    prelimRationale:  v.optional(v.string()),
+    prelimCriteria:   v.optional(v.array(v.object({
+      key: v.string(), score: v.number(), reason: v.string(),
+    }))),
+    prelimAssessedAt: v.optional(v.number()),
+    queueStatus:      v.union(
+      v.literal("scouter_queue"), v.literal("moved_to_assessment"), v.literal("dismissed")
+    ),
+    movedAt:          v.optional(v.number()),
+    movedBy:          v.optional(v.string()),
+    ideaBankId:       v.optional(v.id("initiatives")),
+    notifiedAdmin:    v.optional(v.boolean()),
+    createdAt:        v.number(),
+  })
+    .index("by_run", ["runId"])
+    .index("by_prelim", ["prelimStatus"])
+    .index("by_queue", ["queueStatus"])
+    .index("by_name", ["ideaName"])
+    .searchIndex("search_ideas", { searchField: "ideaName", filterFields: ["queueStatus", "prelimStatus"] }),
+
+  // ── END SCOUTER TABLES ─────────────────────────────────────────────────────
+
+  // ── BENCHMARK TABLES ───────────────────────────────────────────────────────
+
+  benchmarkDatasets: defineTable({
+    name:        v.string(),
+    description: v.optional(v.string()),
+    sector:      v.optional(v.string()),
+    stage:       v.optional(v.string()),
+    region:      v.optional(v.string()),
+    source:      v.string(),
+    sourceUrl:   v.optional(v.string()),
+    companyCount: v.optional(v.number()),
+    lastUpdated: v.optional(v.number()),
+    createdAt:   v.number(),
+  })
+    .index("by_sector", ["sector"])
+    .index("by_source", ["source"]),
+
+  benchmarkMetrics: defineTable({
+    datasetId:   v.id("benchmarkDatasets"),
+    metricName:  v.string(),
+    sector:      v.optional(v.string()),
+    stage:       v.optional(v.string()),
+    region:      v.optional(v.string()),
+    period:      v.optional(v.string()),
+    p25:         v.optional(v.number()),
+    median:      v.optional(v.number()),
+    p75:         v.optional(v.number()),
+    mean:        v.optional(v.number()),
+    sampleSize:  v.optional(v.number()),
+    unit:        v.optional(v.string()),
+    sourceUrl:   v.optional(v.string()),
+    updatedAt:   v.number(),
+  })
+    .index("by_dataset", ["datasetId"])
+    .index("by_metric_sector", ["metricName", "sector"])
+    .index("by_period", ["period"]),
+
+  benchmarkJobs: defineTable({
+    status:      v.union(v.literal("pending"), v.literal("running"), v.literal("done"), v.literal("failed")),
+    type:        v.union(v.literal("scan"), v.literal("refresh")),
+    sectors:     v.optional(v.array(v.string())),
+    resultsCount: v.optional(v.number()),
+    error:       v.optional(v.string()),
+    startedAt:   v.optional(v.number()),
+    finishedAt:  v.optional(v.number()),
+    createdBy:   v.optional(v.string()),
+  })
+    .index("by_status", ["status"]),
+
+  // ── END BENCHMARK TABLES ───────────────────────────────────────────────────
+
+  // ── DATA COLLECTION TABLES (metric definitions, company portal, ingest) ───
+
+  metricDefinitions: defineTable({
+    key:           v.string(),
+    name:          v.string(),
+    description:   v.optional(v.string()),
+    category:      v.string(),
+    unit:          v.optional(v.string()),
+    format:        v.optional(v.string()),
+    frequency:     v.union(v.literal("monthly"), v.literal("quarterly"), v.literal("annual"), v.literal("ad_hoc")),
+    isStandard:    v.boolean(),
+    formula:       v.optional(v.string()),
+    sourceFields:  v.optional(v.array(v.string())),
+    createdBy:     v.optional(v.string()),
+    createdAt:     v.number(),
+  })
+    .index("by_key", ["key"])
+    .index("by_category", ["category"])
+    .index("by_standard", ["isStandard"]),
+
+  dataIngests: defineTable({
+    ventureId:   v.id("initiatives"),
+    source:      v.union(v.literal("manual"), v.literal("api"), v.literal("document"), v.literal("mcp")),
+    fileId:      v.optional(v.id("_storage")),
+    fileName:    v.optional(v.string()),
+    status:      v.union(v.literal("pending"), v.literal("parsing"), v.literal("review"), v.literal("approved"), v.literal("rejected")),
+    rawData:     v.optional(v.any()),
+    parsedData:  v.optional(v.any()),
+    metricsExtracted: v.optional(v.number()),
+    reviewedBy:  v.optional(v.string()),
+    reviewedAt:  v.optional(v.number()),
+    reviewNotes: v.optional(v.string()),
+    createdAt:   v.number(),
+    createdBy:   v.optional(v.string()),
+  })
+    .index("by_venture", ["ventureId"])
+    .index("by_status", ["status"]),
+
+  collectedMetrics: defineTable({
+    ventureId:      v.id("initiatives"),
+    definitionId:   v.id("metricDefinitions"),
+    period:         v.string(),
+    value:          v.optional(v.number()),
+    textValue:      v.optional(v.string()),
+    sourceIngestId: v.optional(v.id("dataIngests")),
+    sourceDocument: v.optional(v.string()),
+    sourcePage:     v.optional(v.number()),
+    confidence:     v.optional(v.string()),
+    isAiExtracted:  v.boolean(),
+    humanVerified:  v.boolean(),
+    verifiedBy:     v.optional(v.string()),
+    verifiedAt:     v.optional(v.number()),
+    updatedAt:      v.number(),
+  })
+    .index("by_venture_metric", ["ventureId", "definitionId"])
+    .index("by_venture_period", ["ventureId", "period"])
+    .index("by_verified", ["humanVerified"]),
+
+  // ── END DATA COLLECTION TABLES ─────────────────────────────────────────────
+
+  // ── ANALYST & BI TABLES (dashboards, tear sheets, MCP) ─────────────────────
+
+  analystConversations: defineTable({
+    userId:      v.id("users"),
+    title:       v.optional(v.string()),
+    ventureId:   v.optional(v.id("initiatives")),
+    createdAt:   v.number(),
+    updatedAt:   v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_venture", ["ventureId"]),
+
+  analystMessages: defineTable({
+    conversationId: v.id("analystConversations"),
+    role:           v.union(v.literal("user"), v.literal("assistant")),
+    content:        v.string(),
+    citations:      v.optional(v.array(v.object({
+      text: v.string(),
+      source: v.string(),
+      page: v.optional(v.number()),
+    }))),
+    toolCalls:      v.optional(v.any()),
+    model:          v.optional(v.string()),
+    tokens:         v.optional(v.number()),
+    createdAt:      v.number(),
+  })
+    .index("by_conversation", ["conversationId"]),
+
+  tearSheets: defineTable({
+    ventureId:   v.id("initiatives"),
+    title:       v.string(),
+    sections:    v.array(v.object({
+      heading: v.string(),
+      content: v.string(),
+      metrics: v.optional(v.array(v.string())),
+    })),
+    generatedAt: v.number(),
+    generatedBy: v.optional(v.string()),
+    templateId:  v.optional(v.id("houseTemplates")),
+    exportFormats: v.optional(v.array(v.string())),
+  })
+    .index("by_venture", ["ventureId"]),
+
+  biDashboards: defineTable({
+    name:        v.string(),
+    description: v.optional(v.string()),
+    layout:      v.any(),
+    filters:     v.optional(v.any()),
+    isDefault:   v.optional(v.boolean()),
+    createdBy:   v.optional(v.string()),
+    createdAt:   v.number(),
+    updatedAt:   v.number(),
+  })
+    .index("by_name", ["name"]),
+
+  biWidgets: defineTable({
+    dashboardId: v.id("biDashboards"),
+    type:        v.union(v.literal("chart"), v.literal("table"), v.literal("kpi"), v.literal("text")),
+    title:       v.string(),
+    config:      v.any(),
+    position:    v.object({ x: v.number(), y: v.number(), w: v.number(), h: v.number() }),
+    dataSource:  v.optional(v.any()),
+    createdAt:   v.number(),
+  })
+    .index("by_dashboard", ["dashboardId"]),
+
+  mcpSessions: defineTable({
+    clientId:    v.string(),
+    userId:      v.optional(v.id("users")),
+    capabilities: v.optional(v.array(v.string())),
+    lastActive:  v.number(),
+    createdAt:   v.number(),
+  })
+    .index("by_client", ["clientId"]),
+
+  // ── END ANALYST & BI TABLES ────────────────────────────────────────────────
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // PHASE 0 — AI CONTROLS (R-25)
+  // ══════════════════════════════════════════════════════════════════════════
+
+  llmUsage: defineTable({
+    model:        v.string(),
+    provider:     v.string(),
+    feature:      v.string(),
+    inputTokens:  v.number(),
+    outputTokens: v.number(),
+    cost:         v.optional(v.number()),
+    userEmail:    v.optional(v.string()),
+    ventureId:    v.optional(v.id("portfolio")),
+    ts:           v.number(),
+  })
+    .index("by_ts", ["ts"])
+    .index("by_feature", ["feature", "ts"])
+    .index("by_user", ["userEmail", "ts"]),
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // PHASE 3 — RISK WORKSPACE, GATES, BUDGETS, OVERSIGHT
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /** EVO gate checklist items (R-18). One row per gate per venture. */
+  gateChecklists: defineTable({
+    ventureId:    v.id("portfolio"),
+    evoStage:     v.number(),
+    items:        v.array(v.object({
+      text:       v.string(),
+      required:   v.boolean(),
+      done:       v.boolean(),
+      completedBy: v.optional(v.string()),
+      completedAt: v.optional(v.number()),
+      evidence:   v.optional(v.string()),
+    })),
+    status:       v.optional(v.string()),
+    reviewedBy:   v.optional(v.string()),
+    reviewedAt:   v.optional(v.number()),
+    updatedAt:    v.number(),
+  })
+    .index("by_venture", ["ventureId", "evoStage"]),
+
+  /** Organisation-wide policy checks (R-19). Library of standard checks. */
+  policyChecks: defineTable({
+    name:         v.string(),
+    description:  v.optional(v.string()),
+    evoStage:     v.number(),
+    category:     v.optional(v.string()),
+    required:     v.boolean(),
+    guidance:     v.optional(v.string()),
+    active:       v.boolean(),
+    createdBy:    v.optional(v.string()),
+    createdAt:    v.number(),
+  })
+    .index("by_stage", ["evoStage"])
+    .index("by_active", ["active"]),
+
+  /** Per-stage capital budgets (R-20). */
+  stageBudgets: defineTable({
+    ventureId:      v.id("portfolio"),
+    evoStage:       v.number(),
+    budgetAmount:   v.number(),
+    currency:       v.optional(v.string()),
+    spentToDate:    v.optional(v.number()),
+    approvedBy:     v.optional(v.string()),
+    approvedAt:     v.optional(v.number()),
+    notes:          v.optional(v.string()),
+    updatedAt:      v.number(),
+  })
+    .index("by_venture", ["ventureId", "evoStage"]),
+
+  /** Time-based SLAs per stage (R-21). */
+  stageSlas: defineTable({
+    evoStage:       v.number(),
+    maxDays:        v.number(),
+    warningDays:    v.optional(v.number()),
+    escalateTo:     v.optional(v.string()),
+    active:         v.boolean(),
+    updatedBy:      v.optional(v.string()),
+    updatedAt:      v.number(),
+  })
+    .index("by_stage", ["evoStage"]),
+
+  /** Key Risk Indicators definitions (R-15, R-16). */
+  kris: defineTable({
+    name:           v.string(),
+    description:    v.optional(v.string()),
+    category:       v.optional(v.string()),
+    unit:           v.optional(v.string()),
+    thresholdGreen: v.optional(v.number()),
+    thresholdAmber: v.optional(v.number()),
+    thresholdRed:   v.optional(v.number()),
+    frequency:      v.optional(v.string()),
+    owner:          v.optional(v.string()),
+    active:         v.boolean(),
+    createdBy:      v.optional(v.string()),
+    createdAt:      v.number(),
+  })
+    .index("by_category", ["category"])
+    .index("by_active", ["active"]),
+
+  /** Point-in-time KRI readings (R-17). */
+  kriReadings: defineTable({
+    kriId:          v.id("kris"),
+    value:          v.number(),
+    status:         v.optional(v.string()),
+    ventureId:      v.optional(v.id("portfolio")),
+    note:           v.optional(v.string()),
+    recordedBy:     v.optional(v.string()),
+    recordedAt:     v.number(),
+  })
+    .index("by_kri", ["kriId", "recordedAt"])
+    .index("by_venture", ["ventureId", "recordedAt"]),
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // PHASE 4 — PROJECT TRACKER (R-23)
+  // Investment tracker tables (diligence, icMemos, icVotes, holdingMarks)
+  // already exist above.
+  // ══════════════════════════════════════════════════════════════════════════
+
+  projectTasks: defineTable({
+    ventureId:      v.id("portfolio"),
+    title:          v.string(),
+    description:    v.optional(v.string()),
+    owner:          v.optional(v.string()),
+    ownerEmail:     v.optional(v.string()),
+    partner:        v.optional(v.string()),
+    partnerOrgId:   v.optional(v.id("organizations")),
+    status:         v.string(),
+    priority:       v.optional(v.string()),
+    dueAt:          v.optional(v.number()),
+    completedAt:    v.optional(v.number()),
+    tags:           v.optional(v.array(v.string())),
+    notes:          v.optional(v.string()),
+    createdBy:      v.optional(v.string()),
+    createdAt:      v.number(),
+    updatedAt:      v.optional(v.number()),
+  })
+    .index("by_venture", ["ventureId", "status"])
+    .index("by_owner", ["ownerEmail", "dueAt"])
+    .index("by_status", ["status", "dueAt"])
+    .index("by_partner", ["partnerOrgId"]),
+
+  // ── END PHASE 3/4 TABLES ───────────────────────────────────────────────────
 });

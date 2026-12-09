@@ -16,7 +16,7 @@ import { query } from "./_generated/server";
 import { v } from "convex/values";
 import { requirePermission } from "./authz";
 
-export type HistorySource = "broadcast" | "onboarding" | "invitation" | "calendar" | "automation";
+export type HistorySource = "broadcast" | "onboarding" | "invitation" | "calendar" | "report" | "automation";
 export type HistoryOutcome = "Sent" | "Failed" | "Pending";
 
 /** eventType on emailQueue rows is free text (automation rules name their own),
@@ -26,6 +26,8 @@ function sourceFor(eventType: string | undefined): HistorySource {
   if (eventType === "team.onboarding") return "onboarding";
   if (eventType === "team.broadcast") return "broadcast";
   if (eventType === "calendar.invite") return "calendar";
+  // LP reports and newsletters (reportSend.ts), plus the LP builder's own sends.
+  if (eventType === "lp.report" || eventType?.startsWith("report.")) return "report";
   return "automation";
 }
 
@@ -46,7 +48,7 @@ export const list = query({
   args: {
     /** Matches recipient address or subject, case-insensitive. */
     search: v.optional(v.string()),
-    source: v.optional(v.union(v.literal("broadcast"), v.literal("onboarding"), v.literal("invitation"), v.literal("calendar"), v.literal("automation"))),
+    source: v.optional(v.union(v.literal("broadcast"), v.literal("onboarding"), v.literal("invitation"), v.literal("calendar"), v.literal("report"), v.literal("automation"))),
     outcome: v.optional(v.union(v.literal("Sent"), v.literal("Failed"), v.literal("Pending"))),
     limit: v.optional(v.number()),
   },

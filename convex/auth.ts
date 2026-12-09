@@ -6,6 +6,7 @@ import type { QueryCtx } from "./_generated/server";
 import { findMembershipByEmail } from "./authz";
 import { sendEmail } from "./emailProvider";
 import { renderEmail, renderText, type EmailContent } from "./emailTemplate";
+import { setupCodeMatches } from "./setupCode";
 
 /** Minutes an OTP stays valid. Short on purpose — it is retyped from an inbox, not stored. */
 const RESET_CODE_MINUTES = 15;
@@ -75,6 +76,8 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
         return {
           email,
           inviteToken: params.inviteToken ? String(params.inviteToken) : undefined,
+          // Sign-up tab fallback when the invite email never arrived.
+          setupCode: params.setupCode ? String(params.setupCode) : undefined,
         } as { email: string };
       },
       /**
@@ -121,31 +124,53 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
       }
 
       const email = args.profile.email as string;
-      const inviteToken = (args.profile as { inviteToken?: string }).inviteToken;
+      const { inviteToken, setupCode } = args.profile as { inviteToken?: string; setupCode?: string };
 
-      // New sign-up gate 1: email must be pre-approved in userRoles
+      // New sign-up gate 1: email must be pre-approved in userRoles.
+      // The structured code lets the sign-in page show its "not recognised"
+      // screen; ConvexError so it reaches the client verbatim in production
+      // (see the reset-email throw above for why a plain Error won't).
       const approved = await ctx.db
         .query("userRoles")
         .withIndex("by_email", (q) => q.eq("email", email))
         .first();
       if (!approved) {
-        // ConvexError so this reaches the client verbatim in production —
-        // see the reset-email throw above for why a plain Error won't.
-        throw new ConvexError("Your email is not authorised for Vanta. Ask your administrator to add you first.");
+        throw new ConvexError({
+          code: "EMAIL_NOT_RECOGNISED",
+          message: "This email address isn't recognised for Vanta.",
+        });
       }
 
-      // New sign-up gate 2: a valid, unexpired invitation token.
-      // "failed" only means the email bounced — the invitation itself is
-      // still good, so admins can share the link manually (copy-link flow).
+      // New sign-up gate 2: proof the person holds this invitation — either
+      // its token (the emailed link) or its setup code (shared by an admin
+      // when the email never arrived). "failed" only means the email bounced;
+      // the invitation itself is still good.
       const USABLE = new Set(["pending", "failed"]);
-      const invite = inviteToken
-        ? await ctx.db
-            .query("invitations")
-            .withIndex("by_token", (q) => q.eq("token", inviteToken))
-            .first()
-        : null;
-      if (!invite || invite.email !== email || !USABLE.has(invite.status) || invite.expiresAt < Date.now()) {
-        throw new ConvexError("This invitation is invalid or has expired. Ask a Vanta administrator to send a new one.");
+      const isOpen = (inv: { email: string; status: string; expiresAt: number } | null) =>
+        Boolean(inv && inv.email === email && USABLE.has(inv.status) && inv.expiresAt >= Date.now());
+
+      if (setupCode && !inviteToken) {
+        const invites = await ctx.db
+          .query("invitations")
+          .withIndex("by_email", (q) => q.eq("email", email))
+          .collect();
+        const match = invites.find((inv) => isOpen(inv) && setupCodeMatches(setupCode, inv.token));
+        if (!match) {
+          throw new ConvexError({
+            code: "SETUP_CODE_INVALID",
+            message: "That setup code doesn't match an open invitation for this email. Check it with your Vanta administrator — a code stops working when the invitation expires or is re-sent.",
+          });
+        }
+      } else {
+        const invite = inviteToken
+          ? await ctx.db
+              .query("invitations")
+              .withIndex("by_token", (q) => q.eq("token", inviteToken))
+              .first()
+          : null;
+        if (!isOpen(invite)) {
+          throw new ConvexError("This invitation is invalid or has expired. Ask a Vanta administrator to send a new one.");
+        }
       }
 
       const userId = await ctx.db.insert("users", { email });

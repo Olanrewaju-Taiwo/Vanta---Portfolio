@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "vite",
     "api": "node server.js",
+    "api:py": "uv run --python 3.12 --with-requirements requirements.txt python api/extract_document.py",
+    "test:py": "uv run --python 3.12 --with-requirements requirements.txt --with pytest python -m pytest test/python -q",
     "build": "vite build",
     "build:vercel": "node scripts/vercel-build.mjs",
     "preview": "vite preview",
@@ -15,13 +17,16 @@
     "check": "eslint . --quiet && vitest run && vite build"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.12.0",
     "@auth/core": "^0.37.0",
     "@convex-dev/auth": "^0.0.92",
+    "@mendable/firecrawl-js": "^4.54.0",
     "@vercel/analytics": "^2.0.1",
     "adm-zip": "^0.5.17",
     "convex": "^1.16.0",
     "jose": "^6.2.3",
     "mammoth": "^1.7.0",
+    "pptxgenjs": "4.0.1",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-router-dom": "^7.15.1",

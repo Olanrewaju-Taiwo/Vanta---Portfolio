@@ -26,20 +26,30 @@ export default function PasswordInput({
         type={visible ? "text" : "password"}
         style={{ ...style, paddingRight: 42 }}
       />
+      {/*
+        The toggle covers the field's full height at its right edge, so the
+        whole end of the input is the target, not just a box around the glyph.
+        mousedown is cancelled so pressing it never pulls focus out of the
+        field: a blur mid-click is what made the icon feel dead on some clicks.
+        The glyph ignores the pointer so every hit lands on the button itself.
+      */}
       <button
         type="button"
+        onMouseDown={(e) => e.preventDefault()}
         onClick={() => setVisible((v) => !v)}
         tabIndex={-1}
         aria-label={visible ? "Hide password" : "Show password"}
         aria-pressed={visible}
         style={{
-          position: "absolute", right: 2, top: "50%", transform: "translateY(-50%)",
-          background: "none", border: "none", cursor: "pointer",
-          padding: 8, display: "flex", alignItems: "center", justifyContent: "center",
+          position: "absolute", top: 0, bottom: 0, right: 0, width: 42,
+          background: "none", border: "none", cursor: "pointer", padding: 0, margin: 0,
+          display: "flex", alignItems: "center", justifyContent: "center",
           color: visible ? iconColorActive : iconColor,
+          zIndex: 1,
         }}
       >
-        <span className="material-symbols-outlined" style={{ fontSize: 19 }}>
+        <span className="material-symbols-outlined" aria-hidden="true"
+          style={{ fontSize: 19, lineHeight: 1, display: "block", pointerEvents: "none" }}>
           {visible ? "visibility_off" : "visibility"}
         </span>
       </button>

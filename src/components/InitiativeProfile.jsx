@@ -35,6 +35,7 @@ import StageBadge from "./ui/StageBadge.jsx";
 import AssessmentBadge, { ASSESSMENT_OPTIONS } from "./ui/AssessmentBadge.jsx";
 import RatingDots from "./ui/RatingDots.jsx";
 import EditableCell from "./ui/EditableCell.jsx";
+import InitiativeFiles from "./InitiativeFiles.jsx";
 
 // ── COMPONENT ──────────────────────────────────────────────────────────────────
 
@@ -158,7 +159,7 @@ export default function InitiativeProfile({
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {canEdit && (
             <button onClick={onEdit} style={{ ...btn(true), fontSize: 13 }}>
-              ✎ Edit all fields
+              <span className="material-symbols-outlined" style={{ fontSize: 15, lineHeight: 1, verticalAlign: "-3px", marginRight: 4 }}>edit</span>Edit all fields
             </button>
           )}
           {isAdmin && (
@@ -535,6 +536,11 @@ export default function InitiativeProfile({
                 </div>
               )}
             </div>
+          )}
+
+          {/* Files — Convex-backed rows only; sheet-sourced rows have no _id. */}
+          {idea._id && (
+            <InitiativeFiles portfolioId={idea._id} ideaName={idea.name} canEdit={canEdit} />
           )}
 
           {/* Assessment */}

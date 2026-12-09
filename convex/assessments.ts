@@ -14,9 +14,10 @@ import {
   outcomeForWorksheetScore,
 } from "./assessmentWorksheet";
 import { sendEmail } from "./emailProvider";
+import { assertRationales } from "./assessmentRationale";
 import { renderEmail, renderText, escapeHtml } from "./emailTemplate";
 
-const SUPER_ADMIN_EMAIL = "olanrewaju.taiwo@trium.ng";
+const SUPER_ADMIN_EMAIL = "digital-incubation@trium.ng";
 const APP_URL = () => (process.env.VANTA_APP_URL || "https://vanta.trium.ng").replace(/\/$/, "");
 
 function gradeFor(score: number) {

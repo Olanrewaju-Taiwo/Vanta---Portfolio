@@ -54,6 +54,38 @@ export const PERMISSION_GROUPS = [
     ],
   },
   {
+    label: "Risk & oversight",
+    permissions: [
+      { key: "risk.view", label: "View risk workspace" },
+      { key: "risk.manage", label: "Manage risk, gates & KRIs" },
+    ],
+  },
+  {
+    label: "AI & automation",
+    permissions: [
+      { key: "ai.use", label: "Use AI features" },
+    ],
+  },
+  {
+    label: "Scouter & benchmarks",
+    permissions: [
+      { key: "scouter.view", label: "View scouter" },
+      { key: "scouter.manage", label: "Manage scouter & run scouts" },
+      { key: "benchmarks.view", label: "View benchmarks" },
+      { key: "benchmarks.manage", label: "Manage benchmarks" },
+    ],
+  },
+  {
+    label: "Data collection & analytics",
+    permissions: [
+      { key: "datacollect.view", label: "View collected data" },
+      { key: "datacollect.manage", label: "Manage data collection" },
+      { key: "analyst.use", label: "Use AI Analyst" },
+      { key: "bi.view", label: "View dashboards" },
+      { key: "bi.manage", label: "Manage dashboards" },
+    ],
+  },
+  {
     label: "Administration",
     permissions: [
       { key: "team.view", label: "View team" },

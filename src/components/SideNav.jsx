@@ -17,124 +17,17 @@ import React, { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { guard } from "../toast.js";
+import { visibleSections, sectionForView, sectionTarget } from "../navConfig.js";
 
 const O = "#F97316";
 const WIDE = 236;
 const NARROW = 64;
 const LS_KEY = "vanta.nav.collapsed";
 
-/** Grouped navigation map — mirrors the Home command centre. */
-const NAV_VIEW_PERMISSION = {
-  dashboard: "workspace.view",
-  metrics: "workspace.view",
-  pipeline: "workspace.view",
-  bank_view: "workspace.view",
-  assess: "assess.view",
-  intake: "ideas.create",
-  diligence: "documents.view",
-  committee: "ic.view",
-  decisions: "workspace.view",
-  workload: "workspace.view",
-  inforoom: "documents.view",
-  contacts: "contacts.view",
-  ir: "reports.view",
-  investors: "contacts.view",
-  engagements: "contacts.view",
-  fundraising: "finance.view",
-  funds: "finance.view",
-  financials: "finance.view",
-  services: "contacts.view",
-  risk: "workspace.view",
-  mpr: "workspace.view",
-  report: "reports.view",
-  research: "research.view",
-  lpreports: "reports.view",
-  team: "team.view",
-  emailHistory: "audit.view",
-  automations: "settings.manage",
-  fields: "settings.manage",
-  config: "settings.manage",
-  activity: "audit.view",
-  developer: "integrations.manage",
-};
-
-const NAV_SECTIONS = (isAdmin, isSuperAdmin, canAccess) => {
-  const sections = [
-  {
-    label: "Portfolio",
-    items: [
-      { id: "dashboard", icon: "dashboard",    label: "Portfolio" },
-      { id: "metrics",   icon: "query_stats",  label: "Metrics Search", locked: true },
-      { id: "pipeline",  icon: "account_tree", label: "Pipeline" },
-      { id: "bank_view", icon: "lightbulb",    label: "Idea Bank" },
-      { id: "assess",    icon: "fact_check",   label: "Assessment" },
-      { id: "intake",    icon: "add_circle",   label: "Idea Intake" },
-    ],
-  },
-  {
-    label: "Investment",
-    items: [
-      { id: "diligence", icon: "checklist_rtl", label: "Due Diligence" },
-      { id: "committee", icon: "how_to_vote",   label: "Investment Committee" },
-      { id: "decisions", icon: "flag",          label: "Decisions" },
-      { id: "workload",  icon: "notification_important", label: "Needs Attention" },
-    ],
-  },
-  {
-    label: "Relationships",
-    items: [
-      { id: "inforoom",    icon: "inbox",       label: "Info Room" },
-      { id: "contacts",    icon: "contacts",    label: "Contacts" },
-      { id: "ir",          icon: "hub",         label: "IR Portal" },
-      { id: "investors",   icon: "groups",      label: "Investors" },
-      { id: "engagements", icon: "event",       label: "Engagements" },
-      { id: "fundraising", icon: "trending_up", label: "Fundraising" },
-    ],
-  },
-  {
-    label: "Operations",
-    items: [
-      { id: "funds",      icon: "account_balance", label: "Funds" },
-      { id: "financials", icon: "payments",  label: "Financials" },
-      { id: "services",   icon: "handshake", label: "Services" },
-      { id: "risk",       icon: "radar",     label: "Risk Radar" },
-    ],
-  },
-  {
-    label: "Intelligence",
-    items: [
-      { id: "mpr",      icon: "grid_view",   label: "Single View" },
-      { id: "report",   icon: "description", label: "Monthly Report" },
-      { id: "research", icon: "travel_explore", label: "Company Research" },
-      { id: "lpreports", icon: "lab_profile",   label: "LP Reports" },
-    ],
-  },
-  ...(isAdmin || isSuperAdmin || canAccess("team.view") || canAccess("audit.view") || canAccess("settings.manage") || canAccess("integrations.manage") ? [{
-    label: "Admin",
-    items: [
-      { id: "team",        icon: "admin_panel_settings", label: "Team Access" },
-      ...(isSuperAdmin ? [{ id: "broadcast", icon: "campaign", label: "Broadcast Email" }] : []),
-      { id: "emailHistory", icon: "mail",                label: "Email History" },
-      { id: "automations", icon: "bolt",                 label: "Automations" },
-      { id: "fields",      icon: "tune",                 label: "Custom Fields" },
-      { id: "config",      icon: "settings",             label: "Display Settings" },
-      { id: "activity",    icon: "monitoring",           label: "Activity" },
-      { id: "developer", icon: "code", label: "Developer" },
-    ],
-  }] : []),
-  ];
-
-  return sections
-    .map((section) => ({
-      ...section,
-      items: section.items.filter((item) => {
-        if (item.id === "broadcast") return isSuperAdmin;
-        const permission = NAV_VIEW_PERMISSION[item.id];
-        return permission ? canAccess(permission) : true;
-      }),
-    }))
-    .filter((section) => section.items.length > 0);
-};
+/**
+ * The sidebar shows the seven sections from navConfig; each section's pages
+ * live in the SectionTabs strip above the content, so the two cannot drift.
+ */
 
 function Icon({ name, size = 18, style }) {
   return <span className="material-symbols-outlined" style={{ fontSize: size, lineHeight: 1, ...style }}>{name}</span>;
@@ -545,7 +438,7 @@ function NotificationBell({ iconBtn, onNav, onSelectIdea, portfolio = [] }) {
           </div>
           {items.length === 0 ? (
             <div style={{ padding: "32px 16px", fontSize: 12.5, color: "var(--textDim)", textAlign: "center" }}>
-              <div style={{ fontSize: 24, marginBottom: 8, opacity: 0.6 }}>🔔</div>
+              <div style={{ marginBottom: 8, opacity: 0.6 }}><Icon name="notifications_off" size={26} /></div>
               No notifications yet — they appear when ventures move stage, IC decides, assessments occur, or capital is called…
             </div>
           ) : items.map((n) => {
@@ -695,6 +588,27 @@ export default function SideNav({
 
   const go = (id) => { setDrawer(false); onNav ? onNav(id) : onHome(); };
 
+  // Seven sections; the active one is derived from the route so deep links,
+  // refreshes and notification clicks all light the right entry.
+  const sections = visibleSections({ isAdmin, isSuperAdmin, canAccess });
+  const activeDef = sectionForView(currentView);
+  const activeSection = activeDef ? sections.find((s) => s.id === activeDef.id) ?? activeDef : null;
+
+  // Last sub-page visited per section (in memory only), so returning to a
+  // section resumes where the user left it.
+  const lastVisited = useRef({});
+  useEffect(() => {
+    if (activeDef) lastVisited.current[activeDef.id] = currentView;
+  }, [activeDef, currentView]);
+
+  const goSection = (section) => {
+    if (section.id === "home") { setDrawer(false); onHome(); return; }
+    const target = sectionTarget(section, lastVisited.current[section.id]);
+    if (!target) return;
+    if (target === currentView) { setDrawer(false); return; }
+    go(target);
+  };
+
   return (
     <>
       {/* Scrim behind the mobile drawer */}
@@ -746,27 +660,13 @@ export default function SideNav({
             onExpand={() => setCollapsed(false)}
             onPick={(hit) => { setDrawer(false); onSearchPick?.(hit); }}
           />
-          {NAV_SECTIONS(isAdmin, isSuperAdmin, canAccess).map((section, si) => (
-            <div key={section.label} style={{ marginBottom: 10 }}>
-              {collapsed && !isMobile ? (
-                si > 0 && <div style={{ height: 1, background: "var(--cardBorder)", margin: "10px 8px" }} />
-              ) : (
-                <div style={{
-                  fontSize: 9.5, fontWeight: 800, color: "var(--textDim)",
-                  textTransform: "uppercase", letterSpacing: "1.1px",
-                  padding: "0 10px", marginBottom: 5, marginTop: si > 0 ? 6 : 0,
-                }}>
-                  {section.label}
-                </div>
-              )}
-              <div style={{ display: "grid", gap: 2 }}>
-                {section.items.map((item) => (
-                  <NavItem key={item.id} item={item} collapsed={collapsed && !isMobile}
-                           active={currentView === item.id} onClick={() => go(item.id)} />
-                ))}
-              </div>
-            </div>
-          ))}
+          <div style={{ display: "grid", gap: 3 }}>
+            {sections.map((section) => (
+              <NavItem key={section.id} item={section} collapsed={collapsed && !isMobile}
+                       active={activeSection?.id === section.id}
+                       onClick={() => goSection(section)} />
+            ))}
+          </div>
         </nav>
 
         {/* Footer utilities */}

@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { ConvexError } from "convex/values";
+import { useConvex } from "convex/react";
+import { api } from "../convex/_generated/api";
 import PasswordInput from "./components/ui/PasswordInput.jsx";
 
 function useIsMobile() {
@@ -13,12 +15,32 @@ function useIsMobile() {
   return m;
 }
 
-const O = "#F97316";
-const O_DIM = "rgba(249,115,22,0.12)";
-const O_BORDER = "rgba(249,115,22,0.25)";
-
-// Sign-in backdrop — a single still, served from /public.
-const SIGNIN_BG = "/signin-1.webp";
+/*
+ * Sign-in palette: a white, light page (after Standard Metrics' log-in card
+ * and SeamlessHR's split welcome screen) with Trium orange carried in shades
+ * of the brand mark (#FF6A13) rather than as a single loud colour.
+ *
+ *   50/100  tinted surfaces — the welcome panel, the invitation note
+ *   200     soft borders and the preview's halo
+ *   500     the brand itself — the logo, small marks
+ *   600     the primary button (white text reads on it)
+ *   700     links and inline emphasis on white (text-contrast safe)
+ */
+const OR = {
+  50:  "#FFF6F0",
+  100: "#FFEADC",
+  200: "#FFD3B6",
+  300: "#FFB283",
+  500: "#FF6A13",
+  600: "#E8590C",
+  700: "#C2460A",
+};
+const INK   = "#0F172A";
+const BODY  = "#475569";
+const MUTED = "#64748B";
+const FAINT = "#94A3B8";
+const LINE  = "#E2E8F0";
+const FOCUS_RING = "0 0 0 3px rgba(255,106,19,0.18)";
 
 // Invitation parameters arrive via the emailed link: /?invite=TOKEN&email=…
 // Read once at module evaluation so a re-render never loses them.
@@ -45,21 +67,48 @@ export default function Landing() {
   const [newConfirm,  setNewConfirm]  = useState("");
   const [infoMsg,     setInfoMsg]     = useState("");
 
-  // The create-password form only exists for invited users — sign-up without
-  // an invitation token is rejected by the backend.
-  const creating = mode === "signUp" && invited;
+  // Sign-up has two doors, both gated in convex/auth.ts on an approved email:
+  //   creating   — arrived from the emailed invite link (token in the URL)
+  //   codeSignUp — the Sign up tab, with the setup code an admin shares when
+  //                the invite email never arrived
+  const [setupCode,     setSetupCode]     = useState("");
+  const [notRecognised, setNotRecognised] = useState(false);
+  // Sign up is two steps: the email is checked first (convex/signupCheck.ts),
+  // and only an approved email unlocks the setup-code and password fields.
+  const [emailVerified, setEmailVerified] = useState(false);
+  const convex = useConvex();
+  const creating   = mode === "signUp" && invited;
+  const codeSignUp = mode === "signUp" && !invited;
+  const signingUp  = creating || codeSignUp;
+  const checkingEmailStep = codeSignUp && !emailVerified;
   const forgot = mode === "forgotEmail" || mode === "forgotCode";
 
   function switchMode(next) {
-    setMode(next); setErrMsg(""); setInfoMsg("");
-    setPassword(""); setConfirm("");
+    setMode(next); setErrMsg(""); setInfoMsg(""); setNotRecognised(false); setEmailVerified(false);
+    setPassword(""); setConfirm(""); setSetupCode("");
     setCode(""); setNewPassword(""); setNewConfirm("");
+  }
+
+  // Sign up, step 1: is this email approved? Bounce it if not.
+  async function handleEmailCheck() {
+    setLoading(true); setErrMsg("");
+    try {
+      const status = await convex.query(api.signupCheck.status, { email: email.trim().toLowerCase() });
+      if (status === "not_recognised") setNotRecognised(true);
+      else if (status === "has_account") setErrMsg("You already have a Vanta account with this email. Log in instead, or use “Forgot password?” on the Log in tab if you've forgotten it.");
+      else { setEmailVerified(true); setSetupCode(""); setPassword(""); setConfirm(""); }
+    } catch {
+      setErrMsg("We couldn't check that email just now. Please try again.");
+    }
+    setLoading(false);
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (checkingEmailStep) { if (email.trim()) await handleEmailCheck(); return; }
     if (!email.trim() || !password) return;
-    if (creating) {
+    if (codeSignUp && !setupCode.trim()) { setErrMsg("Enter the setup code from your administrator."); return; }
+    if (signingUp) {
       if (password !== confirm) { setErrMsg("Passwords do not match."); return; }
       if (password.length < 8)  { setErrMsg("Password must be at least 8 characters."); return; }
     }
@@ -68,8 +117,9 @@ export default function Landing() {
       await signIn("password", {
         email: email.trim().toLowerCase(),
         password,
-        flow: creating ? "signUp" : "signIn",
+        flow: signingUp ? "signUp" : "signIn",
         ...(creating ? { inviteToken: INVITE_PARAMS.token } : {}),
+        ...(codeSignUp ? { setupCode: setupCode.trim() } : {}),
       });
       // Scrub the one-time token from the address bar after use
       if (creating) window.history.replaceState({}, "", window.location.pathname);
@@ -88,9 +138,18 @@ export default function Landing() {
       // overwhelmingly a wrong email or password in practice, so that's the
       // one safe assumption to fall back on rather than showing raw text.
       if (err instanceof ConvexError) {
-        setErrMsg(String(err.data ?? "") || "Something went wrong. Please try again.");
-      } else if (!creating) {
+        const data = err.data;
+        if (data && typeof data === "object" && data.code === "EMAIL_NOT_RECOGNISED") {
+          setNotRecognised(true);
+        } else {
+          const text = typeof data === "string" ? data : data?.message;
+          setErrMsg(String(text ?? "") || "Something went wrong. Please try again.");
+        }
+      } else if (!signingUp) {
         setErrMsg("Incorrect email or password.");
+      } else if (codeSignUp) {
+        // Most often the account already exists (Convex Auth's own error).
+        setErrMsg("We couldn't create that account. If you've already set a password, log in instead, or use “Forgot password?” to reset it.");
       } else {
         setErrMsg("Could not create your account — the invite link may already be used, or something went wrong. Please try again, or ask your administrator for a fresh invite.");
       }
@@ -153,338 +212,408 @@ export default function Landing() {
   }
 
   const inputStyle = {
-    width:"100%", padding:"11px 14px",
-    background:"#1A1A1A", border:"1.5px solid rgba(255,255,255,0.08)",
-    borderRadius:10, fontSize:15, color:"#fff",
+    width:"100%", padding:"11px 13px",
+    background:"#FFFFFF", border:`1px solid ${LINE}`,
+    borderRadius:8, fontSize:14.5, color:INK,
     outline:"none", boxSizing:"border-box", fontFamily:"inherit",
-    transition:"border-color 0.15s",
+    transition:"border-color 0.15s, box-shadow 0.15s",
   };
   const labelStyle = {
-    display:"block", fontSize:10, fontWeight:700,
-    color:"rgba(255,255,255,0.38)", letterSpacing:1.5,
-    textTransform:"uppercase", marginBottom:6,
+    display:"block", fontSize:13, fontWeight:600,
+    color:INK, marginBottom:6,
   };
   const focusHandlers = {
-    onFocus: e=>e.target.style.borderColor=O_BORDER,
-    onBlur:  e=>e.target.style.borderColor="rgba(255,255,255,0.08)",
+    onFocus: e=>{ e.target.style.borderColor=OR[500]; e.target.style.boxShadow=FOCUS_RING; },
+    onBlur:  e=>{ e.target.style.borderColor=LINE;    e.target.style.boxShadow="none"; },
   };
   const submitBtnStyle = (disabled) => ({
-    marginTop:16, width:"100%", padding:"13px 24px",
-    background: disabled ? "rgba(255,255,255,0.06)" : O,
-    color: disabled ? "rgba(255,255,255,0.25)" : "#fff",
-    border:"none", borderRadius:10, fontSize:14, fontWeight:700,
-    cursor: disabled ? "default" : "pointer", letterSpacing:0.5,
-    transition:"background 0.15s, opacity 0.15s", fontFamily:"inherit",
+    marginTop:18, width:"100%", padding:"12px 20px",
+    background: disabled ? "#F1F5F9" : OR[600],
+    color: disabled ? FAINT : "#FFFFFF",
+    border:"none", borderRadius:8, fontSize:14.5, fontWeight:700,
+    cursor: disabled ? "default" : "pointer",
+    boxShadow: disabled ? "none" : "0 1px 2px rgba(15,23,42,0.08), 0 4px 12px -4px rgba(232,89,12,0.45)",
+    transition:"background 0.15s", fontFamily:"inherit",
   });
+  const hoverHandlers = (disabled) => disabled ? {} : {
+    onMouseEnter: e=>{ e.currentTarget.style.background=OR[700]; },
+    onMouseLeave: e=>{ e.currentTarget.style.background=OR[600]; },
+  };
+  const linkBtn = {
+    background:"none", border:"none", color:OR[700], cursor:"pointer",
+    fontSize:13, fontWeight:700, padding:0, fontFamily:"inherit",
+  };
+  const passwordIcons = { iconColor: FAINT, iconColorActive: OR[600] };
 
-  const disabled = loading || !email.trim() || !password || (creating && !confirm);
+  const errorBox = errMsg && (
+    <div role="alert" style={{ background:"#FEF2F2", border:"1px solid #FECACA", borderRadius:8, padding:"10px 12px", marginTop:14 }}>
+      <span style={{ color:"#B91C1C", fontSize:13, lineHeight:1.5 }}>{errMsg}</span>
+    </div>
+  );
+
+  const disabled = checkingEmailStep
+    ? loading || !email.trim()
+    : loading || !email.trim() || !password || (signingUp && !confirm) || (codeSignUp && !setupCode.trim());
   const disabledRequest = loading || !email.trim();
   const disabledVerify  = loading || !code.trim() || !newPassword || !newConfirm;
 
+  const title = notRecognised ? "Hmm, we don't know this email (yet)"
+    : creating ? "Create your password"
+    : codeSignUp ? "Set up your account"
+    : mode === "forgotEmail" ? "Reset your password"
+    : mode === "forgotCode"  ? "Enter your code"
+    : "Log in to your account";
+
+  const subtitle = notRecognised
+    ? <><span style={{ color:INK, fontWeight:700 }}>{email.trim().toLowerCase()}</span> isn't on Vanta's guest list. Vanta is invitation-only — no invitation, no entry, however good the coffee.</>
+    : creating
+    ? <>You've been approved for Vanta. Set a password for <span style={{ color:OR[700], fontWeight:700 }}>{email || "your email"}</span> to activate your account.</>
+    : checkingEmailStep
+    ? "Approved, but the invitation email never turned up? Start with your work email and we'll check you're on the list."
+    : codeSignUp
+    ? "You're on the list. Enter the setup code from your Vanta administrator and choose a password."
+    : mode === "forgotEmail"
+    ? "Enter the email on your Vanta account and we'll send a 6-digit code to reset your password."
+    : mode === "forgotCode"
+    ? (infoMsg || "Enter the code we sent, along with a new password.")
+    : "Review your pipeline, portfolio signals and investment priorities.";
+
+  /* ── The form column (right half on desktop, the whole page on mobile) ── */
+  const form = (
+    <div style={{ width:"100%", maxWidth:400 }}>
+      <img src="/vanta-logo-horizontal.svg" alt="Vanta" height={30}
+        style={{ display:"block", height:30, width:"auto", margin: isMobile ? "0 auto 28px" : "0 0 36px" }} />
+
+      <h1 style={{ fontSize: isMobile ? 21 : 24, fontWeight:800, color:INK, margin:"0 0 8px", letterSpacing:"-0.4px", textAlign: isMobile ? "center" : "left" }}>
+        {title}
+      </h1>
+      <p style={{ fontSize:14, color:MUTED, lineHeight:1.6, margin:"0 0 26px", textAlign: isMobile ? "center" : "left" }}>
+        {subtitle}
+      </p>
+
+      {/* ── Unapproved sign-up attempt ── */}
+      {notRecognised && (
+        <div>
+          <div style={{ background:OR[50], border:`1px solid ${OR[200]}`, borderRadius:10, padding:"14px 16px", fontSize:13.5, color:BODY, lineHeight:1.6 }}>
+            <div style={{ fontWeight:700, color:INK, marginBottom:6 }}>If you believe you should have access, check that:</div>
+            <ul style={{ margin:0, paddingLeft:18 }}>
+              <li>You've been invited by a member of your team or your investor.</li>
+              <li>You're using the exact email address your invitation was sent to.</li>
+            </ul>
+          </div>
+          <button type="button" onClick={()=>switchMode("signIn")}
+            style={{ ...submitBtnStyle(false), marginTop:18 }} {...hoverHandlers(false)}>
+            Return to log in
+          </button>
+          <button type="button" onClick={()=>{ setNotRecognised(false); setErrMsg(""); }}
+            style={{ ...linkBtn, display:"block", margin:"14px auto 0", fontWeight:600, fontSize:12.5 }}>
+            Try a different email
+          </button>
+        </div>
+      )}
+
+      {/* ── Log in / Sign up tabs (after Standard Metrics' tabbed card) ── */}
+      {!forgot && !creating && !notRecognised && (
+        <div role="tablist" aria-label="Log in or sign up"
+          style={{ display:"flex", borderBottom:`1px solid ${LINE}`, margin:"-6px 0 22px" }}>
+          {[["signIn", "Log in"], ["signUp", "Sign up"]].map(([key, label]) => {
+            const active = mode === key;
+            return (
+              <button key={key} type="button" role="tab" aria-selected={active}
+                onClick={()=>{ if (!active) switchMode(key); }}
+                style={{
+                  flex:1, background:"none", border:"none", padding:"10px 0 11px", marginBottom:-1,
+                  borderBottom:`2px solid ${active ? OR[600] : "transparent"}`,
+                  color: active ? INK : MUTED, fontWeight: active ? 700 : 600, fontSize:14,
+                  cursor: active ? "default" : "pointer", fontFamily:"inherit",
+                }}>
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ── Log in / create password / sign up with setup code ── */}
+      {!forgot && !notRecognised && (
+        <form onSubmit={handleSubmit}>
+          <div style={{ marginBottom: checkingEmailStep ? 4 : 16 }}>
+            <div style={{ display:"flex", alignItems:"baseline", justifyContent:"space-between" }}>
+              <label style={labelStyle} htmlFor="vanta-email">Work email</label>
+              {codeSignUp && emailVerified && (
+                <button type="button" onClick={()=>{ setEmailVerified(false); setErrMsg(""); }}
+                  style={{ ...linkBtn, fontSize:12.5, fontWeight:600, marginBottom:6 }}>
+                  Change
+                </button>
+              )}
+            </div>
+            <input id="vanta-email" type="email" value={email} onChange={e=>setEmail(e.target.value)}
+              placeholder="name@trium.ng" required autoComplete="email" autoFocus={checkingEmailStep}
+              disabled={loading || (creating && !!INVITE_PARAMS.email) || (codeSignUp && emailVerified)}
+              style={{ ...inputStyle, ...((creating && INVITE_PARAMS.email) || (codeSignUp && emailVerified) ? { background:"#F8FAFC", color:MUTED } : {}) }}
+              {...focusHandlers}
+            />
+          </div>
+
+          {codeSignUp && emailVerified && (
+            <div style={{ marginBottom:16 }}>
+              <label style={labelStyle} htmlFor="vanta-setup-code">Setup code</label>
+              <input id="vanta-setup-code" value={setupCode}
+                onChange={e=>setSetupCode(e.target.value.toUpperCase().slice(0, 12))}
+                placeholder="XXXX-XXXX" required disabled={loading} autoComplete="off" autoFocus
+                autoCapitalize="characters" spellCheck={false}
+                style={{ ...inputStyle, letterSpacing:2, fontVariantNumeric:"tabular-nums" }}
+                {...focusHandlers}
+              />
+            </div>
+          )}
+
+          {!checkingEmailStep && (
+          <div style={{ marginBottom: signingUp ? 16 : 4 }}>
+            <div style={{ display:"flex", alignItems:"baseline", justifyContent:"space-between" }}>
+              <label style={labelStyle} htmlFor="vanta-password">{codeSignUp ? "Choose a password" : "Password"}</label>
+              {!signingUp && (
+                <button type="button" onClick={()=>{ switchMode("forgotEmail"); }}
+                  style={{ ...linkBtn, fontSize:12.5, fontWeight:600, marginBottom:6 }}>
+                  Forgot password?
+                </button>
+              )}
+            </div>
+            <PasswordInput id="vanta-password" value={password} onChange={e=>setPassword(e.target.value)}
+              placeholder={signingUp ? "Min. 8 characters" : "Enter your password"} required disabled={loading}
+              autoComplete={signingUp ? "new-password" : "current-password"}
+              style={inputStyle} {...passwordIcons}
+              {...focusHandlers}
+            />
+          </div>
+          )}
+
+          {signingUp && !checkingEmailStep && (
+            <div>
+              <label style={labelStyle} htmlFor="vanta-confirm">Confirm password</label>
+              <PasswordInput id="vanta-confirm" value={confirm} onChange={e=>setConfirm(e.target.value)}
+                placeholder="Re-enter password" required disabled={loading} autoComplete="new-password"
+                style={inputStyle} {...passwordIcons}
+                {...focusHandlers}
+              />
+            </div>
+          )}
+
+          {errorBox}
+
+          <button type="submit" disabled={disabled} style={submitBtnStyle(disabled)} {...hoverHandlers(disabled)}>
+            {checkingEmailStep
+              ? (loading ? "Checking…" : "Continue")
+              : loading
+              ? (signingUp ? "Creating your account…" : "Signing in…")
+              : (creating ? "Create password & sign in" : codeSignUp ? "Create account" : "Log in")}
+          </button>
+        </form>
+      )}
+
+      {/* ── Forgot password, step 1: request a code ── */}
+      {mode === "forgotEmail" && (
+        <form onSubmit={handleRequestCode}>
+          <div>
+            <label style={labelStyle} htmlFor="vanta-reset-email">Work email</label>
+            <input id="vanta-reset-email" type="email" value={email} onChange={e=>setEmail(e.target.value)}
+              placeholder="name@trium.ng" required disabled={loading} autoComplete="email"
+              style={inputStyle} autoFocus
+              {...focusHandlers}
+            />
+          </div>
+
+          {errorBox}
+
+          <button type="submit" disabled={disabledRequest} style={submitBtnStyle(disabledRequest)} {...hoverHandlers(disabledRequest)}>
+            {loading ? "Sending code…" : "Send reset code"}
+          </button>
+        </form>
+      )}
+
+      {/* ── Forgot password, step 2: code + new password ── */}
+      {mode === "forgotCode" && (
+        <form onSubmit={handleVerifyCode}>
+          <div style={{ marginBottom:16 }}>
+            <label style={labelStyle} htmlFor="vanta-code">6-digit code</label>
+            <input
+              id="vanta-code"
+              value={code}
+              onChange={e=>setCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
+              placeholder="000000" required disabled={loading} autoFocus
+              inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+              style={{ ...inputStyle, letterSpacing:6, fontVariantNumeric:"tabular-nums" }}
+              {...focusHandlers}
+            />
+          </div>
+
+          <div style={{ marginBottom:16 }}>
+            <label style={labelStyle} htmlFor="vanta-new-password">New password</label>
+            <PasswordInput id="vanta-new-password" value={newPassword} onChange={e=>setNewPassword(e.target.value)}
+              placeholder="Min. 8 characters" required disabled={loading} autoComplete="new-password"
+              style={inputStyle} {...passwordIcons}
+              {...focusHandlers}
+            />
+          </div>
+
+          <div>
+            <label style={labelStyle} htmlFor="vanta-new-confirm">Confirm new password</label>
+            <PasswordInput id="vanta-new-confirm" value={newConfirm} onChange={e=>setNewConfirm(e.target.value)}
+              placeholder="Re-enter new password" required disabled={loading} autoComplete="new-password"
+              style={inputStyle} {...passwordIcons}
+              {...focusHandlers}
+            />
+          </div>
+
+          {errorBox}
+
+          <button type="submit" disabled={disabledVerify} style={submitBtnStyle(disabledVerify)} {...hoverHandlers(disabledVerify)}>
+            {loading ? "Resetting…" : "Reset password & sign in"}
+          </button>
+
+          <button type="button" onClick={handleRequestCode} disabled={loading}
+            style={{ ...linkBtn, marginTop:14, width:"100%", fontWeight:600, fontSize:12.5, textAlign:"center", cursor: loading ? "default" : "pointer" }}>
+            Didn't get it? Send a new code
+          </button>
+        </form>
+      )}
+
+      {/* ── Mode switch ── */}
+      <div style={{ marginTop:22, textAlign:"center", fontSize:13, color:MUTED }}>
+        {creating ? (
+          <>Already have an account?{" "}
+            <button onClick={()=>switchMode("signIn")} style={linkBtn}>Log in</button></>
+        ) : notRecognised ? null : forgot ? (
+          <>Remembered it after all?{" "}
+            <button onClick={()=>switchMode("signIn")} style={linkBtn}>Log in</button></>
+        ) : invited ? (
+          <>Here from an invitation email?{" "}
+            <button onClick={()=>switchMode("signUp")} style={linkBtn}>Create your password</button></>
+        ) : null}
+      </div>
+
+      {/* ── Invitation note (after SeamlessHR's bottom info card) ── */}
+      {(mode === "signIn" || codeSignUp) && !notRecognised && (
+        <div style={{ marginTop:28, display:"flex", gap:12, alignItems:"flex-start", background:OR[50], border:`1px solid ${OR[200]}`, borderRadius:10, padding:"13px 15px" }}>
+          <span className="material-symbols-outlined" aria-hidden="true"
+            style={{ fontSize:20, color:OR[600], lineHeight:1, marginTop:1 }}>{codeSignUp ? "key" : "lock"}</span>
+          <div>
+            <div style={{ fontSize:13, fontWeight:700, color:INK, marginBottom:2 }}>
+              {codeSignUp ? "Where's my setup code?" : "Access is by invitation"}
+            </div>
+            <div style={{ fontSize:12.5, color:BODY, lineHeight:1.55 }}>
+              {codeSignUp
+                ? "Your Vanta super admin can read it from Team Access → Invitations and share it with you directly. Only approved members can sign up."
+                : "New to Vanta? Ask your administrator to approve you from Team Access. You'll get a password-setup email, or a setup code for the Sign up tab."}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  /* ── Welcome panel (left half on desktop): a product preview, not data ──
+     The sign-in page is public, so the preview is skeleton rows and stage
+     chips only — no initiative names, figures or anything from the portfolio. */
+  const chipStyle = (bg, fg) => ({
+    fontSize:10.5, fontWeight:700, padding:"3px 9px", borderRadius:20, background:bg, color:fg, whiteSpace:"nowrap",
+  });
+  const skeleton = (w, tone = "#E2E8F0") => (
+    <div style={{ height:7, width:w, borderRadius:4, background:tone }} />
+  );
+  const previewRow = (dotColor, chip) => (
+    <div style={{ display:"flex", alignItems:"center", gap:10, background:"#FFFFFF", border:`1px solid ${LINE}`, borderRadius:10, padding:"10px 12px" }}>
+      <div style={{ width:26, height:26, borderRadius:8, background:dotColor, flexShrink:0 }} />
+      <div style={{ flex:1, display:"flex", flexDirection:"column", gap:6 }}>
+        {skeleton("62%", "#CBD5E1")}
+        {skeleton("38%")}
+      </div>
+      {chip}
+    </div>
+  );
+
+  const welcome = (
+    <div style={{
+      position:"relative", height:"100%", display:"flex", flexDirection:"column",
+      alignItems:"center", justifyContent:"center", padding:"48px 56px",
+      background:`linear-gradient(160deg, ${OR[50]} 0%, #FFFFFF 55%, ${OR[50]} 100%)`,
+      borderRight:`1px solid ${OR[100]}`, overflow:"hidden",
+    }}>
+      {/* Halo + preview card, overlapping like SeamlessHR's illustration */}
+      <div style={{ position:"relative", width:"100%", maxWidth:440, height:300, marginBottom:40 }}>
+        <div style={{ position:"absolute", left:"50%", top:0, transform:"translateX(-50%)", width:280, height:280, borderRadius:"50%", background:`radial-gradient(circle at 50% 40%, ${OR[200]} 0%, ${OR[100]} 60%, ${OR[50]} 100%)` }} />
+        <div aria-hidden="true" style={{
+          position:"absolute", left:0, right:0, top:70,
+          background:"rgba(255,255,255,0.92)", border:`1px solid ${LINE}`, borderRadius:14,
+          boxShadow:"0 24px 48px -20px rgba(15,23,42,0.25)", padding:14,
+        }}>
+          <div style={{ display:"flex", alignItems:"center", gap:10, background:"#F8FAFC", borderRadius:9, padding:"9px 12px", marginBottom:12 }}>
+            <img src="/vanta-icon.svg" alt="" width={18} height={18} />
+            <span style={{ fontSize:11, fontWeight:800, letterSpacing:1.6, color:INK }}>VANTA</span>
+            <span style={{ width:1, height:14, background:LINE }} />
+            <span style={{ fontSize:11, color:MUTED, fontWeight:600 }}>Portfolio pipeline</span>
+            <div style={{ marginLeft:"auto" }}>{skeleton(46)}</div>
+          </div>
+          <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+            {previewRow(OR[500], <span style={chipStyle(OR[100], OR[700])}>Invested</span>)}
+            {previewRow(OR[300], <span style={chipStyle("#FFF7ED", OR[600])}>MVP</span>)}
+            {previewRow("#CBD5E1", <span style={chipStyle("#F1F5F9", MUTED)}>Idea</span>)}
+          </div>
+        </div>
+      </div>
+
+      <h2 style={{ fontSize:22, fontWeight:800, color:INK, margin:"0 0 10px", letterSpacing:"-0.3px", textAlign:"center" }}>
+        Welcome to Vanta
+      </h2>
+      <p style={{ fontSize:14, color:BODY, lineHeight:1.7, margin:0, maxWidth:400, textAlign:"center" }}>
+        Trium's venture operating system — ideas, assessments, portfolio performance and reporting in one place.
+      </p>
+
+      <div style={{ position:"absolute", bottom:24, left:0, right:0, textAlign:"center", fontSize:11.5, color:FAINT }}>
+        © {new Date().getFullYear()} Trium Limited · Confidential &amp; Proprietary
+      </div>
+    </div>
+  );
+
   return (
     /*
-     * One screen, never scrolled.
+     * One screen, never scrolled at the page level.
      *
      * 100dvh rather than 100vh: on mobile browsers the address bar is counted
-     * in vh, so a 100vh page is taller than what is actually visible and the
-     * sign-in card ends up pushed under the chrome. dvh tracks the real
-     * viewport as that bar shows and hides, with vh kept above it as the
-     * fallback for anything that does not know dvh.
+     * in vh, so a 100vh page is taller than what is actually visible. dvh
+     * tracks the real viewport, with vh kept above it as the fallback.
      *
-     * The column centres its content and the card itself scrolls if a short
-     * screen genuinely cannot fit it — the page stays fixed, the overflow is
-     * contained rather than denied. A form you cannot reach the bottom of is
-     * worse than one that scrolls internally.
+     * Each column scrolls on its own if a short screen cannot fit it, and the
+     * form centres with auto margins rather than justify-content — a centred
+     * flex child clips its overflow at both ends, an auto margin collapses to
+     * zero instead so the last pixel stays reachable.
      */
     <div style={{
       height:"100vh", minHeight:"100dvh", maxHeight:"100dvh",
-      background:"#080808", color:"#fff", fontFamily:"'Lato', sans-serif",
-      overflow:"hidden", position:"relative",
-      display:"flex", flexDirection:"column",
+      background: isMobile ? "#F8FAFC" : "#FFFFFF", color:INK,
+      fontFamily:"'Lato', sans-serif", overflow:"hidden",
+      display:"grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0,46fr) minmax(0,54fr)",
     }}>
+      {!isMobile && welcome}
 
-      {/*
-        One still image, not a carousel.
-
-        A backdrop that changes every seven seconds competes with the form for
-        attention on a screen where there is exactly one thing to do, and it
-        makes every foreground colour a compromise across three different
-        photographs. A single frame is a known quantity: the scrim, the type
-        and the header can all be tuned against it once and stay right.
-      */}
-      <div style={{ position:"fixed", inset:0, zIndex:0, pointerEvents:"none", background:"#080808" }}>
-        <div style={{
-          position:"absolute", inset:0,
-          backgroundImage:`url(${SIGNIN_BG})`,
-          backgroundSize:"cover", backgroundPosition:"center",
-        }}/>
-        {/* Darkening overlay keeps foreground text legible */}
-        {/*
-          A much lighter scrim than before — it ran 0.82 to 0.94 opacity, which
-          left the photograph as a barely-visible texture.
-          The image is meant to be seen, so it is now 0.34 to 0.58, deepening
-          towards the bottom only as far as the sign-in card needs to stay
-          legible against it.
-        */}
-        <div style={{ position:"absolute", inset:0, background:"linear-gradient(180deg, rgba(8,8,8,0.34) 0%, rgba(8,8,8,0.44) 45%, rgba(8,8,8,0.58) 100%)" }}/>
-      </div>
-
-      {/* ── Decorative glows ── */}
-      <div style={{ position:"fixed", top:-200, right:-200, width:600, height:600, borderRadius:"50%", background:"radial-gradient(circle, rgba(249,115,22,0.07) 0%, transparent 65%)", pointerEvents:"none", zIndex:0 }}/>
-      <div style={{ position:"fixed", bottom:-150, left:-150, width:450, height:450, borderRadius:"50%", background:"radial-gradient(circle, rgba(249,115,22,0.04) 0%, transparent 65%)", pointerEvents:"none", zIndex:0 }}/>
-
-      {/* ── Nav ── */}
-      {/*
-        The bar sits on its own solid ground rather than over the photograph.
-        Small type on a rotating image is legible against one frame and lost
-        against the next — the contrast changes underneath it every seven
-        seconds, and nothing you choose is right for all three. A flat surface
-        makes it a constant.
-
-        flexShrink:0 so the bars keep their height and the form takes the
-        remainder, rather than all three sharing the squeeze on a short screen.
-      */}
-      <nav style={{ position:"relative", zIndex:10, flexShrink:0, background:"transparent", display:"flex", alignItems:"center", justifyContent:"space-between", padding: isMobile ? "14px 20px" : "18px 56px", borderBottom:"1px solid rgba(255,255,255,0.07)" }}>
-        <div style={{ display:"flex", alignItems:"center", gap:11 }}>
-          <div style={{ width:34, height:34, background:O, borderRadius:8, display:"flex", alignItems:"center", justifyContent:"center", fontSize:15, fontWeight:900, color:"#fff", flexShrink:0 }}>V</div>
-          <div>
-            <div style={{ fontSize:16, fontWeight:900, letterSpacing:3, lineHeight:1 }}>VANTA</div>
-            <div style={{ fontSize:8, letterSpacing:2.5, color:"rgba(255,255,255,0.45)", textTransform:"uppercase", marginTop:2 }}>by Trium</div>
-          </div>
-        </div>
-        <div style={{ fontSize:10, color:"rgba(255,255,255,0.42)", letterSpacing:1, textTransform:"uppercase" }}>Internal Platform</div>
-      </nav>
-
-      {/*
-        The hero — pill badge, headline, description and the three stat
-        columns — is gone. This is a sign-in page for a team that already knows
-        what Vanta is; the copy was selling the product to people who use it
-        daily, and it was also the reason the page had to scroll.
-
-        The form now takes the remaining height and centres in it, so the one
-        thing anyone comes here to do sits where the eye lands.
-      */}
-      {/*
-        Centred with auto margins, not justify-content.
-        `justify-content: center` on a scrolling flex container clips the
-        overflow at *both* ends and makes the clipped part unreachable — which
-        is exactly why the line under the sign-in button was cut off on a
-        phone. An auto margin centres while there is room and collapses to zero
-        when there is not, so the content stays scrollable to its last pixel.
-      */}
-      <section style={{
-        position:"relative", zIndex:10, width:"100%",
-        flex:1, minHeight:0, overflowY:"auto",
-        display:"flex", flexDirection:"column",
-        padding: isMobile ? "16px 18px 24px" : "24px",
-      }}>
-        <div style={{ width:"100%", maxWidth:440, margin:"auto" }}>
-
-        <div style={{ background:"#111111", border:"1px solid rgba(255,255,255,0.07)", borderRadius:20, overflow:"hidden", boxShadow:"0 32px 80px rgba(0,0,0,0.6), 0 0 0 1px rgba(249,115,22,0.04)" }}>
-
-          {/* Orange top accent bar */}
-          <div style={{ height:3, background:`linear-gradient(to right, transparent, ${O}, transparent)` }}/>
-
-          {/* Tighter than the original: the card was proportioned for a page
-              that scrolled, and on a phone in portrait those margins were the
-              difference between fitting and not. */}
-          <div style={{ padding: isMobile ? "22px 20px 24px" : "32px 36px 34px" }}>
-
-            <div style={{ marginBottom:28 }}>
-              <h2 style={{ fontSize:20, fontWeight:800, color:"#fff", margin:"0 0 8px", letterSpacing:"-0.3px" }}>
-                {creating ? "Create your password"
-                  : mode === "forgotEmail" ? "Reset your password"
-                  : mode === "forgotCode"  ? "Enter your code"
-                  : "Welcome back"}
-              </h2>
-              <p style={{ fontSize:13, color:"rgba(255,255,255,0.38)", lineHeight:1.65, margin:0 }}>
-                {creating
-                  ? <>You've been approved for Vanta. Set a password for <span style={{ color:O, fontWeight:700 }}>{email || "your email"}</span> to activate your account.</>
-                  : mode === "forgotEmail"
-                  ? "Enter the email on your Vanta account and we'll send a 6-digit code to reset your password."
-                  : mode === "forgotCode"
-                  ? (infoMsg || "Enter the code we sent, along with a new password.")
-                  : "Sign in to review your pipeline, portfolio signals and investment priorities."}
-              </p>
+      <section style={{ minHeight:0, overflowY:"auto", display:"flex", flexDirection:"column", padding: isMobile ? "28px 18px" : "40px 48px" }}>
+        <div style={{ margin:"auto", width:"100%", display:"flex", flexDirection:"column", alignItems:"center" }}>
+          {isMobile ? (
+            /* Mobile: Standard Metrics' white card on a light grey page */
+            <div style={{ width:"100%", maxWidth:420, background:"#FFFFFF", border:`1px solid ${LINE}`, borderRadius:14, padding:"28px 22px", boxShadow:"0 10px 30px -18px rgba(15,23,42,0.25)" }}>
+              {form}
             </div>
-
-            {/* ── Sign in / create password ── */}
-            {!forgot && (
-              <form onSubmit={handleSubmit}>
-                <div style={{ marginBottom:16 }}>
-                  <label style={labelStyle}>Email address</label>
-                  <input type="email" value={email} onChange={e=>setEmail(e.target.value)}
-                    placeholder="you@trium.ng" required disabled={loading || (creating && !!INVITE_PARAMS.email)}
-                    style={{ ...inputStyle, opacity: creating && INVITE_PARAMS.email ? 0.65 : 1 }}
-                    {...focusHandlers}
-                  />
-                </div>
-
-                <div style={{ marginBottom: creating ? 16 : 8 }}>
-                  <div style={{ display:"flex", alignItems:"baseline", justifyContent:"space-between" }}>
-                    <label style={labelStyle}>Password</label>
-                    {!creating && (
-                      <button type="button" onClick={()=>{ switchMode("forgotEmail"); }}
-                        style={{ background:"none", border:"none", color:"rgba(255,255,255,0.4)", cursor:"pointer", fontSize:11.5, fontFamily:"inherit", marginBottom:8, padding:0 }}>
-                        Forgot password?
-                      </button>
-                    )}
-                  </div>
-                  <PasswordInput value={password} onChange={e=>setPassword(e.target.value)}
-                    placeholder={creating ? "Min. 8 characters" : "••••••••"} required disabled={loading}
-                    style={inputStyle}
-                    {...focusHandlers}
-                  />
-                </div>
-
-                {creating && (
-                  <div>
-                    <label style={labelStyle}>Confirm password</label>
-                    <PasswordInput value={confirm} onChange={e=>setConfirm(e.target.value)}
-                      placeholder="Re-enter password" required disabled={loading}
-                      style={inputStyle}
-                      {...focusHandlers}
-                    />
-                  </div>
-                )}
-
-                {errMsg && (
-                  <div style={{ display:"flex", alignItems:"flex-start", gap:8, background:"rgba(239,68,68,0.08)", border:"1px solid rgba(239,68,68,0.2)", borderRadius:8, padding:"10px 14px", marginTop:14 }}>
-                    <span style={{ color:"#F97316", fontSize:13, lineHeight:1.5 }}>{errMsg}</span>
-                  </div>
-                )}
-
-                <button type="submit" disabled={disabled} style={submitBtnStyle(disabled)}>
-                  {loading
-                    ? (creating ? "Creating your account…" : "Signing in…")
-                    : (creating ? "Create password & sign in →" : "Sign in →")}
-                </button>
-              </form>
-            )}
-
-            {/* ── Forgot password, step 1: request a code ── */}
-            {mode === "forgotEmail" && (
-              <form onSubmit={handleRequestCode}>
-                <div>
-                  <label style={labelStyle}>Email address</label>
-                  <input type="email" value={email} onChange={e=>setEmail(e.target.value)}
-                    placeholder="you@trium.ng" required disabled={loading}
-                    style={inputStyle} autoFocus
-                    {...focusHandlers}
-                  />
-                </div>
-
-                {errMsg && (
-                  <div style={{ display:"flex", alignItems:"flex-start", gap:8, background:"rgba(239,68,68,0.08)", border:"1px solid rgba(239,68,68,0.2)", borderRadius:8, padding:"10px 14px", marginTop:14 }}>
-                    <span style={{ color:"#F97316", fontSize:13, lineHeight:1.5 }}>{errMsg}</span>
-                  </div>
-                )}
-
-                <button type="submit" disabled={disabledRequest} style={submitBtnStyle(disabledRequest)}>
-                  {loading ? "Sending code…" : "Send reset code →"}
-                </button>
-              </form>
-            )}
-
-            {/* ── Forgot password, step 2: code + new password ── */}
-            {mode === "forgotCode" && (
-              <form onSubmit={handleVerifyCode}>
-                <div style={{ marginBottom:16 }}>
-                  <label style={labelStyle}>6-digit code</label>
-                  <input
-                    value={code}
-                    onChange={e=>setCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
-                    placeholder="000000" required disabled={loading} autoFocus
-                    inputMode="numeric" autoComplete="one-time-code" maxLength={6}
-                    style={{ ...inputStyle, letterSpacing:6, fontVariantNumeric:"tabular-nums" }}
-                    {...focusHandlers}
-                  />
-                </div>
-
-                <div style={{ marginBottom:16 }}>
-                  <label style={labelStyle}>New password</label>
-                  <PasswordInput value={newPassword} onChange={e=>setNewPassword(e.target.value)}
-                    placeholder="Min. 8 characters" required disabled={loading}
-                    style={inputStyle}
-                    {...focusHandlers}
-                  />
-                </div>
-
-                <div>
-                  <label style={labelStyle}>Confirm new password</label>
-                  <PasswordInput value={newConfirm} onChange={e=>setNewConfirm(e.target.value)}
-                    placeholder="Re-enter new password" required disabled={loading}
-                    style={inputStyle}
-                    {...focusHandlers}
-                  />
-                </div>
-
-                {errMsg && (
-                  <div style={{ display:"flex", alignItems:"flex-start", gap:8, background:"rgba(239,68,68,0.08)", border:"1px solid rgba(239,68,68,0.2)", borderRadius:8, padding:"10px 14px", marginTop:14 }}>
-                    <span style={{ color:"#F97316", fontSize:13, lineHeight:1.5 }}>{errMsg}</span>
-                  </div>
-                )}
-
-                <button type="submit" disabled={disabledVerify} style={submitBtnStyle(disabledVerify)}>
-                  {loading ? "Resetting…" : "Reset password & sign in →"}
-                </button>
-
-                <button type="button" onClick={handleRequestCode} disabled={loading}
-                  style={{ marginTop:14, width:"100%", background:"none", border:"none", color:"rgba(255,255,255,0.4)", cursor: loading ? "default" : "pointer", fontSize:12.5, fontFamily:"inherit", padding:0, textAlign:"center" }}>
-                  Didn't get it? Send a new code
-                </button>
-              </form>
-            )}
-
-            <div style={{ marginTop:20, paddingTop:18, borderTop:"1px solid rgba(255,255,255,0.06)", textAlign:"center" }}>
-              {creating ? (
-                <p style={{ fontSize:13, color:"rgba(255,255,255,0.3)", margin:0 }}>
-                  Already have an account?{" "}
-                  <button onClick={()=>switchMode("signIn")} style={{ background:"none", border:"none", color:O, cursor:"pointer", fontSize:13, fontWeight:700, padding:0, fontFamily:"inherit" }}>
-                    Sign in
-                  </button>
-                </p>
-              ) : forgot ? (
-                <p style={{ fontSize:13, color:"rgba(255,255,255,0.3)", margin:0 }}>
-                  Remembered it after all?{" "}
-                  <button onClick={()=>switchMode("signIn")} style={{ background:"none", border:"none", color:O, cursor:"pointer", fontSize:13, fontWeight:700, padding:0, fontFamily:"inherit" }}>
-                    Sign in
-                  </button>
-                </p>
-              ) : invited ? (
-                <p style={{ fontSize:13, color:"rgba(255,255,255,0.3)", margin:0 }}>
-                  Here from an invitation email?{" "}
-                  <button onClick={()=>switchMode("signUp")} style={{ background:"none", border:"none", color:O, cursor:"pointer", fontSize:13, fontWeight:700, padding:0, fontFamily:"inherit" }}>
-                    Create your password
-                  </button>
-                </p>
-              ) : (
-                <p style={{ fontSize:13, color:"rgba(255,255,255,0.3)", margin:0 }}>
-                  New to Vanta? Access is by invitation — ask your administrator to approve you
-                  from Team Access and you'll receive a password-setup email.
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-
-          <p style={{ fontSize:11, color:"rgba(255,255,255,0.28)", margin:"18px 0 0", textAlign:"center", letterSpacing:0.3 }}>
+          ) : form}
+          <p style={{ fontSize:11.5, color:FAINT, margin:"20px 0 0", textAlign:"center" }}>
             Access restricted to authorised Trium team members only
           </p>
+          {isMobile && (
+            <p style={{ fontSize:11, color:FAINT, margin:"8px 0 0", textAlign:"center" }}>
+              © {new Date().getFullYear()} Trium Limited · Confidential &amp; Proprietary
+            </p>
+          )}
         </div>
       </section>
-
-
-      {/* ── Footer ── */}
-      <footer style={{ position:"relative", zIndex:10, flexShrink:0, background:"#0B0B0B", borderTop:"1px solid rgba(255,255,255,0.07)", padding: isMobile ? "12px 20px" : "16px 56px", display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:10 }}>
-        <div style={{ display:"flex", alignItems:"center", gap:9 }}>
-          <div style={{ width:22, height:22, background:O, borderRadius:5, display:"flex", alignItems:"center", justifyContent:"center", fontSize:10, fontWeight:900 }}>V</div>
-          <span style={{ fontSize:11, fontWeight:800, letterSpacing:2, color:"rgba(255,255,255,0.5)" }}>VANTA</span>
-        </div>
-        <span style={{ fontSize:10, color:"rgba(255,255,255,0.38)", letterSpacing:0.3 }}>
-          © {new Date().getFullYear()} Trium Limited · Confidential &amp; Proprietary
-        </span>
-      </footer>
     </div>
   );
 }

@@ -21,35 +21,32 @@ import { LS } from "../utils.js";
 /**
  * Versioned storage key.
  *
- * Changing the default from light to dark did nothing for anyone who had
- * already opened Vanta: their browser held "light" under the old key, and a
- * stored preference beats a default by design. So the change only reached
- * people on a browser that had never run the app — which is the opposite of
- * what "default to dark" was asked to do.
+ * A stored preference beats the default by design, so changing the default
+ * alone only reaches browsers that have never run Vanta. Bumping the key
+ * retires every value saved under the old one, once: everyone — new and
+ * existing users — lands on the new default, and anyone who then switches
+ * keeps their choice, because the new key persists normally from that point.
  *
- * Bumping the key retires those values once. Everyone lands on dark; anyone
- * who then chooses light keeps it, because the new key persists normally from
- * that point on. A one-time reset, not an override that ignores choice.
+ * History: v2 moved everyone to dark; v3 (Nov 2026) moves everyone to light.
+ * index.html reads the same key before first paint — keep the two in step.
  */
-const THEME_KEY = "vanta_theme_v2";
+export const THEME_KEY = "vanta_theme_v3";
+export const DEFAULT_THEME = "light";
 
 // ── HOOK ───────────────────────────────────────────────────────────────────────
 
 /**
  * Manages the app-wide light/dark theme.
  * Reads the initial value from localStorage so the theme is remembered
- * across sessions; defaults to dark.
- *
- * Dark is the default because this is a data tool people sit in for long
- * stretches, and because the palette is built around white text on a near
- * black surface — light mode is the variant here, not the baseline. An
- * existing saved preference still wins, so nobody who chose light gets
- * flipped back.
+ * across sessions; defaults to light (white), matching the sign-in page.
  *
  * @returns {{ dark: boolean, toggle: () => void }}
  */
 export default function useTheme() {
-  const [theme, setTheme] = useState(() => LS.get(THEME_KEY) || "dark");
+  const [theme, setTheme] = useState(() => {
+    const saved = LS.get(THEME_KEY);
+    return saved === "dark" || saved === "light" ? saved : DEFAULT_THEME;
+  });
 
   useEffect(() => {
     // Apply the theme attribute to <html> so all CSS variables resolve correctly
