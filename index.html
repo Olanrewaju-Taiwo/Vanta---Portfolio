@@ -205,6 +205,14 @@
       font-size:15px;
     }
 
+    /* UI density. Sizes across the app are fixed px in inline styles, which
+       read large on a laptop, so the whole interface is scaled as one: type,
+       spacing and controls shrink together and keep their proportions.
+       Phones keep 1:1 — their layout is already sized for the screen. */
+    @media (min-width: 900px){
+      html{ zoom:0.9 }
+    }
+
     /* Material Symbols works by ligature: the element contains the literal
        word "dashboard" and the font draws an icon over it. Until that font
        arrives the browser has nothing to substitute, so it renders the word —

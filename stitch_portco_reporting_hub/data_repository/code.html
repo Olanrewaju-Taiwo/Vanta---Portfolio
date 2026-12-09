@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Data Repository — PortCo Reporting Hub</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "tertiary-container": "#271901",
+            "on-secondary-container": "#586377",
+            "outline-variant": "#c6c6cd",
+            "surface": "#f7f9fb",
+            "on-primary": "#ffffff",
+            "on-background": "#191c1e",
+            "secondary-fixed": "#d8e3fb",
+            "surface-container-lowest": "#ffffff",
+            "on-secondary-fixed": "#111c2d",
+            "tertiary-fixed-dim": "#dec29a",
+            "outline": "#76777d",
+            "surface-variant": "#e0e3e5",
+            "on-error-container": "#93000a",
+            "on-surface": "#191c1e",
+            "on-primary-container": "#7c839b",
+            "on-tertiary-fixed-variant": "#574425",
+            "error-container": "#ffdad6",
+            "error": "#ba1a1a",
+            "on-primary-fixed": "#131b2e",
+            "primary-fixed-dim": "#bec6e0",
+            "on-tertiary": "#ffffff",
+            "secondary-fixed-dim": "#bcc7de",
+            "inverse-primary": "#bec6e0",
+            "on-error": "#ffffff",
+            "on-primary-fixed-variant": "#3f465c",
+            "surface-container": "#eceef0",
+            "surface-container-low": "#f2f4f6",
+            "tertiary": "#000000",
+            "surface-bright": "#f7f9fb",
+            "primary-fixed": "#dae2fd",
+            "on-tertiary-container": "#98805d",
+            "inverse-surface": "#2d3133",
+            "inverse-on-surface": "#eff1f3",
+            "secondary": "#545f73",
+            "surface-container-high": "#e6e8ea",
+            "surface-container-highest": "#e0e3e5",
+            "on-surface-variant": "#45464d",
+            "tertiary-fixed": "#fcdeb5",
+            "primary-container": "#131b2e",
+            "on-secondary-fixed-variant": "#3c475a",
+            "surface-dim": "#d8dadc",
+            "primary": "#000000",
+            "background": "#f7f9fb",
+            "on-secondary": "#ffffff",
+            "on-tertiary-fixed": "#271901",
+            "secondary-container": "#d5e0f8",
+            "surface-tint": "#565e74"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem",
+            "space-md": "1rem",
+            "space-sm": "0.5rem",
+            "margin": "1.5rem",
+            "gutter": "1rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "headline-lg": ["Inter"],
+            "title-md": ["Inter"],
+            "display-lg-mobile": ["Inter"],
+            "label-lg": ["Inter"],
+            "body-sm": ["Inter"],
+            "body-lg": ["Inter"],
+            "headline-md": ["Inter"],
+            "label-md": ["Inter"],
+            "headline-sm": ["Inter"],
+            "body-md": ["Inter"],
+            "display-lg": ["Inter"],
+            "label-sm": ["Inter"]
+          },
+          "fontSize": {
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "title-md": ["15px", { "lineHeight": "22px", "fontWeight": "500" }],
+            "display-lg-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "label-lg": ["13px", { "lineHeight": "18px", "fontWeight": "500" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "display-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.025em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .material-symbols-outlined {
+      font-size: 20px;
+      line-height: 1;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface antialiased">
+<!-- Persistent Left Sidebar (SideNavBar) -->
+<aside class="fixed left-0 top-0 h-screen w-60 bg-surface-container-lowest border-r border-outline-variant z-30 hidden lg:block" id="sidebar">
+<div class="flex flex-col justify-between h-full px-space-md py-space-lg">
+<div>
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-2 mb-8">
+<div class="w-8 h-8 rounded-lg bg-primary-container text-on-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined" style="font-size: 18px;">account_balance</span>
+</div>
+<div class="min-w-0">
+<div class="text-headline-sm font-headline-sm text-on-surface truncate">PortCo Reporting Hub</div>
+<div class="text-label-md font-label-md text-on-surface-variant">Fund Operations</div>
+</div>
+</div>
+<!-- Navigation Links -->
+<nav aria-label="Primary Navigation" class="space-y-1">
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-label-lg font-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-label-lg font-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">assessment</span>
+<span>Reports</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-label-lg font-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">groups</span>
+<span>LP Management</span>
+</a>
+<a aria-current="page" class="flex items-center gap-3 px-3 py-2 rounded-lg text-label-lg font-label-lg bg-surface-container-low text-primary font-bold transition-colors duration-150" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">database</span>
+<span>Data Repository</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-label-lg font-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">calendar_today</span>
+<span>Calendar</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-label-lg font-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">settings</span>
+<span>Settings</span>
+</a>
+</nav>
+</div>
+<!-- Bottom Cycle & User Anchor -->
+<div class="pt-4 border-t border-outline-variant space-y-3">
+<div class="px-3 py-2 rounded-lg bg-surface-container-low">
+<div class="text-label-sm font-label-sm text-on-surface-variant uppercase">Active Cycle</div>
+<div class="text-label-lg font-label-lg text-on-surface mt-0.5">Q3 2024 Cycle</div>
+</div>
+<div class="flex items-center gap-3 px-2">
+<div class="w-8 h-8 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center text-label-md font-label-md font-semibold">
+            EC
+          </div>
+<div class="min-w-0">
+<div class="text-label-lg font-label-lg text-on-surface truncate">Elena Vance</div>
+<div class="text-label-md font-label-md text-on-surface-variant truncate">Fund Controller</div>
+</div>
+</div>
+</div>
+</div>
+</aside>
+<!-- Main Workspace -->
+<div class="lg:ml-60 min-h-screen flex flex-col">
+<!-- TopNavBar -->
+<header class="sticky top-0 z-20 bg-surface-container-lowest border-b border-outline-variant h-16 flex justify-between items-center w-full px-space-lg">
+<div class="flex items-center gap-3">
+<button aria-label="Open navigation" class="lg:hidden p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low" id="mobile-menu-btn" type="button">
+<span class="material-symbols-outlined">menu</span>
+</button>
+<h1 class="text-headline-md font-headline-md text-on-surface">Data Repository</h1>
+<span class="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-surface-container-low text-on-surface-variant border border-outline-variant">
+          Q3 2024 Cycle
+        </span>
+</div>
+<!-- Prominent Action Buttons -->
+<div class="flex items-center gap-3">
+<button class="inline-flex items-center gap-2 h-9 px-space-md rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface text-label-lg font-label-lg hover:bg-surface-container-low transition-colors duration-150" id="btn-training-check" type="button">
+<span class="material-symbols-outlined" style="font-size: 18px;">model_training</span>
+<span>Run Training Check</span>
+</button>
+<button class="inline-flex items-center gap-2 h-9 px-space-md rounded-lg bg-primary-container text-on-primary text-label-lg font-label-lg hover:bg-primary transition-colors duration-150" id="btn-resync" type="button">
+<span class="material-symbols-outlined" style="font-size: 18px;">sync</span>
+<span>Re-sync Repository</span>
+</button>
+</div>
+</header>
+<!-- Action Feedback Banner (Hidden by default) -->
+<div class="hidden mx-space-lg mt-space-md px-space-md py-3 rounded-xl bg-secondary-container text-on-secondary-container border border-outline-variant flex items-center justify-between" id="action-banner">
+<div class="flex items-center gap-2.5 text-body-sm font-body-sm">
+<span class="material-symbols-outlined" style="font-size: 18px;">check_circle</span>
+<span id="action-banner-text">Repository sync initiated.</span>
+</div>
+<button class="text-on-secondary-container hover:text-on-surface" onclick="document.getElementById('action-banner').classList.add('hidden')" type="button">
+<span class="material-symbols-outlined" style="font-size: 18px;">close</span>
+</button>
+</div>
+<!-- Main Content Canvas -->
+<main class="flex-1 p-space-lg space-y-6 max-w-[1440px] w-full mx-auto">
+<!-- Top Connection Status Card -->
+<section aria-label="Repository Connection Status" class="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-lg">
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-outline-variant">
+<div class="flex items-start sm:items-center gap-3.5">
+<div class="w-10 h-10 rounded-lg bg-surface-container-low border border-outline-variant flex items-center justify-center text-primary shrink-0">
+<span class="material-symbols-outlined">cloud_done</span>
+</div>
+<div>
+<div class="flex items-center gap-2.5 flex-wrap">
+<h2 class="text-headline-sm font-headline-sm text-on-surface">Snowflake + Google Drive Data Room</h2>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-secondary-container text-on-secondary-container border border-outline-variant">
+<span class="w-1.5 h-1.5 rounded-full bg-on-secondary-container"></span>
+                  Connected
+                </span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-0.5">
+                Automated ingestion pipeline for Fund IV &amp; V quarterly portfolio company reporting packages
+              </p>
+</div>
+</div>
+<div class="text-left md:text-right">
+<div class="text-label-md font-label-md text-on-surface-variant">Source Endpoint</div>
+<div class="text-body-sm font-body-sm text-on-surface font-medium">s3://portco-hub-prod/q3-2024/</div>
+</div>
+</div>
+<!-- 3-Column KPI Strip -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-6 pt-5">
+<!-- Sync Health -->
+<div class="flex flex-col justify-between">
+<div class="text-label-md font-label-md text-on-surface-variant">Sync Health</div>
+<div class="flex items-baseline gap-2.5 mt-1.5">
+<span class="text-headline-lg font-headline-lg text-on-surface tabular-nums">Healthy</span>
+<span class="inline-flex items-center px-2 py-0.5 rounded-full text-label-md font-label-md bg-secondary-container text-on-secondary-container tabular-nums">
+                99.8% uptime
+              </span>
+</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant mt-1">Zero connector timeouts in last 30 days</div>
+</div>
+<!-- Last Synced -->
+<div class="flex flex-col justify-between md:border-l md:border-outline-variant md:pl-6">
+<div class="text-label-md font-label-md text-on-surface-variant">Last Synced</div>
+<div class="text-headline-lg font-headline-lg text-on-surface tabular-nums mt-1.5">Oct 24, 2024</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant tabular-nums mt-1">09:42 AM EST · Scheduled every 4h</div>
+</div>
+<!-- Naming-Convention Compliance -->
+<div class="flex flex-col justify-between md:border-l md:border-outline-variant md:pl-6">
+<div class="flex items-center justify-between">
+<span class="text-label-md font-label-md text-on-surface-variant">Naming-Convention Compliance</span>
+<span class="text-label-md font-label-md text-on-surface font-semibold tabular-nums">32 / 34 files</span>
+</div>
+<div class="flex items-baseline gap-2 mt-1.5">
+<span class="text-headline-lg font-headline-lg text-on-surface tabular-nums">94%</span>
+<span class="text-body-sm font-body-sm text-on-surface-variant">compliant</span>
+</div>
+<div class="w-full h-1.5 bg-surface-container rounded-full mt-2 overflow-hidden">
+<div class="h-full bg-primary-container rounded-full" style="width: 94%;"></div>
+</div>
+</div>
+</div>
+</section>
+<!-- Table Controls & Filter Bar -->
+<section aria-label="Ingested Portfolio Company Files" class="space-y-4">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+<div class="flex items-center gap-2 flex-wrap">
+<button class="filter-btn px-3 py-1.5 rounded-lg text-label-lg font-label-lg bg-primary-container text-on-primary transition-colors" data-filter="all" type="button">
+              All Files (34)
+            </button>
+<button class="filter-btn px-3 py-1.5 rounded-lg text-label-lg font-label-lg bg-surface-container-lowest border border-outline-variant text-on-surface-variant hover:bg-surface-container-low transition-colors" data-filter="ok" type="button">
+              Parsed OK (30)
+            </button>
+<button class="filter-btn px-3 py-1.5 rounded-lg text-label-lg font-label-lg bg-surface-container-lowest border border-outline-variant text-on-surface-variant hover:bg-surface-container-low transition-colors" data-filter="attention" type="button">
+              Needs Attention (4)
+            </button>
+</div>
+<div class="relative w-full sm:w-72">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" style="font-size: 18px;">search</span>
+<input class="w-full h-9 pl-9 pr-3 rounded-lg bg-surface-container-lowest border border-outline-variant text-body-sm font-body-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-2 focus:ring-outline-variant" id="search-input" placeholder="Filter by company or filename..." type="text"/>
+</div>
+</div>
+<!-- Data-Dense Table -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-low border-b border-outline-variant">
+<th class="py-3 px-4 text-label-sm font-label-sm text-on-surface-variant uppercase">Portfolio Company</th>
+<th class="py-3 px-4 text-label-sm font-label-sm text-on-surface-variant uppercase">File Name</th>
+<th class="py-3 px-4 text-label-sm font-label-sm text-on-surface-variant uppercase">Last Ingested</th>
+<th class="py-3 px-4 text-label-sm font-label-sm text-on-surface-variant uppercase">AI Model Status</th>
+<th class="py-3 px-4 text-label-sm font-label-sm text-on-surface-variant uppercase">Status</th>
+<th class="py-3 px-4 text-label-sm font-label-sm text-on-surface-variant uppercase text-right">Action</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant text-body-sm font-body-sm" id="repo-table-body">
+<!-- Row 1: Parsed OK -->
+<tr class="hover:bg-surface-container-low transition-colors" data-status="ok">
+<td class="py-3 px-4 font-medium text-on-surface whitespace-nowrap">ApexCloud Systems</td>
+<td class="py-3 px-4 text-on-surface-variant font-mono text-[12px] whitespace-nowrap">2024_Q3_ApexCloud_Financials_v2.xlsx</td>
+<td class="py-3 px-4 text-on-surface-variant tabular-nums whitespace-nowrap">Oct 24, 2024 · 09:40 AM</td>
+<td class="py-3 px-4 text-on-surface whitespace-nowrap">Schema v4.2 · 99.4% conf.</td>
+<td class="py-3 px-4 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-secondary-container text-on-secondary-container">
+                      Parsed OK
+                    </span>
+</td>
+<td class="py-3 px-4 text-right whitespace-nowrap">
+<button class="text-label-lg font-label-lg text-primary hover:underline" onclick="inspectFile('ApexCloud Systems', '2024_Q3_ApexCloud_Financials_v2.xlsx', 'Parsed OK', 'All 18 required GAAP &amp; KPI columns mapped cleanly.')" type="button">Inspect</button>
+</td>
+</tr>
+<!-- Row 2: Needs Attention (Red) -->
+<tr class="hover:bg-surface-container-low transition-colors" data-status="attention">
+<td class="py-3 px-4 font-medium text-on-surface whitespace-nowrap">Vanguard Robotics</td>
+<td class="py-3 px-4 text-on-surface-variant font-mono text-[12px] whitespace-nowrap">2024_Q3_Vanguard_PnL_Final.xlsx</td>
+<td class="py-3 px-4 text-on-surface-variant tabular-nums whitespace-nowrap">Oct 24, 2024 · 09:38 AM</td>
+<td class="py-3 px-4 text-on-surface whitespace-nowrap">Schema v4.2 · Halted</td>
+<td class="py-3 px-4">
+<div class="flex flex-col items-start gap-0.5">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-error-container text-on-error-container">
+                        Needs Attention
+                      </span>
+<span class="text-label-md font-label-md text-error">Missing Q3 EBITDA column</span>
+</div>
+</td>
+<td class="py-3 px-4 text-right whitespace-nowrap">
+<button class="text-label-lg font-label-lg text-primary hover:underline" onclick="inspectFile('Vanguard Robotics', '2024_Q3_Vanguard_PnL_Final.xlsx', 'Needs Attention', 'Missing Q3 EBITDA column in tab [Summary_PnL].')" type="button">Re-parse</button>
+</td>
+</tr>
+<!-- Row 3: Needs Attention (Amber) -->
+<tr class="hover:bg-surface-container-low transition-colors" data-status="attention">
+<td class="py-3 px-4 font-medium text-on-surface whitespace-nowrap">Helios BioLabs</td>
+<td class="py-3 px-4 text-on-surface-variant font-mono text-[12px] whitespace-nowrap">Helios_Q3_BoardDeck_Metrics_DRAFT.pdf</td>
+<td class="py-3 px-4 text-on-surface-variant tabular-nums whitespace-nowrap">Oct 24, 2024 · 08:15 AM</td>
+<td class="py-3 px-4 text-on-surface whitespace-nowrap">OCR + Schema · 81.2% conf.</td>
+<td class="py-3 px-4">
+<div class="flex flex-col items-start gap-0.5">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-tertiary-fixed text-on-tertiary-fixed">
+                        Needs Attention
+                      </span>
+<span class="text-label-md font-label-md text-on-tertiary-fixed-variant">Non-standard filename</span>
+</div>
+</td>
+<td class="py-3 px-4 text-right whitespace-nowrap">
+<button class="text-label-lg font-label-lg text-primary hover:underline" onclick="inspectFile('Helios BioLabs', 'Helios_Q3_BoardDeck_Metrics_DRAFT.pdf', 'Needs Attention', 'Non-standard filename. Expected YYYY_QQ_Company_Type.ext')" type="button">Inspect</button>
+</td>
+</tr>
+<!-- Row 4: Parsed OK -->
+<tr class="hover:bg-surface-container-low transition-colors" data-status="ok">
+<td class="py-3 px-4 font-medium text-on-surface whitespace-nowrap">Strata FinTech</td>
+<td class="py-3 px-4 text-on-surface-variant font-mono text-[12px] whitespace-nowrap">2024_Q3_Strata_KPI_Package_v1.xlsx</td>
+<td class="py-3 px-4 text-on-surface-variant tabular-nums whitespace-nowrap">Oct 23, 2024 · 06:12 PM</td>
+<td class="py-3 px-4 text-on-surface whitespace-nowrap">Schema v4.2 · 98.9% conf.</td>
+<td class="py-3 px-4 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-secondary-container text-on-secondary-container">
+                      Parsed OK
+                    </span>
+</td>
+<td class="py-3 px-4 text-right whitespace-nowrap">
+<button class="text-label-lg font-label-lg text-primary hover:underline" onclick="inspectFile('Strata FinTech', '2024_Q3_Strata_KPI_Package_v1.xlsx', 'Parsed OK', 'All ARR, NRR, and Cash Burn metrics validated.')" type="button">Inspect</button>
+</td>
+</tr>
+<!-- Row 5: Parsed OK -->
+<tr class="hover:bg-surface-container-low transition-colors" data-status="ok">
+<td class="py-3 px-4 font-medium text-on-surface whitespace-nowrap">Nimbus Security</td>
+<td class="py-3 px-4 text-on-surface-variant font-mono text-[12px] whitespace-nowrap">2024_Q3_Nimbus_CapTable_v3.xlsx</td>
+<td class="py-3 px-4 text-on-surface-variant tabular-nums whitespace-nowrap">Oct 23, 2024 · 04:50 PM</td>
+<td class="py-3 px-4 text-on-surface whitespace-nowrap">Schema v4.2 · 99.7% conf.</td>
+<td class="py-3 px-4 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-secondary-container text-on-secondary-container">
+                      Parsed OK
+                    </span>
+</td>
+<td class="py-3 px-4 text-right whitespace-nowrap">
+<button class="text-label-lg font-label-lg text-primary hover:underline" onclick="inspectFile('Nimbus Security', '2024_Q3_Nimbus_CapTable_v3.xlsx', 'Parsed OK', 'Fully diluted share count reconciled with Q2 baseline.')" type="button">Inspect</button>
+</td>
+</tr>
+<!-- Row 6: Needs Attention (Red) -->
+<tr class="hover:bg-surface-container-low transition-colors" data-status="attention">
+<td class="py-3 px-4 font-medium text-on-surface whitespace-nowrap">Kinetix Logistics</td>
+<td class="py-3 px-4 text-on-surface-variant font-mono text-[12px] whitespace-nowrap">2024_Q3_Kinetix_Financials_v1.xlsx</td>
+<td class="py-3 px-4 text-on-surface-variant tabular-nums whitespace-nowrap">Oct 23, 2024 · 02:18 PM</td>
+<td class="py-3 px-4 text-on-surface whitespace-nowrap">Schema v4.2 · Halted</td>
+<td class="py-3 px-4">
+<div class="flex flex-col items-start gap-0.5">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-error-container text-on-error-container">
+                        Needs Attention
+                      </span>
+<span class="text-label-md font-label-md text-error">Balance sheet imbalance ($42k)</span>
+</div>
+</td>
+<td class="py-3 px-4 text-right whitespace-nowrap">
+<button class="text-label-lg font-label-lg text-primary hover:underline" onclick="inspectFile('Kinetix Logistics', '2024_Q3_Kinetix_Financials_v1.xlsx', 'Needs Attention', 'Assets != Liabilities + Equity ($42,100 variance).')" type="button">Re-parse</button>
+</td>
+</tr>
+<!-- Row 7: Parsed OK -->
+<tr class="hover:bg-surface-container-low transition-colors" data-status="ok">
+<td class="py-3 px-4 font-medium text-on-surface whitespace-nowrap">Aether Energy</td>
+<td class="py-3 px-4 text-on-surface-variant font-mono text-[12px] whitespace-nowrap">2024_Q3_Aether_Financials_v1.xlsx</td>
+<td class="py-3 px-4 text-on-surface-variant tabular-nums whitespace-nowrap">Oct 22, 2024 · 11:05 AM</td>
+<td class="py-3 px-4 text-on-surface whitespace-nowrap">Schema v4.2 · 99.1% conf.</td>
+<td class="py-3 px-4 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-secondary-container text-on-secondary-container">
+                      Parsed OK
+                    </span>
+</td>
+<td class="py-3 px-4 text-right whitespace-nowrap">
+<button class="text-label-lg font-label-lg text-primary hover:underline" onclick="inspectFile('Aether Energy', '2024_Q3_Aether_Financials_v1.xlsx', 'Parsed OK', 'All 18 required GAAP &amp; KPI columns mapped cleanly.')" type="button">Inspect</button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+</main>
+</div>
+<!-- Slide-over Inspection Drawer -->
+<div class="fixed inset-y-0 right-0 w-full max-w-md bg-surface-container-lowest border-l border-outline-variant shadow-xl z-40 transform translate-x-full transition-transform duration-200 flex flex-col" id="inspect-drawer">
+<div class="px-space-lg py-4 border-b border-outline-variant flex items-center justify-between">
+<div>
+<div class="text-headline-sm font-headline-sm text-on-surface" id="drawer-company">Portfolio Company</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant font-mono mt-0.5" id="drawer-filename">filename.xlsx</div>
+</div>
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-low" onclick="closeDrawer()" type="button">
+<span class="material-symbols-outlined">close</span>
+</button>
+</div>
+<div class="p-space-lg flex-1 overflow-y-auto space-y-5">
+<div>
+<div class="text-label-sm font-label-sm text-on-surface-variant uppercase">Ingestion Status</div>
+<div class="mt-1.5 text-body-md font-body-md font-medium text-on-surface" id="drawer-status">Parsed OK</div>
+</div>
+<div>
+<div class="text-label-sm font-label-sm text-on-surface-variant uppercase">Validation Notes</div>
+<div class="mt-1.5 p-3 rounded-lg bg-surface-container-low border border-outline-variant text-body-sm font-body-sm text-on-surface" id="drawer-notes">
+          Details...
+        </div>
+</div>
+</div>
+<div class="px-space-lg py-4 border-t border-outline-variant flex justify-end gap-3 bg-surface-container-lowest">
+<button class="h-9 px-space-md rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface text-label-lg font-label-lg hover:bg-surface-container-low" onclick="closeDrawer()" type="button">
+        Close
+      </button>
+<button class="h-9 px-space-md rounded-lg bg-primary-container text-on-primary text-label-lg font-label-lg hover:bg-primary" onclick="closeDrawer(); showBanner('Re-parse job queued for selected file.');" type="button">
+        Trigger Re-parse
+      </button>
+</div>
+</div>
+<script>
+    function showBanner(message) {
+      const banner = document.getElementById('action-banner');
+      document.getElementById('action-banner-text').textContent = message;
+      banner.classList.remove('hidden');
+    }
+
+    document.getElementById('btn-resync').addEventListener('click', () => {
+      showBanner('Repository re-sync initiated with Snowflake + Google Drive Data Room.');
+    });
+
+    document.getElementById('btn-training-check').addEventListener('click', () => {
+      showBanner('AI Schema Training Check completed: 32/34 files aligned with Schema v4.2.');
+    });
+
+    // Filter pills
+    const filterBtns = document.querySelectorAll('.filter-btn');
+    const tableRows = document.querySelectorAll('#repo-table-body tr');
+
+    filterBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const filter = btn.getAttribute('data-filter');
+        filterBtns.forEach(b => {
+          b.classList.remove('bg-primary-container', 'text-on-primary');
+          b.classList.add('bg-surface-container-lowest', 'border', 'border-outline-variant', 'text-on-surface-variant');
+        });
+        btn.classList.remove('bg-surface-container-lowest', 'border', 'border-outline-variant', 'text-on-surface-variant');
+        btn.classList.add('bg-primary-container', 'text-on-primary');
+
+        tableRows.forEach(row => {
+          if (filter === 'all' || row.getAttribute('data-status') === filter) {
+            row.classList.remove('hidden');
+          } else {
+            row.classList.add('hidden');
+          }
+        });
+      });
+    });
+
+    // Search filter
+    document.getElementById('search-input').addEventListener('input', (e) => {
+      const q = e.target.value.toLowerCase();
+      tableRows.forEach(row => {
+        const text = row.textContent.toLowerCase();
+        row.style.display = text.includes(q) ? '' : 'none';
+      });
+    });
+
+    // Drawer controls
+    function inspectFile(company, filename, status, notes) {
+      document.getElementById('drawer-company').textContent = company;
+      document.getElementById('drawer-filename').textContent = filename;
+      document.getElementById('drawer-status').textContent = status;
+      document.getElementById('drawer-notes').textContent = notes;
+      document.getElementById('inspect-drawer').classList.remove('translate-x-full');
+    }
+
+    function closeDrawer() {
+      document.getElementById('inspect-drawer').classList.add('translate-x-full');
+    }
+
+    // Mobile sidebar toggle
+    document.getElementById('mobile-menu-btn').addEventListener('click', () => {
+      const sidebar = document.getElementById('sidebar');
+      sidebar.classList.toggle('hidden');
+    });
+  </script>
+</body></html>

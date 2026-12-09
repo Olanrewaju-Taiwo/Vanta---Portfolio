@@ -179,7 +179,7 @@ function SlideCard({ pack, index, slide, canManage, myRating }) {
   );
 }
 
-export default function PackEditor({ id, onBack, canManage, canExport }) {
+export default function PackEditor({ id, onBack, canManage, canExport, backLabel = "Packs" }) {
   const pack = useQuery(api.reportPacks.get, { id });
   const ratings = useQuery(api.houseTemplates.ratingsForSubject, pack ? { subjectType: pack.type, subjectId: id } : "skip");
   const me = useQuery(api.userRoles.getCurrentRole);
@@ -219,7 +219,7 @@ export default function PackEditor({ id, onBack, canManage, canExport }) {
   return (
     <div style={{ display: "grid", gap: 16 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        <button type="button" style={btn(false, false, true)} onClick={onBack}><Icon name="arrow_back" /> Packs</button>
+        <button type="button" style={btn(false, false, true)} onClick={onBack}><Icon name="arrow_back" /> {backLabel}</button>
         <h2 style={{ margin: 0, fontSize: 20, color: "var(--text)", flex: 1 }}>{pack.title}</h2>
         <StatusPill status={pack.status} />
       </div>

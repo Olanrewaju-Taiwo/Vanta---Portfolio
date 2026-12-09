@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Dashboard — PortCo Reporting Hub</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "tertiary-container": "#271901",
+            "on-secondary-container": "#586377",
+            "outline-variant": "#c6c6cd",
+            "surface": "#f7f9fb",
+            "on-primary": "#ffffff",
+            "on-background": "#191c1e",
+            "secondary-fixed": "#d8e3fb",
+            "surface-container-lowest": "#ffffff",
+            "on-secondary-fixed": "#111c2d",
+            "tertiary-fixed-dim": "#dec29a",
+            "outline": "#76777d",
+            "surface-variant": "#e0e3e5",
+            "on-error-container": "#93000a",
+            "on-surface": "#191c1e",
+            "on-primary-container": "#7c839b",
+            "on-tertiary-fixed-variant": "#574425",
+            "error-container": "#ffdad6",
+            "error": "#ba1a1a",
+            "on-primary-fixed": "#131b2e",
+            "primary-fixed-dim": "#bec6e0",
+            "on-tertiary": "#ffffff",
+            "secondary-fixed-dim": "#bcc7de",
+            "inverse-primary": "#bec6e0",
+            "on-error": "#ffffff",
+            "on-primary-fixed-variant": "#3f465c",
+            "surface-container": "#eceef0",
+            "surface-container-low": "#f2f4f6",
+            "tertiary": "#000000",
+            "surface-bright": "#f7f9fb",
+            "primary-fixed": "#dae2fd",
+            "on-tertiary-container": "#98805d",
+            "inverse-surface": "#2d3133",
+            "inverse-on-surface": "#eff1f3",
+            "secondary": "#545f73",
+            "surface-container-high": "#e6e8ea",
+            "surface-container-highest": "#e0e3e5",
+            "on-surface-variant": "#45464d",
+            "tertiary-fixed": "#fcdeb5",
+            "primary-container": "#131b2e",
+            "on-secondary-fixed-variant": "#3c475a",
+            "surface-dim": "#d8dadc",
+            "primary": "#000000",
+            "background": "#f7f9fb",
+            "on-secondary": "#ffffff",
+            "on-tertiary-fixed": "#271901",
+            "secondary-container": "#d5e0f8",
+            "surface-tint": "#565e74"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem",
+            "space-md": "1rem",
+            "space-sm": "0.5rem",
+            "margin": "1.5rem",
+            "gutter": "1rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "headline-lg": ["Inter"],
+            "title-md": ["Inter"],
+            "display-lg-mobile": ["Inter"],
+            "label-lg": ["Inter"],
+            "body-sm": ["Inter"],
+            "body-lg": ["Inter"],
+            "headline-md": ["Inter"],
+            "label-md": ["Inter"],
+            "headline-sm": ["Inter"],
+            "body-md": ["Inter"],
+            "display-lg": ["Inter"],
+            "label-sm": ["Inter"]
+          },
+          "fontSize": {
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "title-md": ["15px", { "lineHeight": "22px", "fontWeight": "500" }],
+            "display-lg-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "label-lg": ["13px", { "lineHeight": "18px", "fontWeight": "500" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "display-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.025em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      font-size: 20px;
+      line-height: 1;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
+<!-- Persistent Left Sidebar (SideNavBar) -->
+<aside class="fixed left-0 top-0 h-screen w-60 bg-surface-container-lowest border-r border-outline-variant z-30 hidden lg:block">
+<div class="flex flex-col justify-between h-full px-space-md py-space-lg">
+<div>
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-2 mb-8">
+<div class="w-8 h-8 rounded-lg bg-primary-container text-on-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined" style="font-size: 18px;">account_balance</span>
+</div>
+<div class="min-w-0">
+<div class="font-headline-sm text-headline-sm text-on-surface truncate">PortCo Reporting Hub</div>
+<div class="font-label-md text-label-md text-on-surface-variant">Fund Operations</div>
+</div>
+</div>
+<!-- Navigation Links -->
+<nav aria-label="Primary Navigation" class="space-y-1">
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg bg-surface-container-low text-primary font-bold font-label-lg text-label-lg transition-colors duration-150" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label-lg text-label-lg transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">assessment</span>
+<span>Reports</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label-lg text-label-lg transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">groups</span>
+<span>LP Management</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label-lg text-label-lg transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">database</span>
+<span>Data Repository</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label-lg text-label-lg transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">calendar_today</span>
+<span>Calendar</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label-lg text-label-lg transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">settings</span>
+<span>Settings</span>
+</a>
+</nav>
+</div>
+<!-- Bottom Fund Status / User -->
+<div class="pt-4 border-t border-outline-variant">
+<div class="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-surface-container-low transition-colors duration-150 cursor-pointer">
+<div class="w-8 h-8 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center font-label-md text-label-md font-semibold">
+            EC
+          </div>
+<div class="min-w-0 flex-1">
+<div class="font-label-lg text-label-lg text-on-surface truncate">Elena Vance</div>
+<div class="font-label-md text-label-md text-on-surface-variant truncate">Fund Controller</div>
+</div>
+</div>
+</div>
+</div>
+</aside>
+<!-- Main Workspace -->
+<div class="lg:pl-60 min-h-screen flex flex-col">
+<!-- TopNavBar -->
+<header class="sticky top-0 z-20 bg-surface-container-lowest border-b border-outline-variant">
+<div class="flex justify-between items-center w-full px-space-lg h-16">
+<div class="flex items-center gap-3">
+<button aria-label="Open menu" class="lg:hidden p-2 -ml-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low" type="button">
+<span class="material-symbols-outlined">menu</span>
+</button>
+<h1 class="font-headline-md text-headline-md text-on-surface">Dashboard</h1>
+</div>
+<div class="flex items-center gap-3">
+<div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-container-low border border-outline-variant">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span>
+<span class="font-label-md text-label-md text-on-surface">Q3 2024 Cycle</span>
+</div>
+<button aria-label="Notifications" class="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low transition-colors duration-150 relative" type="button">
+<span class="material-symbols-outlined">notifications</span>
+<span class="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-error"></span>
+</button>
+</div>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 p-space-lg max-w-[1440px] w-full mx-auto space-y-6">
+<!-- Top-Level Portfolio KPIs (3 Crisp Stat Cards) -->
+<section aria-label="Portfolio KPIs" class="grid grid-cols-1 md:grid-cols-3 gap-gutter">
+<!-- Card 1: Total AUM -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-lg flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface-variant">Total AUM</span>
+<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-fixed-variant font-label-md text-label-md tabular-nums">
+              +4.2% QoQ
+            </span>
+</div>
+<div class="mt-3">
+<div class="font-display-lg text-display-lg text-on-surface tabular-nums">$1.42B</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant mt-1">Across Funds I–IV &amp; Co-Invest</div>
+</div>
+</div>
+<!-- Card 2: Active Portfolio Companies -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-lg flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface-variant">Active Portfolio Companies</span>
+<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed-variant font-label-md text-label-md">
+              2 new in Q3
+            </span>
+</div>
+<div class="mt-3">
+<div class="font-display-lg text-display-lg text-on-surface tabular-nums">34</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant mt-1">32 reporting live via API</div>
+</div>
+</div>
+<!-- Card 3: Fund Performance Snapshot -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-lg flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface-variant">Fund Performance Snapshot</span>
+<span class="font-label-sm text-label-sm uppercase text-on-surface-variant">Q3 Est.</span>
+</div>
+<div class="mt-3 grid grid-cols-3 gap-3 pt-1">
+<div>
+<div class="font-label-md text-label-md text-on-surface-variant">Net IRR</div>
+<div class="font-headline-lg text-headline-lg text-on-surface tabular-nums mt-0.5">18.4%</div>
+</div>
+<div class="border-l border-outline-variant pl-3">
+<div class="font-label-md text-label-md text-on-surface-variant">TVPI</div>
+<div class="font-headline-lg text-headline-lg text-on-surface tabular-nums mt-0.5">1.92x</div>
+</div>
+<div class="border-l border-outline-variant pl-3">
+<div class="font-label-md text-label-md text-on-surface-variant">DPI</div>
+<div class="font-headline-lg text-headline-lg text-on-surface tabular-nums mt-0.5">0.64x</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Monthly Reporting Calendar Strip -->
+<section aria-label="Monthly Reporting Calendar" class="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-md">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-on-surface-variant">calendar_today</span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Monthly Reporting Calendar</h2>
+</div>
+<span class="font-label-md text-label-md text-on-surface-variant">Current Cycle: Day 10 of 12</span>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+<!-- Milestone 1: Completed -->
+<div class="flex items-center gap-3 p-3 rounded-lg bg-surface-container-low border border-outline-variant">
+<div class="w-6 h-6 rounded-full bg-secondary-container text-on-secondary-fixed-variant flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined" style="font-size: 16px;">check</span>
+</div>
+<div class="min-w-0">
+<div class="font-label-sm text-label-sm uppercase text-on-surface-variant">Day 1–5</div>
+<div class="font-label-lg text-label-lg text-on-surface truncate">Data Collection</div>
+</div>
+</div>
+<!-- Milestone 2: Completed -->
+<div class="flex items-center gap-3 p-3 rounded-lg bg-surface-container-low border border-outline-variant">
+<div class="w-6 h-6 rounded-full bg-secondary-container text-on-secondary-fixed-variant flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined" style="font-size: 16px;">check</span>
+</div>
+<div class="min-w-0">
+<div class="font-label-sm text-label-sm uppercase text-on-surface-variant">Day 7</div>
+<div class="font-label-lg text-label-lg text-on-surface truncate">Model Run</div>
+</div>
+</div>
+<!-- Milestone 3: Current Day (Day 10) -->
+<div class="flex items-center gap-3 p-3 rounded-lg bg-primary-container text-on-primary border border-primary-container">
+<div class="w-6 h-6 rounded-full bg-on-primary text-primary-container flex items-center justify-center shrink-0 font-label-md text-label-md font-bold">
+              10
+            </div>
+<div class="min-w-0 flex-1">
+<div class="flex items-center justify-between gap-2">
+<span class="font-label-sm text-label-sm uppercase text-primary-fixed-dim">Day 10 · Today</span>
+</div>
+<div class="font-label-lg text-label-lg text-on-primary truncate">LP Report Window</div>
+</div>
+</div>
+<!-- Milestone 4: Upcoming -->
+<div class="flex items-center gap-3 p-3 rounded-lg bg-surface-container-lowest border border-outline-variant">
+<div class="w-6 h-6 rounded-full bg-surface-container text-on-surface-variant flex items-center justify-center shrink-0 font-label-md text-label-md">
+              12
+            </div>
+<div class="min-w-0">
+<div class="font-label-sm text-label-sm uppercase text-on-surface-variant">Day 12</div>
+<div class="font-label-lg text-label-lg text-on-surface-variant truncate">MPR/Board/Quarterly Ready</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Two-Column Main Area -->
+<section class="grid grid-cols-1 xl:grid-cols-12 gap-gutter items-start">
+<!-- Left Column (7 cols): Live Portfolio Data -->
+<div class="xl:col-span-7 bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+<div class="px-space-lg py-space-md border-b border-outline-variant flex flex-wrap items-center justify-between gap-3">
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Live Portfolio Data</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Connected repository metrics (Q3 2024)</p>
+</div>
+<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container-low border border-outline-variant">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+<span class="font-label-md text-label-md text-on-surface-variant">Last synced: 12 mins ago</span>
+</div>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-low border-b border-outline-variant">
+<th class="py-2.5 px-space-lg font-label-sm text-label-sm uppercase text-on-surface-variant">Company</th>
+<th class="py-2.5 px-4 font-label-sm text-label-sm uppercase text-on-surface-variant text-right">ARR</th>
+<th class="py-2.5 px-4 font-label-sm text-label-sm uppercase text-on-surface-variant text-right">MoM Growth</th>
+<th class="py-2.5 px-4 font-label-sm text-label-sm uppercase text-on-surface-variant text-right">Burn Multiple</th>
+<th class="py-2.5 px-space-lg font-label-sm text-label-sm uppercase text-on-surface-variant text-right">Runway</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant">
+<tr class="hover:bg-surface-container-low transition-colors duration-150">
+<td class="py-3 px-space-lg font-title-md text-title-md text-on-surface">Apex Cloud</td>
+<td class="py-3 px-4 font-body-md text-body-md text-on-surface text-right tabular-nums">$42.8M</td>
+<td class="py-3 px-4 font-body-md text-body-md text-on-surface text-right tabular-nums">+6.4%</td>
+<td class="py-3 px-4 font-body-md text-body-md text-on-surface text-right tabular-nums">1.1x</td>
+<td class="py-3 px-space-lg font-body-md text-body-md text-on-surface-variant text-right tabular-nums">28 mos</td>
+</tr>
+<tr class="hover:bg-surface-container-low transition-colors duration-150">
+<td class="py-3 px-space-lg font-title-md text-title-md text-on-surface">NovaBio</td>
+<td class="py-3 px-4 font-body-md text-body-md text-on-surface text-right tabular-nums">$18.5M</td>
+<td class="py-3 px-4 font-body-md text-body-md text-on-surface text-right tabular-nums">+4.1%</td>
+<td class="py-3 px-4 font-body-md text-body-md text-on-surface text-right tabular-nums">1.6x</td>
+<td class="py-3 px-space-lg font-body-md text-body-md text-on-surface-variant text-right tabular-nums">19 mos</td>
+</tr>
+<tr class="hover:bg-surface-container-low transition-colors duration-150">
+<td class="py-3 px-space-lg font-title-md text-title-md text-on-surface">Vektor AI</td>
+<td class="py-3 px-4 font-body-md text-body-md text-on-surface text-right tabular-nums">$29.2M</td>
+<td class="py-3 px-4 font-body-md text-body-md text-on-surface text-right tabular-nums">+9.8%</td>
+<td class="py-3 px-4 font-body-md text-body-md text-on-surface text-right tabular-nums">0.9x</td>
+<td class="py-3 px-space-lg font-body-md text-body-md text-on-surface-variant text-right tabular-nums">36 mos</td>
+</tr>
+<tr class="hover:bg-surface-container-low transition-colors duration-150">
+<td class="py-3 px-space-lg font-title-md text-title-md text-on-surface">Stratos FinTech</td>
+<td class="py-3 px-4 font-body-md text-body-md text-on-surface text-right tabular-nums">$64.0M</td>
+<td class="py-3 px-4 font-body-md text-body-md text-on-surface text-right tabular-nums">+3.2%</td>
+<td class="py-3 px-4 font-body-md text-body-md text-on-surface text-right tabular-nums">1.3x</td>
+<td class="py-3 px-space-lg font-body-md text-body-md text-on-surface-variant text-right tabular-nums">24 mos</td>
+</tr>
+<tr class="hover:bg-surface-container-low transition-colors duration-150">
+<td class="py-3 px-space-lg font-title-md text-title-md text-on-surface">Lumina Robotics</td>
+<td class="py-3 px-4 font-body-md text-body-md text-on-surface text-right tabular-nums">$11.4M</td>
+<td class="py-3 px-4 font-body-md text-body-md text-on-surface text-right tabular-nums">+5.5%</td>
+<td class="py-3 px-4 font-body-md text-body-md text-on-surface text-right tabular-nums">1.8x</td>
+<td class="py-3 px-space-lg font-body-md text-body-md text-on-surface-variant text-right tabular-nums">16 mos</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<!-- Right Column (5 cols): Pending Your Approval -->
+<div class="xl:col-span-5 bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+<div class="px-space-lg py-space-md border-b border-outline-variant flex items-center justify-between">
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Pending Your Approval</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">4 reports awaiting controller sign-off</p>
+</div>
+<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-md text-label-md font-semibold">
+              4
+            </span>
+</div>
+<div class="divide-y divide-outline-variant">
+<!-- Item 1 -->
+<div class="px-space-lg py-4 flex items-center justify-between gap-4 hover:bg-surface-container-low transition-colors duration-150">
+<div class="min-w-0">
+<div class="font-title-md text-title-md text-on-surface truncate">Fund IV LP Report</div>
+<div class="mt-1 flex items-center gap-2">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant border border-tertiary-fixed-dim font-label-md text-label-md">
+                    Pending Review
+                  </span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Due Today</span>
+</div>
+</div>
+<button class="shrink-0 px-3 py-1.5 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-on-primary-fixed-variant transition-colors duration-150" onclick="openDrawer('Fund IV LP Report')" type="button">
+                Review
+              </button>
+</div>
+<!-- Item 2 -->
+<div class="px-space-lg py-4 flex items-center justify-between gap-4 hover:bg-surface-container-low transition-colors duration-150">
+<div class="min-w-0">
+<div class="font-title-md text-title-md text-on-surface truncate">Apex Cloud LP Newsletter</div>
+<div class="mt-1 flex items-center gap-2">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant border border-tertiary-fixed-dim font-label-md text-label-md">
+                    Pending Review
+                  </span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Updated 2h ago</span>
+</div>
+</div>
+<button class="shrink-0 px-3 py-1.5 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-on-primary-fixed-variant transition-colors duration-150" onclick="openDrawer('Apex Cloud LP Newsletter')" type="button">
+                Review
+              </button>
+</div>
+<!-- Item 3 -->
+<div class="px-space-lg py-4 flex items-center justify-between gap-4 hover:bg-surface-container-low transition-colors duration-150">
+<div class="min-w-0">
+<div class="font-title-md text-title-md text-on-surface truncate">Q3 LP Quarterly Summary</div>
+<div class="mt-1 flex items-center gap-2">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant border border-tertiary-fixed-dim font-label-md text-label-md">
+                    Pending Review
+                  </span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Updated 4h ago</span>
+</div>
+</div>
+<button class="shrink-0 px-3 py-1.5 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-on-primary-fixed-variant transition-colors duration-150" onclick="openDrawer('Q3 LP Quarterly Summary')" type="button">
+                Review
+              </button>
+</div>
+<!-- Item 4 -->
+<div class="px-space-lg py-4 flex items-center justify-between gap-4 hover:bg-surface-container-low transition-colors duration-150">
+<div class="min-w-0">
+<div class="font-title-md text-title-md text-on-surface truncate">NovaBio Board Deck</div>
+<div class="mt-1 flex items-center gap-2">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant border border-tertiary-fixed-dim font-label-md text-label-md">
+                    Pending Review
+                  </span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Updated Yesterday</span>
+</div>
+</div>
+<button class="shrink-0 px-3 py-1.5 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-on-primary-fixed-variant transition-colors duration-150" onclick="openDrawer('NovaBio Board Deck')" type="button">
+                Review
+              </button>
+</div>
+</div>
+</div>
+</section>
+</main>
+</div>
+<!-- Report Approval Drawer (Slide-Over) -->
+<div class="fixed inset-0 bg-primary-container/25 z-40 hidden" id="approvalDrawerBackdrop" onclick="closeDrawer()"></div>
+<aside class="fixed top-0 right-0 h-full w-full max-w-[520px] bg-surface-container-lowest border-l border-outline-variant shadow-xl z-50 transform translate-x-full transition-transform duration-200 flex flex-col" id="approvalDrawer">
+<!-- Sticky Header -->
+<div class="px-space-lg py-space-md border-b border-outline-variant flex items-center justify-between">
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface" id="drawerTitle">Fund IV LP Report</h3>
+<div class="mt-1">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant border border-tertiary-fixed-dim font-label-md text-label-md">
+            Pending Review
+          </span>
+</div>
+</div>
+<button aria-label="Close drawer" class="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low" onclick="closeDrawer()" type="button">
+<span class="material-symbols-outlined">close</span>
+</button>
+</div>
+<!-- Scrollable Body -->
+<div class="flex-1 overflow-y-auto p-space-lg space-y-6">
+<div class="p-4 rounded-lg bg-surface-container-low border border-outline-variant space-y-2">
+<div class="font-label-sm text-label-sm uppercase text-on-surface-variant">Variance &amp; Audit Notes</div>
+<p class="font-body-md text-body-md text-on-surface">
+          All portfolio company ARR and burn multiple figures reconciled against Q3 2024 ledger. Net IRR reflects updated Apex Cloud Series C mark.
+        </p>
+</div>
+<div>
+<h4 class="font-label-sm text-label-sm uppercase text-on-surface-variant mb-3">Audit Trail</h4>
+<div class="space-y-3 border-l border-outline-variant pl-4">
+<div>
+<div class="font-label-lg text-label-lg text-on-surface">Model Run Completed</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">Day 7 · Automated via Data Repository</div>
+</div>
+<div>
+<div class="font-label-lg text-label-lg text-on-surface">Submitted for Controller Sign-off</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">Day 10 · 09:15 AM EST</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Sticky Footer -->
+<div class="px-space-lg py-space-md border-t border-outline-variant bg-surface-container-lowest flex items-center justify-end gap-3">
+<button class="px-4 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors duration-150" onclick="closeDrawer()" type="button">
+        Request Changes
+      </button>
+<button class="px-4 py-2 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-on-primary-fixed-variant transition-colors duration-150" onclick="closeDrawer()" type="button">
+        Approve &amp; Send
+      </button>
+</div>
+</aside>
+<script>
+    function openDrawer(title) {
+      document.getElementById('drawerTitle').textContent = title;
+      document.getElementById('approvalDrawerBackdrop').classList.remove('hidden');
+      document.getElementById('approvalDrawer').classList.remove('translate-x-full');
+    }
+
+    function closeDrawer() {
+      document.getElementById('approvalDrawerBackdrop').classList.add('hidden');
+      document.getElementById('approvalDrawer').classList.add('translate-x-full');
+    }
+  </script>
+</body></html>

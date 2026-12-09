@@ -106,7 +106,7 @@ export default function ApprovalsView() {
   );
 }
 
-function ChainSettings() {
+export function ChainSettings() {
   const chainsRaw = useQuery(api.approvals.listChains, {});
   const chains = Array.isArray(chainsRaw) ? chainsRaw : [];
   const setChain = useMutation(api.approvals.setChain);

@@ -91,11 +91,14 @@ const InvestmentCommitteeView = React.lazy(() => import("./components/Investment
 const AutomationsView         = React.lazy(() => import("./components/AutomationsView.jsx"));
 const MetricsSearchPreview    = React.lazy(() => import("./components/MetricsSearchPreview.jsx"));
 const ProfileView             = React.lazy(() => import("./components/ProfileView.jsx"));
-const NumbersReview           = React.lazy(() => import("./components/NumbersReview.jsx"));
-const ApprovalsView           = React.lazy(() => import("./components/ApprovalsView.jsx"));
-const ReportingCalendarView   = React.lazy(() => import("./components/ReportingCalendarView.jsx"));
-const ReportPacksView         = React.lazy(() => import("./components/ReportPacksView.jsx"));
-const LPProfilesView          = React.lazy(() => import("./components/LPProfilesView.jsx"));
+// Reporting hub (sidebar: Reporting) — one section, seven pages.
+const ReportingDashboard      = React.lazy(() => import("./components/reporting/ReportingDashboard.jsx"));
+const ReportsHub              = React.lazy(() => import("./components/reporting/ReportsHub.jsx"));
+const LpManagement            = React.lazy(() => import("./components/reporting/LpManagement.jsx"));
+const DataRepository          = React.lazy(() => import("./components/reporting/DataRepository.jsx"));
+const ReportingCalendar       = React.lazy(() => import("./components/reporting/ReportingCalendar.jsx"));
+const ApprovalCenter          = React.lazy(() => import("./components/reporting/ApprovalCenter.jsx"));
+const ReportingSettings       = React.lazy(() => import("./components/reporting/ReportingSettings.jsx"));
 const ScouterView             = React.lazy(() => import("./components/ScouterView.jsx"));
 const BenchmarksView          = React.lazy(() => import("./components/BenchmarksView.jsx"));
 const DataCollectionView      = React.lazy(() => import("./components/DataCollectionView.jsx"));
@@ -142,11 +145,14 @@ const VIEW_LABELS = {
   diligence:   "Due Diligence",
   committee:   "Investment Committee",
   automations: "Automations & Notifications",
-  numbers:     "Numbers Review",
-  approvals:   "Approvals",
+  reporting:   "Reporting",
+  reports:     "Reports",
+  reportsettings: "Reporting Settings",
+  numbers:     "Data Repository",
+  approvals:   "Approval Center",
   calendar:    "Reporting Calendar",
-  packs:       "Report Packs",
-  lpprofiles:  "LP Profiles & Newsletter",
+  packs:       "Reports",
+  lpprofiles:  "LP Management",
   scouter:         "Idea Scouter",
   benchmarks:      "Benchmarks",
   datacollection:  "Data Collection",
@@ -1228,16 +1234,21 @@ export default function App() {
             isMobile={isMobile}
           />
         );
-      case "numbers":
-        return <NumbersReview portfolio={portfolio} isMobile={isMobile} />;
-      case "approvals":
-        return <ApprovalsView />;
-      case "calendar":
-        return <ReportingCalendarView onNav={navTo} />;
+      case "reporting":
+        return <ReportingDashboard portfolio={portfolio} canAccess={canAccess} />;
+      case "reports":
       case "packs":
-        return <ReportPacksView canManage={canAccess("reports.manage")} canExport={canAccess("reports.export")} />;
+        return <ReportsHub canManage={canAccess("reports.manage")} canExport={canAccess("reports.export")} />;
       case "lpprofiles":
-        return <LPProfilesView canManage={canAccess("reports.manage")} canExport={canAccess("reports.export")} />;
+        return <LpManagement canManage={canAccess("reports.manage")} />;
+      case "numbers":
+        return <DataRepository portfolio={portfolio} isMobile={isMobile} />;
+      case "calendar":
+        return <ReportingCalendar canConfigure={canAccess("settings.manage")} />;
+      case "approvals":
+        return <ApprovalCenter canEdit={canAccess("reports.manage")} />;
+      case "reportsettings":
+        return <ReportingSettings canManage={canAccess("reports.manage")} canConfigure={canAccess("settings.manage")} />;
       case "automations":
         return isAdmin ? <AutomationsView /> : null;
       case "scouter":

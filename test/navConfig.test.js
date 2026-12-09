@@ -13,9 +13,9 @@ const sectionsContaining = (view) => NAV_SECTION_DEFS.filter((s) =>
   s.items.some((i) => i.id === view) || (s.extraViews ?? []).includes(view));
 
 describe("nav config", () => {
-  it("has exactly the eight sidebar sections", () => {
+  it("has exactly the nine sidebar sections", () => {
     expect(NAV_SECTION_DEFS.map((s) => s.label)).toEqual([
-      "Home", "Portfolio", "Investment", "Relationships", "Operations", "Intelligence", "Data & AI", "Admin",
+      "Home", "Portfolio", "Investment", "Relationships", "Operations", "Intelligence", "Reporting", "Data & AI", "Admin",
     ]);
   });
 

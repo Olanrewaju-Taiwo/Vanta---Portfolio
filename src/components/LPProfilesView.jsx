@@ -28,7 +28,7 @@ import { previousMonth } from "./ReportPacksView.jsx";
 
 const Icon = ({ name, size = 18 }) => <span className="material-symbols-outlined" style={{ fontSize: size, verticalAlign: "middle" }}>{name}</span>;
 
-function EmailPreview({ preview, recipient, onRecipient }) {
+export function EmailPreview({ preview, recipient, onRecipient, height = 560 }) {
   if (preview === undefined) return <div style={{ color: "var(--textMuted)", fontSize: 13 }}>Rendering preview…</div>;
   if (!preview) return null;
   return (
@@ -44,7 +44,7 @@ function EmailPreview({ preview, recipient, onRecipient }) {
         <span style={{ fontSize: 12, color: "var(--textMuted)" }}>Subject: {preview.subject}</span>
       </div>
       <iframe title="Email preview" sandbox="" srcDoc={preview.html} data-testid="email-preview"
-        style={{ width: "100%", height: 560, border: "1px solid var(--cardBorder)", borderRadius: 10, background: "#fff" }} />
+        style={{ width: "100%", height, border: "1px solid var(--cardBorder)", borderRadius: 10, background: "#fff" }} />
     </div>
   );
 }
@@ -89,7 +89,7 @@ function SendControl({ subjectType, subjectId, title, status, recipientCount, ca
 
 // ── Profiles ─────────────────────────────────────────────────────────────────
 
-function ProfileEditor({ entry, ventures, canManage, onDone }) {
+export function ProfileEditor({ entry, ventures, canManage, onDone }) {
   const save = useMutation(api.lpProfiles.saveProfile);
   const p = entry.profile;
   const [ventureIds, setVentureIds] = useState(p?.ventureIds ?? []);

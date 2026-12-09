@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Approval Center — PortCo Reporting Hub</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "tertiary-container": "#271901",
+            "on-secondary-container": "#586377",
+            "outline-variant": "#c6c6cd",
+            "surface": "#f7f9fb",
+            "on-primary": "#ffffff",
+            "on-background": "#191c1e",
+            "secondary-fixed": "#d8e3fb",
+            "surface-container-lowest": "#ffffff",
+            "on-secondary-fixed": "#111c2d",
+            "tertiary-fixed-dim": "#dec29a",
+            "outline": "#76777d",
+            "surface-variant": "#e0e3e5",
+            "on-error-container": "#93000a",
+            "on-surface": "#191c1e",
+            "on-primary-container": "#7c839b",
+            "on-tertiary-fixed-variant": "#574425",
+            "error-container": "#ffdad6",
+            "error": "#ba1a1a",
+            "on-primary-fixed": "#131b2e",
+            "primary-fixed-dim": "#bec6e0",
+            "on-tertiary": "#ffffff",
+            "secondary-fixed-dim": "#bcc7de",
+            "inverse-primary": "#bec6e0",
+            "on-error": "#ffffff",
+            "on-primary-fixed-variant": "#3f465c",
+            "surface-container": "#eceef0",
+            "surface-container-low": "#f2f4f6",
+            "tertiary": "#000000",
+            "surface-bright": "#f7f9fb",
+            "primary-fixed": "#dae2fd",
+            "on-tertiary-container": "#98805d",
+            "inverse-surface": "#2d3133",
+            "inverse-on-surface": "#eff1f3",
+            "secondary": "#545f73",
+            "surface-container-high": "#e6e8ea",
+            "surface-container-highest": "#e0e3e5",
+            "on-surface-variant": "#45464d",
+            "tertiary-fixed": "#fcdeb5",
+            "primary-container": "#131b2e",
+            "on-secondary-fixed-variant": "#3c475a",
+            "surface-dim": "#d8dadc",
+            "primary": "#000000",
+            "background": "#f7f9fb",
+            "on-secondary": "#ffffff",
+            "on-tertiary-fixed": "#271901",
+            "secondary-container": "#d5e0f8",
+            "surface-tint": "#565e74"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem",
+            "space-md": "1rem",
+            "space-sm": "0.5rem",
+            "margin": "1.5rem",
+            "gutter": "1rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "headline-lg": ["Inter"],
+            "title-md": ["Inter"],
+            "display-lg-mobile": ["Inter"],
+            "label-lg": ["Inter"],
+            "body-sm": ["Inter"],
+            "body-lg": ["Inter"],
+            "headline-md": ["Inter"],
+            "label-md": ["Inter"],
+            "headline-sm": ["Inter"],
+            "body-md": ["Inter"],
+            "display-lg": ["Inter"],
+            "label-sm": ["Inter"]
+          },
+          "fontSize": {
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "title-md": ["15px", { "lineHeight": "22px", "fontWeight": "500" }],
+            "display-lg-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "label-lg": ["13px", { "lineHeight": "18px", "fontWeight": "500" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "display-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.025em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body { font-family: 'Inter', sans-serif; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface antialiased">
+<!-- Persistent Left Sidebar (SideNavBar) -->
+<aside class="fixed left-0 top-0 h-screen w-60 bg-surface-container-lowest dark:bg-inverse-surface border-r border-outline-variant dark:border-outline hidden md:block z-30">
+<div class="flex flex-col justify-between h-full px-space-md py-space-lg">
+<div>
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-2 mb-8">
+<div class="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center text-on-primary shrink-0">
+<span aria-label="PortCo Reporting Hub logo" class="material-symbols-outlined text-[18px]">account_balance</span>
+</div>
+<div class="min-w-0">
+<div class="text-headline-sm font-headline-sm text-on-surface dark:text-inverse-on-surface truncate">PortCo Reporting Hub</div>
+<div class="text-label-md font-label-md text-on-surface-variant">Fund Operations</div>
+</div>
+</div>
+<!-- Navigation Links -->
+<nav aria-label="Primary Navigation" class="space-y-1">
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a aria-current="page" class="flex items-center gap-3 px-3 py-2 rounded-lg text-label-lg font-label-lg bg-surface-container-low text-primary dark:text-inverse-primary font-bold transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">assessment</span>
+<span>Reports</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">groups</span>
+<span>LP Management</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">database</span>
+<span>Data Repository</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">calendar_today</span>
+<span>Calendar</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">settings</span>
+<span>Settings</span>
+</a>
+</nav>
+</div>
+<!-- Bottom Sub-label / Audit Status -->
+<div class="px-3 py-3 rounded-lg bg-surface-container-low border border-outline-variant">
+<div class="flex items-center gap-2 text-label-sm font-label-sm text-on-surface-variant uppercase">
+<span class="w-2 h-2 rounded-full bg-on-tertiary-fixed-variant"></span>
+<span>SOC2 Audit Active</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-1">All approvals logged with immutable timestamps.</p>
+</div>
+</div>
+</aside>
+<!-- Main Workspace Wrapper -->
+<div class="md:pl-60 min-h-screen flex flex-col">
+<!-- TopNavBar -->
+<header class="sticky top-0 z-20 bg-surface-container-lowest dark:bg-inverse-surface border-b border-outline-variant dark:border-outline w-full">
+<div class="flex justify-between items-center w-full px-space-lg h-16">
+<div class="flex items-center gap-3">
+<button aria-label="Open menu" class="md:hidden p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-low" type="button">
+<span class="material-symbols-outlined text-[20px]">menu</span>
+</button>
+<span class="text-headline-md font-headline-md text-on-surface dark:text-inverse-on-surface md:hidden">PortCo Reporting Hub</span>
+<div class="hidden md:flex items-center gap-2 text-label-md font-label-md text-on-surface-variant">
+<span>Reports</span>
+<span class="material-symbols-outlined text-[16px]">chevron_right</span>
+<span class="text-on-surface font-semibold">Approval Center</span>
+</div>
+</div>
+<div class="flex items-center gap-4">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container-low border border-outline-variant text-label-md font-label-md text-on-surface">
+<span class="material-symbols-outlined text-[15px] text-on-surface-variant">event</span>
+            Q3 2024 Cycle
+          </span>
+<img alt="User profile avatar" class="w-8 h-8 rounded-full object-cover border border-outline-variant" data-alt="A crisp, high-resolution corporate headshot of a senior female fund controller in a minimalist, brightly lit modern office. She wears a tailored charcoal blazer over a white silk blouse, conveying calm authority and financial precision. The background is softly blurred in clean slate and off-white tones, matching a modern light-mode institutional aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBQno0fzpTvzewdWxzjqfIXygRuI44TXe5QGjDCDKYFexgDe8__z0Ft6_exBse_NJojJ5y7vTHmBaam2_LMzjTOxeMGWqlHMrZgVcLGh8UIexKxdvXIMJ6EaqE5v0RotNbniX4OZpV3SzN-QoJ_Hg66t5xEh6rnrsOQxspwq93iTgdjqrIFitOmR1gjH4jUjuk2o8E8TvH55z-6sALDVFNWRd3FsAMlzwMDbc-uoA"/>
+</div>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 p-space-lg max-w-[1440px] w-full mx-auto space-y-6">
+<!-- Page Header & Filter Tabs -->
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+<div>
+<h1 class="text-headline-lg font-headline-lg text-on-surface">Approval Center</h1>
+<p class="text-body-md font-body-md text-on-surface-variant mt-1">Review, audit, and sign off on quarterly portfolio company and LP reporting packages.</p>
+</div>
+<!-- Filter Tabs -->
+<div aria-label="Approval status filter" class="inline-flex items-center p-1 rounded-lg bg-surface-container-low border border-outline-variant" role="tablist">
+<button class="filter-tab px-3 py-1.5 rounded-lg text-label-md font-label-md bg-surface-container-lowest text-on-surface shadow-sm transition-colors" data-filter="all" type="button">
+            All <span class="ml-1 text-on-surface-variant tabular-nums">6</span>
+</button>
+<button class="filter-tab px-3 py-1.5 rounded-lg text-label-md font-label-md text-on-surface-variant hover:text-on-surface transition-colors" data-filter="pending" type="button">
+            Pending Approval <span class="ml-1 text-on-tertiary-fixed-variant tabular-nums">3</span>
+</button>
+<button class="filter-tab px-3 py-1.5 rounded-lg text-label-md font-label-md text-on-surface-variant hover:text-on-surface transition-colors" data-filter="approved" type="button">
+            Approved <span class="ml-1 text-on-surface-variant tabular-nums">2</span>
+</button>
+<button class="filter-tab px-3 py-1.5 rounded-lg text-label-md font-label-md text-on-surface-variant hover:text-on-surface transition-colors" data-filter="rejected" type="button">
+            Rejected <span class="ml-1 text-on-surface-variant tabular-nums">1</span>
+</button>
+</div>
+</div>
+<!-- Structured Queue Table -->
+<section aria-label="Reports awaiting approval" class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-low border-b border-outline-variant">
+<th class="py-3 px-4 text-label-sm font-label-sm text-on-surface-variant uppercase">Report Type</th>
+<th class="py-3 px-4 text-label-sm font-label-sm text-on-surface-variant uppercase">Recipient Group</th>
+<th class="py-3 px-4 text-label-sm font-label-sm text-on-surface-variant uppercase">Generated Date</th>
+<th class="py-3 px-4 text-label-sm font-label-sm text-on-surface-variant uppercase">Deadline</th>
+<th class="py-3 px-4 text-label-sm font-label-sm text-on-surface-variant uppercase">Status</th>
+<th class="py-3 px-4 text-label-sm font-label-sm text-on-surface-variant uppercase text-right">Actions</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant text-body-md font-body-md">
+<!-- Row 1: Expanded Inline Row -->
+<tr class="bg-surface-container-low/60 hover:bg-surface-container-low transition-colors" data-status="pending">
+<td class="py-3.5 px-4 font-semibold text-on-surface">
+<div class="flex items-center gap-2">
+<button aria-controls="expanded-preview-row" aria-expanded="true" class="p-0.5 rounded hover:bg-surface-container text-on-surface-variant" id="toggle-expanded-btn" type="button">
+<span class="material-symbols-outlined text-[18px]">expand_more</span>
+</button>
+<span>Fund IV Q3 LP Report — Institutional LPs</span>
+</div>
+</td>
+<td class="py-3.5 px-4 text-on-surface-variant">Institutional LPs (18)</td>
+<td class="py-3.5 px-4 text-on-surface-variant tabular-nums">Oct 10, 2024</td>
+<td class="py-3.5 px-4 text-on-surface font-medium tabular-nums">Oct 15, 2024</td>
+<td class="py-3.5 px-4">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-tertiary-fixed text-on-tertiary-fixed-variant border border-tertiary-fixed-dim">
+                    Pending Approval
+                  </span>
+</td>
+<td class="py-3.5 px-4 text-right">
+<div class="inline-flex items-center gap-1.5">
+<button class="px-2.5 py-1 rounded-lg bg-primary text-on-primary text-label-md font-label-md hover:bg-primary-container transition-colors" type="button">Approve</button>
+<button class="px-2.5 py-1 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface text-label-md font-label-md hover:bg-surface-container-low transition-colors" type="button">Request Changes</button>
+<button class="px-2.5 py-1 rounded-lg text-error text-label-md font-label-md hover:bg-error-container/50 transition-colors" type="button">Reject</button>
+</div>
+</td>
+</tr>
+<!-- Inline Expanded Preview & Confirmation Banner -->
+<tr class="bg-surface-container-low/40" data-status="pending" id="expanded-preview-row">
+<td class="p-4 sm:p-6" colspan="6">
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+<!-- Mini-Preview of Report Content -->
+<div class="lg:col-span-7 bg-surface-container-lowest border border-outline-variant rounded-xl p-4 space-y-3">
+<div class="flex items-center justify-between border-b border-outline-variant pb-2.5">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">description</span>
+<span class="text-label-lg font-label-lg text-on-surface">Report Content Mini-Preview</span>
+</div>
+<span class="text-label-md font-label-md text-on-surface-variant">PDF · 24 Pages · v2.4</span>
+</div>
+<div class="grid grid-cols-3 gap-3 pt-1">
+<div class="p-3 rounded-lg bg-surface-container-low border border-outline-variant">
+<div class="text-label-sm font-label-sm text-on-surface-variant uppercase">Net IRR</div>
+<div class="text-headline-sm font-headline-sm text-on-surface tabular-nums mt-0.5">22.4%</div>
+</div>
+<div class="p-3 rounded-lg bg-surface-container-low border border-outline-variant">
+<div class="text-label-sm font-label-sm text-on-surface-variant uppercase">TVPI</div>
+<div class="text-headline-sm font-headline-sm text-on-surface tabular-nums mt-0.5">1.84x</div>
+</div>
+<div class="p-3 rounded-lg bg-surface-container-low border border-outline-variant">
+<div class="text-label-sm font-label-sm text-on-surface-variant uppercase">NAV (Q3)</div>
+<div class="text-headline-sm font-headline-sm text-on-surface tabular-nums mt-0.5">$412.8M</div>
+</div>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant">
+                        Includes Q3 2024 Portfolio Company KPIs (14 active companies), audited capital account statements, and updated valuation bridge reconciled with Apex Fund Services.
+                      </p>
+</div>
+<!-- Confirmation Modal/Banner Preview -->
+<div class="lg:col-span-5 bg-surface-container-lowest border border-outline-variant rounded-xl p-4 space-y-4">
+<div class="flex items-start gap-3">
+<div class="w-8 h-8 rounded-lg bg-tertiary-fixed flex items-center justify-center text-on-tertiary-fixed-variant shrink-0">
+<span class="material-symbols-outlined text-[18px]">verified_user</span>
+</div>
+<div>
+<h3 class="text-title-md font-title-md text-on-surface">Confirm Final Approval</h3>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-1">
+                            Confirm Final Approval: This will queue the report for external delivery to 18 LPs.
+                          </p>
+</div>
+</div>
+<div class="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant">
+<button class="px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface text-label-md font-label-md hover:bg-surface-container-low transition-colors" type="button">
+                          Cancel
+                        </button>
+<button class="px-3.5 py-1.5 rounded-lg bg-primary text-on-primary text-label-md font-label-md hover:bg-primary-container transition-colors" id="confirm-final-btn" type="button">
+                          Confirm Final Approval
+                        </button>
+</div>
+</div>
+</div>
+</td>
+</tr>
+<!-- Row 2 -->
+<tr class="hover:bg-surface-container-low transition-colors" data-status="pending">
+<td class="py-3.5 px-4 font-medium text-on-surface">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">chevron_right</span>
+<span>Fund III Q3 Capital Account Statements</span>
+</div>
+</td>
+<td class="py-3.5 px-4 text-on-surface-variant">All Fund III LPs (32)</td>
+<td class="py-3.5 px-4 text-on-surface-variant tabular-nums">Oct 11, 2024</td>
+<td class="py-3.5 px-4 text-on-surface tabular-nums">Oct 16, 2024</td>
+<td class="py-3.5 px-4">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-tertiary-fixed text-on-tertiary-fixed-variant border border-tertiary-fixed-dim">
+                    Pending Approval
+                  </span>
+</td>
+<td class="py-3.5 px-4 text-right">
+<div class="inline-flex items-center gap-1.5">
+<button class="px-2.5 py-1 rounded-lg bg-primary text-on-primary text-label-md font-label-md hover:bg-primary-container transition-colors" type="button">Approve</button>
+<button class="px-2.5 py-1 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface text-label-md font-label-md hover:bg-surface-container-low transition-colors" type="button">Request Changes</button>
+<button class="px-2.5 py-1 rounded-lg text-error text-label-md font-label-md hover:bg-error-container/50 transition-colors" type="button">Reject</button>
+</div>
+</td>
+</tr>
+<!-- Row 3 -->
+<tr class="hover:bg-surface-container-low transition-colors" data-status="pending">
+<td class="py-3.5 px-4 font-medium text-on-surface">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">chevron_right</span>
+<span>Vanguard Robotics — Q3 Board &amp; KPI Pack</span>
+</div>
+</td>
+<td class="py-3.5 px-4 text-on-surface-variant">Investment Committee (6)</td>
+<td class="py-3.5 px-4 text-on-surface-variant tabular-nums">Oct 12, 2024</td>
+<td class="py-3.5 px-4 text-on-surface tabular-nums">Oct 18, 2024</td>
+<td class="py-3.5 px-4">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-tertiary-fixed text-on-tertiary-fixed-variant border border-tertiary-fixed-dim">
+                    Pending Approval
+                  </span>
+</td>
+<td class="py-3.5 px-4 text-right">
+<div class="inline-flex items-center gap-1.5">
+<button class="px-2.5 py-1 rounded-lg bg-primary text-on-primary text-label-md font-label-md hover:bg-primary-container transition-colors" type="button">Approve</button>
+<button class="px-2.5 py-1 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface text-label-md font-label-md hover:bg-surface-container-low transition-colors" type="button">Request Changes</button>
+<button class="px-2.5 py-1 rounded-lg text-error text-label-md font-label-md hover:bg-error-container/50 transition-colors" type="button">Reject</button>
+</div>
+</td>
+</tr>
+<!-- Row 4 -->
+<tr class="hover:bg-surface-container-low transition-colors" data-status="approved">
+<td class="py-3.5 px-4 font-medium text-on-surface">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">chevron_right</span>
+<span>Fund IV Q3 Portfolio Valuation Memo</span>
+</div>
+</td>
+<td class="py-3.5 px-4 text-on-surface-variant">Audit Committee (4)</td>
+<td class="py-3.5 px-4 text-on-surface-variant tabular-nums">Oct 08, 2024</td>
+<td class="py-3.5 px-4 text-on-surface-variant tabular-nums">Oct 12, 2024</td>
+<td class="py-3.5 px-4">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-secondary-container text-on-secondary-container border border-secondary-fixed-dim">
+                    Approved
+                  </span>
+</td>
+<td class="py-3.5 px-4 text-right">
+<span class="text-label-md font-label-md text-on-surface-variant">Queued for delivery</span>
+</td>
+</tr>
+<!-- Row 5 -->
+<tr class="hover:bg-surface-container-low transition-colors" data-status="rejected">
+<td class="py-3.5 px-4 font-medium text-on-surface">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">chevron_right</span>
+<span>Helios Bio — Cap Table Reconciliation</span>
+</div>
+</td>
+<td class="py-3.5 px-4 text-on-surface-variant">Fund Operations (3)</td>
+<td class="py-3.5 px-4 text-on-surface-variant tabular-nums">Oct 07, 2024</td>
+<td class="py-3.5 px-4 text-on-surface-variant tabular-nums">Oct 11, 2024</td>
+<td class="py-3.5 px-4">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-error-container text-on-error-container border border-error/20">
+                    Rejected
+                  </span>
+</td>
+<td class="py-3.5 px-4 text-right">
+<button class="px-2.5 py-1 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface text-label-md font-label-md hover:bg-surface-container-low transition-colors" type="button">View Notes</button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<!-- Notification History Card -->
+<section aria-label="Notification History" class="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-lg">
+<div class="flex items-center justify-between mb-4">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant">mail</span>
+<h2 class="text-headline-sm font-headline-sm text-on-surface">Notification History</h2>
+</div>
+<span class="text-label-md font-label-md text-on-surface-variant">Automated Reminder Log</span>
+</div>
+<ul class="divide-y divide-outline-variant">
+<li class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+<div class="flex items-center gap-3">
+<span class="w-2 h-2 rounded-full bg-primary shrink-0"></span>
+<span class="text-body-md font-body-md text-on-surface">Report ready for approval email sent to Sarah Chen (Managing Partner) — Oct 10, 9:00 AM</span>
+</div>
+<span class="text-label-md font-label-md text-on-surface-variant shrink-0">Delivered</span>
+</li>
+<li class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+<div class="flex items-center gap-3">
+<span class="w-2 h-2 rounded-full bg-on-surface-variant shrink-0"></span>
+<span class="text-body-md font-body-md text-on-surface">48-hour deadline reminder sent to Marcus Vance (VP Finance) — Oct 11, 8:30 AM</span>
+</div>
+<span class="text-label-md font-label-md text-on-surface-variant shrink-0">Delivered</span>
+</li>
+<li class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+<div class="flex items-center gap-3">
+<span class="w-2 h-2 rounded-full bg-on-surface-variant shrink-0"></span>
+<span class="text-body-md font-body-md text-on-surface">Variance check completed &amp; audit digest sent to Fund Operations — Oct 12, 10:15 AM</span>
+</div>
+<span class="text-label-md font-label-md text-on-surface-variant shrink-0">Delivered</span>
+</li>
+</ul>
+</section>
+</main>
+</div>
+<script>
+    // Filter tab interaction
+    const filterTabs = document.querySelectorAll('.filter-tab');
+    const tableRows = document.querySelectorAll('tbody tr[data-status]');
+
+    filterTabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        filterTabs.forEach(t => {
+          t.classList.remove('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
+          t.classList.add('text-on-surface-variant');
+        });
+        tab.classList.add('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
+        tab.classList.remove('text-on-surface-variant');
+
+        const filter = tab.getAttribute('data-filter');
+        tableRows.forEach(row => {
+          if (filter === 'all' || row.getAttribute('data-status') === filter) {
+            row.classList.remove('hidden');
+          } else {
+            row.classList.add('hidden');
+          }
+        });
+      });
+    });
+
+    // Toggle expanded inline preview row
+    const toggleBtn = document.getElementById('toggle-expanded-btn');
+    const expandedRow = document.getElementById('expanded-preview-row');
+    if (toggleBtn && expandedRow) {
+      toggleBtn.addEventListener('click', () => {
+        const isHidden = expandedRow.classList.toggle('hidden');
+        toggleBtn.setAttribute('aria-expanded', String(!isHidden));
+        toggleBtn.querySelector('.material-symbols-outlined').textContent = isHidden ? 'chevron_right' : 'expand_more';
+      });
+    }
+  </script>
+</body></html>

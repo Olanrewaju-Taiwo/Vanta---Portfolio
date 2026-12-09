@@ -89,7 +89,7 @@ export default function ReportingCalendarView({ onNav }) {
   );
 }
 
-function CalendarSettings() {
+export function CalendarSettings() {
   const configRaw = useQuery(api.reportingCalendar.config, {});
   const config = Array.isArray(configRaw) ? configRaw : [];
   const managersRaw = useQuery(api.reportingCalendar.reportManagers, {});
