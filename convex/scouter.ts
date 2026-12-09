@@ -15,6 +15,7 @@ import { internal } from "./_generated/api";
 import { requirePermission } from "./authz";
 import { webResearch, RESEARCH_MODEL } from "./webResearch";
 import { multiScrape } from "./webScraping";
+import { automatedEmailsEnabled } from "./automatedEmails";
 import Anthropic from "@anthropic-ai/sdk";
 
 // ── Route definitions ────────────────────────────────────────────────────────
@@ -932,6 +933,7 @@ export const autonomousArchive = internalMutation({
 export const _notifyAdminIdea = internalAction({
   args: { ideaId: v.id("scoutIdeas"), status: v.string() },
   handler: async (ctx, { ideaId, status }) => {
+    if (!automatedEmailsEnabled()) return;
     try {
       const { sendEmail } = await import("./emailProvider");
       const idea = await ctx.runQuery(internal.scouter._getIdea, { id: ideaId });

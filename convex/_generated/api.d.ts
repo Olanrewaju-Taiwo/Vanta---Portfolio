@@ -24,6 +24,7 @@ import type * as assessments from "../assessments.js";
 import type * as assessorNames from "../assessorNames.js";
 import type * as auth from "../auth.js";
 import type * as authz from "../authz.js";
+import type * as automatedEmails from "../automatedEmails.js";
 import type * as automations from "../automations.js";
 import type * as benchmarksEngine from "../benchmarksEngine.js";
 import type * as biDashboards from "../biDashboards.js";
@@ -130,6 +131,7 @@ declare const fullApi: ApiFromModules<{
   assessorNames: typeof assessorNames;
   auth: typeof auth;
   authz: typeof authz;
+  automatedEmails: typeof automatedEmails;
   automations: typeof automations;
   benchmarksEngine: typeof benchmarksEngine;
   biDashboards: typeof biDashboards;

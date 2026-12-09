@@ -22,6 +22,7 @@ import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { requirePermission } from "./authz";
 import { sendEmail, resolveProvider, noProviderMessage } from "./emailProvider";
+import { automatedEmailsEnabled } from "./automatedEmails";
 // Core workstream contract (convex/approvals.ts).
 import { assertApproved } from "./approvals";
 import { renderLpEmail, renderNewsletterEmail, type LpDraftContent, type NewsletterContent } from "./lpReportsLib";
@@ -128,6 +129,7 @@ export const dueApprovals = internalQuery({
 export const sendDueScheduled = internalAction({
   args: {},
   handler: async (ctx) => {
+    if (!automatedEmailsEnabled()) return [];
     const due = await ctx.runQuery(internal.reportSend.dueApprovals, { now: Date.now() });
     const results: { subjectType: string; subjectId: string; sent?: number; failed?: number; error?: string }[] = [];
     for (const d of due) {

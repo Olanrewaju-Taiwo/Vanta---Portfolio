@@ -44,7 +44,12 @@ export type Notice = {
 };
 
 /** In-app notification for each recipient now; email after the transaction commits. */
-export async function notifyPeople(ctx: MutationCtx, recipients: string[], notice: Notice) {
+export async function notifyPeople(
+  ctx: MutationCtx,
+  recipients: string[],
+  notice: Notice,
+  opts: { email?: boolean } = {},
+) {
   const to = clean(recipients);
   if (!to.length) return 0;
   const ts = Date.now();
@@ -60,6 +65,7 @@ export async function notifyPeople(ctx: MutationCtx, recipients: string[], notic
       ts,
     });
   }
+  if (opts.email === false) return to.length;
   await ctx.scheduler.runAfter(0, internal.reportingNotify.deliver, {
     to,
     subject: notice.title,

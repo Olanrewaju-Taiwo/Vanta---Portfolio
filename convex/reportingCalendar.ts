@@ -41,6 +41,7 @@ import {
   type YMD,
 } from "./reportingCalendarLib";
 import { membersWithPermission, notifyPeople, superAdminEmails } from "./reportingNotify";
+import { automatedEmailsEnabled } from "./automatedEmails";
 
 async function loadConfig(ctx: QueryCtx | MutationCtx) {
   const rows = await ctx.db.query("reportingCalendar").take(50);
@@ -212,7 +213,7 @@ export const runDaily = internalMutation({
         eventType: "reporting.reminder",
         entity: "reportingCalendar",
         entityId: event.key,
-      });
+      }, { email: automatedEmailsEnabled() });
       await ctx.db.insert("reminderLog", { key, sentAt: now, recipients: recipients.map(norm) });
       if (sent) reminders++;
     }
@@ -243,7 +244,7 @@ export const runDaily = internalMutation({
         eventType: "approval.escalated",
         entity: "approvals",
         entityId: a._id,
-      });
+      }, { email: automatedEmailsEnabled() });
       await ctx.db.insert("reminderLog", { key, sentAt: now, recipients: recipients.map(norm) });
       escalations++;
     }
