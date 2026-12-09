@@ -21,7 +21,12 @@ async function syncConfiguredBoard(ctx: any) {
   let created = 0, duplicates = 0, skipped = 0;
 
   for (const item of items) {
-    const name = String(item?.name ?? "").trim();
+    // Monday names every form submission "Incoming form answer" and keeps the
+    // real title in the "Your Idea's Name" column, which the webhook already
+    // reads. Skipping on the item name alone dropped every form submission.
+    const ideaNameCol = (item?.column_values ?? []).find((cv: any) =>
+      /idea.?s name/i.test(String(cv?.column?.title ?? "")));
+    const name = String(ideaNameCol?.text ?? "").trim() || String(item?.name ?? "").trim();
     if (!name || /^incoming form answer$/i.test(name)) { skipped++; continue; }
     const fields: Record<string, unknown> = {};
     const submittedAt = Date.parse(String(item?.created_at ?? ""));
@@ -41,12 +46,19 @@ async function syncConfiguredBoard(ctx: any) {
         }
       }
       if (!title || !text) continue;
-      if (/idea node/.test(title)) fields.ideaNode = text;
+      if (/subitem|form_name|idea.?s name/.test(title)) continue;
+      else if (/idea node/.test(title)) fields.ideaNode = text;
+      else if (/similar solution/.test(title)) fields.similarSolutions = text;
+      else if (/who is the solution/.test(title)) fields.targetCustomer = text;
+      else if (/go to market/.test(title)) fields.goToMarket = text;
+      else if (/drivers for our ecos/.test(title)) fields.valueDrivers = text;
+      else if (/monetize/.test(title)) fields.expectedRevenue = text;
       else if (/problem are you solving/.test(title)) fields.problem = text;
       else if (/solution to this problem|business opportunity/.test(title)) fields.solution = text;
       else if (/what is your idea/.test(title)) fields.description = text;
       else if (/categorize/.test(title)) fields.sector = text;
       else if (/\b(your|full|contact|submitter|owner)('s)?\s*name\b|idea owner|submitted by/.test(title)) fields.submitterName = text;
+      else if (/team.*e-?mail|e-?mail.*team|group e-?mail/.test(title)) extra.push(`${value.column.title}: ${text}`);
       else if (/e-?mail/.test(title)) fields.submitterEmail = text;
       else extra.push(`${value.column.title}: ${text}`);
     }
