@@ -828,10 +828,6 @@ ${ctx.slice(0, 3500)}`;
       setSubmitting(false);
       return;
     }
-    // Idea stays in the queue — other assessors still need to score it.
-    // It disappears from THIS assessor's queue automatically (myAssessedIdeas filter).
-    // Admin uses "Mark Assessed" (portfolio items) or "Remove" (uploaded items)
-    // to close it out once all assessors are done.
 
     clearDraft(idea.name, assessing.assessorName);
     setSubmitOk(
