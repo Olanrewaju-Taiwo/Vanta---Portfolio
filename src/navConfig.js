@@ -64,6 +64,7 @@ export const PATH_TO_VIEW = {
   "/reporting":           "reporting",
   "/reports":             "reports",
   "/reporting/settings":  "reportsettings",
+  "/files":               "files",
 };
 
 /** View id → URL path. */
@@ -112,6 +113,7 @@ export const NAV_VIEW_PERMISSION = {
   reporting: "reports.view",
   reports: "reports.view",
   reportsettings: "reports.view",
+  files: "documents.view",
   fields: "settings.manage",
   config: "settings.manage",
   activity: "audit.view",
@@ -177,6 +179,14 @@ export const NAV_SECTION_DEFS = [
       { id: "financials", icon: "payments",  label: "Financials" },
       { id: "services",   icon: "handshake", label: "Services" },
       { id: "risk",       icon: "radar",     label: "Risk Radar" },
+    ],
+  },
+  {
+    id: "files",
+    label: "Files",
+    icon: "folder_open",
+    items: [
+      { id: "files", icon: "folder_open", label: "All Files" },
     ],
   },
   {

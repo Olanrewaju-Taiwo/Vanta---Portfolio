@@ -99,6 +99,7 @@ const DataRepository          = React.lazy(() => import("./components/reporting/
 const ReportingCalendar       = React.lazy(() => import("./components/reporting/ReportingCalendar.jsx"));
 const ApprovalCenter          = React.lazy(() => import("./components/reporting/ApprovalCenter.jsx"));
 const ReportingSettings       = React.lazy(() => import("./components/reporting/ReportingSettings.jsx"));
+const FilesView               = React.lazy(() => import("./components/FilesView.jsx"));
 const ScouterView             = React.lazy(() => import("./components/ScouterView.jsx"));
 const BenchmarksView          = React.lazy(() => import("./components/BenchmarksView.jsx"));
 const DataCollectionView      = React.lazy(() => import("./components/DataCollectionView.jsx"));
@@ -158,6 +159,7 @@ const VIEW_LABELS = {
   datacollection:  "Data Collection",
   analyst:         "AI Analyst",
   dashboards:      "Dashboards",
+  files:       "Files",
   profile:     "My Profile",
 };
 
@@ -1249,6 +1251,8 @@ export default function App() {
         return <ApprovalCenter canEdit={canAccess("reports.manage")} />;
       case "reportsettings":
         return <ReportingSettings canManage={canAccess("reports.manage")} canConfigure={canAccess("settings.manage")} />;
+      case "files":
+        return <FilesView canManage={canAccess("documents.manage")} />;
       case "automations":
         return isAdmin ? <AutomationsView /> : null;
       case "scouter":

@@ -1,10 +1,9 @@
 /**
- * components/reporting/NewsletterTab.jsx — one newsletter per portfolio
- * company per month.
+ * components/reporting/NewsletterTab.jsx — newsletters for any topic.
  *
- * Visible by default: the company list, the preview and the next approval
- * step. Editing sits behind Edit; the calendar date and the send schedule sit
- * behind a small "Schedule info" row. Sending is approval-gated on the server.
+ * Primary flow: compose a newsletter from scratch off the file repository —
+ * pick source material, let the AI draft, edit. Editing, preview and the
+ * approval step sit below. Sending is approval-gated on the server.
  */
 import React, { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
@@ -14,6 +13,7 @@ import { confirmDialog } from "../ui/DialogHost.jsx";
 import ApprovalSlot from "../reports/ApprovalSlot.jsx";
 import { EmailPreview } from "../LPProfilesView.jsx";
 import { useApprovalMap, useSend } from "./LpReportTab.jsx";
+import ReportComposer from "./ReportComposer.jsx";
 import {
   Button, Disclosure, Empty, Icon, MoreMenu, ReportStatus, Toolbar, hubCard, eyebrow,
   periodLabel, reportStatus, useApprovalStep,
@@ -53,12 +53,17 @@ export default function NewsletterTab({ period, canManage, canExport }) {
   const rows = useQuery(api.lpProfiles.listNewsletters, { period });
   const build = useMutation(api.lpProfiles.buildNewsletters);
   const removeNewsletter = useMutation(api.lpProfiles.removeNewsletter);
+  const createCustom = useMutation(api.lpProfiles.createCustomNewsletter);
+  const update = useMutation(api.lpProfiles.updateNewsletter);
   const overview = useQuery(api.reportingCalendar.overview, {});
   const approvals = useApprovalMap("newsletter");
   const sendIt = useSend("newsletter");
   const [openId, setOpenId] = useState(null);
   const [recipient, setRecipient] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [composing, setComposing] = useState(false);
 
   const list = useMemo(() => [...(rows ?? [])].sort((a, b) => (a.content?.ventureName ?? "").localeCompare(b.content?.ventureName ?? "")), [rows]);
   useEffect(() => { setOpenId(null); }, [period]);
@@ -79,35 +84,98 @@ export default function NewsletterTab({ period, canManage, canExport }) {
     finally { setBusy(false); }
   };
 
+  const doCreate = async () => {
+    if (!newTitle.trim()) return;
+    setBusy(true);
+    try {
+      const r = await createCustom({ period, title: newTitle.trim() });
+      setOpenId(r.id);
+      setNewTitle("");
+      setShowCreate(false);
+      toastSuccess("Newsletter created");
+    } catch (err) { toastError("Could not create", friendlyError(err)); }
+    finally { setBusy(false); }
+  };
+
+  // Map a composer draft (sections) onto the newsletter content model.
+  const handleCompose = async (draft) => {
+    const sections = draft.sections ?? [];
+    if (!sections.length) { toastError("Nothing to save", "The draft has no sections."); return; }
+    const titleText = sections[0]?.title?.trim() || "New newsletter";
+    const headline = sections[0]?.title ?? "";
+    const story = sections.map((s) => s.body).filter(Boolean).join("\n\n");
+    const highlights = sections.map((s) => s.commentary).filter(Boolean);
+    setBusy(true);
+    try {
+      const r = await createCustom({ period, title: titleText });
+      await update({ id: r.id, headline, story, highlights });
+      setOpenId(r.id);
+      setComposing(false);
+      toastSuccess("Newsletter drafted from repository");
+    } catch (err) { toastError("Could not save draft", friendlyError(err)); }
+    finally { setBusy(false); }
+  };
+
   if (rows === undefined) return <div style={{ ...hubCard, padding: 40, textAlign: "center", color: "var(--textMuted)" }}>Loading…</div>;
+
+  if (composing) {
+    return (
+      <div style={{ display: "grid", gap: 14 }}>
+        <ReportComposer reportType="newsletter" onDraft={handleCompose} onClose={() => setComposing(false)} />
+      </div>
+    );
+  }
   if (!list.length) {
     return <Empty icon="newspaper" text={`No newsletters for ${periodLabel(period)}`}
-      action={canManage ? <Button kind="primary" icon="auto_awesome" onClick={doBuild} disabled={busy}>{busy ? "Building…" : "Build newsletters"}</Button> : null} />;
+      hint="Compose one from the files, documents and links you gathered in the repository."
+      action={canManage ? (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+          <Button kind="primary" icon="auto_awesome" onClick={() => setComposing(true)}>Compose from repository</Button>
+          <Button kind="secondary" icon="add" onClick={() => setShowCreate(true)}>Blank newsletter</Button>
+          {showCreate && (
+            <div style={{ width: "100%", display: "flex", gap: 8, marginTop: 8 }}>
+              <input style={{ ...field, flex: 1 }} placeholder="Newsletter title or topic…" value={newTitle} onChange={(e) => setNewTitle(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") doCreate(); }} autoFocus />
+              <Button kind="primary" icon="check" onClick={doCreate} disabled={!newTitle.trim() || busy}>Create</Button>
+              <Button kind="secondary" onClick={() => { setShowCreate(false); setNewTitle(""); }}>Cancel</Button>
+            </div>
+          )}
+        </div>
+      ) : null} />;
   }
 
   return (
     <div style={{ display: "grid", gap: 14 }}>
       <Toolbar
-        left={<><ReportStatus status={status} /><span style={{ fontSize: 14, fontWeight: 600, color: "var(--text)" }}>{row?.content?.ventureName}</span></>}
+        left={<><ReportStatus status={status} /><span style={{ fontSize: 14, fontWeight: 600, color: "var(--text)" }}>{row?.title || row?.content?.ventureName}</span></>}
         right={<>
           {step && <Button kind={approved ? "secondary" : "primary"} icon={step.icon} onClick={step.run} disabled={step.disabled} title={step.title}>{step.label}</Button>}
           {approved && canExport && row.status !== "sent" && (
             <Button kind="primary" icon="send" onClick={() => sendIt(row._id, title, row.recipients?.length ?? 0)} disabled={!row.recipients?.length}
               title={row.recipients?.length ? "" : "Add recipients in Edit"}>Send now</Button>
           )}
+          {canManage && <Button kind="primary" icon="auto_awesome" onClick={() => setComposing(true)}>Compose</Button>}
           <MoreMenu items={[
-            { icon: "refresh", label: "Rebuild newsletters", onClick: doBuild, hidden: !canManage, disabled: busy },
+            { icon: "add", label: "Blank newsletter", onClick: () => setShowCreate(true), hidden: !canManage },
+            { icon: "groups", label: "Build one per company", onClick: doBuild, hidden: !canManage, disabled: busy },
             { icon: "delete", label: "Delete this newsletter", danger: true, hidden: !canManage || row?.status === "sent",
-              onClick: async () => { if (await confirmDialog({ title: "Delete newsletter", message: `Delete the ${row.content?.ventureName} newsletter?`, confirmLabel: "Delete", tone: "danger" })) guard("Delete", () => removeNewsletter({ id: row._id }), "Deleted")(); } },
+              onClick: async () => { if (await confirmDialog({ title: "Delete newsletter", message: `Delete the ${row.title || row.content?.ventureName} newsletter?`, confirmLabel: "Delete", tone: "danger" })) guard("Delete", () => removeNewsletter({ id: row._id }), "Deleted")(); } },
           ]} />
         </>}
       />
 
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(200px, 250px) minmax(0, 1fr)", gap: 16, alignItems: "start" }}>
-        <div style={{ ...hubCard, overflow: "hidden" }} data-testid="newsletter-companies">
-          <div style={{ display: "flex", padding: "10px 14px", background: "var(--inputBg)", borderBottom: "1px solid var(--cardBorder)" }}>
-            <span style={eyebrow}>Companies</span><span style={{ flex: 1 }} /><span style={{ ...eyebrow, fontVariantNumeric: "tabular-nums" }}>{list.length}</span>
-          </div>
+      {showCreate && (
+        <div style={{ ...hubCard, padding: 16, display: "flex", gap: 8, alignItems: "center" }}>
+          <Icon name="add_circle" size={18} style={{ color: "var(--brand, #E86C00)" }} />
+          <input style={{ ...field, flex: 1 }} placeholder="Newsletter title or topic…" value={newTitle} onChange={(e) => setNewTitle(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") doCreate(); }} autoFocus />
+          <Button kind="primary" icon="check" onClick={doCreate} disabled={!newTitle.trim() || busy}>Create</Button>
+          <Button kind="secondary" onClick={() => { setShowCreate(false); setNewTitle(""); }}>Cancel</Button>
+        </div>
+      )}
+
+      <Disclosure icon="list" label={`Newsletters (${list.length})`} hint="select a newsletter to edit" defaultOpen={false} testId="newsletter-companies">
+        <div style={{ ...hubCard, overflow: "hidden", marginTop: 12 }}>
           <div style={{ maxHeight: "min(56vh, 600px)", overflow: "auto" }}>
             {list.map((r) => {
               const s = reportStatus(r, approvals.get(String(r._id)));
@@ -116,18 +184,20 @@ export default function NewsletterTab({ period, canManage, canExport }) {
                 <button key={r._id} type="button" onClick={() => setOpenId(r._id)}
                   style={{ display: "flex", width: "100%", alignItems: "center", gap: 8, padding: "11px 14px", border: "none", borderBottom: "1px solid var(--cardBorder)",
                     borderLeft: `3px solid ${active ? "var(--text)" : "transparent"}`, background: active ? "var(--inputBg)" : "none", cursor: "pointer", fontFamily: "inherit", textAlign: "left", color: "var(--text)" }}>
-                  <span style={{ flex: 1, fontSize: 13.5, fontWeight: active ? 600 : 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.content?.ventureName}</span>
+                  <span style={{ flex: 1, fontSize: 13.5, fontWeight: active ? 600 : 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.title || r.content?.ventureName}</span>
                   <StatusChip status={s} label={SHORT[s] ?? s} tone={TONE[s] ?? "neutral"} />
                 </button>
               );
             })}
           </div>
         </div>
+      </Disclosure>
 
-        <div style={{ ...hubCard, padding: 16, minWidth: 0 }} data-testid="newsletter-preview">
+      <Disclosure icon="preview" label="Preview" hint={row?.title || row?.content?.ventureName || "select a newsletter first"} defaultOpen={false} testId="newsletter-preview">
+        <div style={{ ...hubCard, padding: 16, minWidth: 0, marginTop: 12 }}>
           <EmailPreview preview={preview} recipient={recipient} onRecipient={setRecipient} height="min(50vh, 540px)" />
         </div>
-      </div>
+      </Disclosure>
 
       <Disclosure icon="edit_note" label="Edit" hint="headline · story · recipients" testId="newsletter-edit">
         <EditForm key={row._id + (row.updatedAt ?? "")} row={row} editable={canManage && row.status !== "sent"} />

@@ -222,11 +222,12 @@ export const Tag = ({ children }) => (
 );
 
 /** Empty state: one icon, one line, one action. */
-export function Empty({ icon, text, action }) {
+export function Empty({ icon, text, hint, action }) {
   return (
     <div data-testid="reporting-empty" style={{ ...hubCard, padding: "40px 20px", display: "grid", justifyItems: "center", gap: 12, textAlign: "center" }}>
       <Icon name={icon} size={32} style={{ color: "var(--textDim)" }} />
       <div style={{ fontSize: 14, color: "var(--textMuted)" }}>{text}</div>
+      {hint && <div style={{ fontSize: 13, color: "var(--textDim)", maxWidth: 420, marginTop: -4 }}>{hint}</div>}
       {action}
     </div>
   );

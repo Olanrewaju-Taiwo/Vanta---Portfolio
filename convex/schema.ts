@@ -1650,10 +1650,11 @@ export default defineSchema({
     .index("by_period", ["period"])
     .index("by_profile_period", ["profileId", "period"]),
 
-  /** One-page monthly newsletter per portfolio company. Content: lpReportsLib.NewsletterContent. */
+  /** Newsletter per portfolio company or custom topic. Content: lpReportsLib.NewsletterContent. */
   newsletters: defineTable({
-    ventureId:  v.id("portfolio"),
+    ventureId:  v.optional(v.id("portfolio")),
     period:     v.string(),
+    title:      v.optional(v.string()),
     content:    v.any(),
     recipients: v.array(v.string()),
     status:     v.string(),                // draft | sent
@@ -1666,6 +1667,39 @@ export default defineSchema({
     .index("by_period", ["period"])
     .index("by_venture_period", ["ventureId", "period"]),
   // ── END PHASE 2 REPORTS TABLES ─────────────────────────────────────────────
+
+  // ── FILE REPOSITORY ─────────────────────────────────────────────────────────
+  // A curated document store the user builds by hand: nested folders holding
+  // uploaded files, in-app documents and links. The source material reports are
+  // composed from — independent of Vanta's portfolio/company data.
+
+  /** A folder in the repository. parentId absent = top-level. */
+  fileFolders: defineTable({
+    name:      v.string(),
+    parentId:  v.optional(v.id("fileFolders")),
+    createdBy: v.optional(v.string()),
+    createdAt: v.number(),
+  }).index("by_parent", ["parentId"]),
+
+  /** One item inside a folder: an uploaded file, a written document, or a link. */
+  fileItems: defineTable({
+    folderId:  v.id("fileFolders"),
+    kind:      v.string(),               // file | document | link
+    name:      v.string(),
+    // file
+    fileId:    v.optional(v.id("_storage")),
+    fileType:  v.optional(v.string()),
+    fileSize:  v.optional(v.number()),
+    // document (written in-app)
+    body:      v.optional(v.string()),
+    // link
+    url:       v.optional(v.string()),
+    note:      v.optional(v.string()),
+    createdBy: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.optional(v.number()),
+  }).index("by_folder", ["folderId"]),
+  // ── END FILE REPOSITORY ─────────────────────────────────────────────────────
 
   // ── SCOUTER TABLES (Reva Intelligence port: scouting, ideas, queue) ───────
 

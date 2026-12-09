@@ -12,7 +12,8 @@
  * delivery uses (reportSend.ts), per recipient. Nothing here sends; sending
  * is gated on approval in reportSend.ts.
  */
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import Anthropic from "@anthropic-ai/sdk";
+import { action, mutation, query, type QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requirePermission } from "./authz";
@@ -355,5 +356,139 @@ export const removeNewsletter = mutation({
     const n = await ctx.db.get(args.id);
     if (n?.status === "sent") throw new Error("A sent newsletter cannot be deleted.");
     if (n) await ctx.db.delete(args.id);
+  },
+});
+
+export const createCustomNewsletter = mutation({
+  args: {
+    period: v.string(),
+    title: v.string(),
+    ventureId: v.optional(v.id("portfolio")),
+  },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.manage");
+    const by = await callerEmail(ctx);
+    const content = {
+      ventureName: args.title,
+      headline: "",
+      story: "",
+      highlights: [],
+      metrics: [],
+    };
+    const id = await ctx.db.insert("newsletters", {
+      ventureId: args.ventureId,
+      period: args.period,
+      title: args.title,
+      content,
+      recipients: [],
+      status: "draft",
+      createdBy: by,
+      createdAt: Date.now(),
+    });
+    return { id };
+  },
+});
+
+export const generateNewsletterContent = action({
+  args: {
+    prompt: v.string(),
+    title: v.optional(v.string()),
+    context: v.optional(v.string()),
+  },
+  handler: async (_ctx, args): Promise<{
+    headline: string;
+    story: string;
+    highlights: string[];
+  }> => {
+    const apiKey = process.env.ANTHROPIC_KEY;
+    if (!apiKey) throw new Error("ANTHROPIC_KEY is not configured.");
+
+    const system = [
+      `You are a newsletter writer for Trium Limited, a venture capital firm.`,
+      `Generate newsletter content based on the user's prompt.`,
+      `Trium's style: British English, plain and direct, no hype.`,
+      `Return JSON with: headline (one sentence), story (2-4 paragraphs), highlights (3-5 bullet points as an array of strings).`,
+      args.context ? `Additional context: ${args.context}` : "",
+    ].filter(Boolean).join("\n");
+
+    const client = new Anthropic({ apiKey });
+    const response = await client.messages.create({
+      model: "claude-sonnet-4-20250514",
+      max_tokens: 4000,
+      system,
+      messages: [{ role: "user", content: args.prompt }],
+    });
+
+    const text = response.content
+      .filter((b): b is Anthropic.TextBlock => b.type === "text")
+      .map((b) => b.text).join("");
+
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) throw new Error("Could not parse AI response.");
+
+    const parsed = JSON.parse(jsonMatch[0]);
+    return {
+      headline: parsed.headline ?? "",
+      story: parsed.story ?? "",
+      highlights: Array.isArray(parsed.highlights) ? parsed.highlights : [],
+    };
+  },
+});
+
+export const generateReportContent = action({
+  args: {
+    reportType: v.string(),
+    prompt: v.string(),
+    context: v.optional(v.string()),
+    attachmentText: v.optional(v.string()),
+  },
+  handler: async (_ctx, args): Promise<{
+    sections: Array<{ key: string; title: string; body: string; commentary?: string }>;
+  }> => {
+    const apiKey = process.env.ANTHROPIC_KEY;
+    if (!apiKey) throw new Error("ANTHROPIC_KEY is not configured.");
+
+    const typeLabels: Record<string, string> = {
+      mpr: "Monthly Portfolio Review",
+      board: "Board pack",
+      lp_report: "LP report",
+      newsletter: "Company newsletter",
+    };
+    const label = typeLabels[args.reportType] ?? args.reportType;
+
+    const system = [
+      `You are a report writer for Trium Limited, a venture capital firm.`,
+      `Generate content for a "${label}" report based on the user's prompt and any attached data.`,
+      `Trium's style: British English, plain and direct, no hype. Lead with what changed and why it matters.`,
+      `Return JSON with: sections (array of objects with key, title, body, and optional commentary).`,
+      `Each section body should be 1-3 paragraphs of well-written report content.`,
+      args.attachmentText ? `Attached document content:\n${args.attachmentText.slice(0, 10000)}` : "",
+      args.context ? `Additional context: ${args.context}` : "",
+    ].filter(Boolean).join("\n");
+
+    const client = new Anthropic({ apiKey });
+    const response = await client.messages.create({
+      model: "claude-sonnet-4-20250514",
+      max_tokens: 8000,
+      system,
+      messages: [{ role: "user", content: args.prompt }],
+    });
+
+    const text = response.content
+      .filter((b): b is Anthropic.TextBlock => b.type === "text")
+      .map((b) => b.text).join("");
+
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) throw new Error("Could not parse AI response.");
+
+    const parsed = JSON.parse(jsonMatch[0]);
+    return {
+      sections: Array.isArray(parsed.sections) ? parsed.sections.map((s: { key?: string; title?: string; body?: string; commentary?: string }) => ({
+        key: s.key ?? "",
+        title: s.title ?? "",
+        body: s.body ?? "",
+        commentary: s.commentary,
+      })) : [],
+    };
   },
 });
