@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Reporting Calendar — PortCo Reporting Hub</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "tertiary-container": "#271901",
+            "on-secondary-container": "#586377",
+            "outline-variant": "#c6c6cd",
+            "surface": "#f7f9fb",
+            "on-primary": "#ffffff",
+            "on-background": "#191c1e",
+            "secondary-fixed": "#d8e3fb",
+            "surface-container-lowest": "#ffffff",
+            "on-secondary-fixed": "#111c2d",
+            "tertiary-fixed-dim": "#dec29a",
+            "outline": "#76777d",
+            "surface-variant": "#e0e3e5",
+            "on-error-container": "#93000a",
+            "on-surface": "#191c1e",
+            "on-primary-container": "#7c839b",
+            "on-tertiary-fixed-variant": "#574425",
+            "error-container": "#ffdad6",
+            "error": "#ba1a1a",
+            "on-primary-fixed": "#131b2e",
+            "primary-fixed-dim": "#bec6e0",
+            "on-tertiary": "#ffffff",
+            "secondary-fixed-dim": "#bcc7de",
+            "inverse-primary": "#bec6e0",
+            "on-error": "#ffffff",
+            "on-primary-fixed-variant": "#3f465c",
+            "surface-container": "#eceef0",
+            "surface-container-low": "#f2f4f6",
+            "tertiary": "#000000",
+            "surface-bright": "#f7f9fb",
+            "primary-fixed": "#dae2fd",
+            "on-tertiary-container": "#98805d",
+            "inverse-surface": "#2d3133",
+            "inverse-on-surface": "#eff1f3",
+            "secondary": "#545f73",
+            "surface-container-high": "#e6e8ea",
+            "surface-container-highest": "#e0e3e5",
+            "on-surface-variant": "#45464d",
+            "tertiary-fixed": "#fcdeb5",
+            "primary-container": "#131b2e",
+            "on-secondary-fixed-variant": "#3c475a",
+            "surface-dim": "#d8dadc",
+            "primary": "#000000",
+            "background": "#f7f9fb",
+            "on-secondary": "#ffffff",
+            "on-tertiary-fixed": "#271901",
+            "secondary-container": "#d5e0f8",
+            "surface-tint": "#565e74"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem",
+            "space-md": "1rem",
+            "space-sm": "0.5rem",
+            "margin": "1.5rem",
+            "gutter": "1rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "headline-lg": ["Inter"],
+            "title-md": ["Inter"],
+            "display-lg-mobile": ["Inter"],
+            "label-lg": ["Inter"],
+            "body-sm": ["Inter"],
+            "body-lg": ["Inter"],
+            "headline-md": ["Inter"],
+            "label-md": ["Inter"],
+            "headline-sm": ["Inter"],
+            "body-md": ["Inter"],
+            "display-lg": ["Inter"],
+            "label-sm": ["Inter"]
+          },
+          "fontSize": {
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "title-md": ["15px", { "lineHeight": "22px", "fontWeight": "500" }],
+            "display-lg-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "label-lg": ["13px", { "lineHeight": "18px", "fontWeight": "500" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "display-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.025em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Inter', sans-serif;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface antialiased min-h-screen flex">
+<!-- Persistent Left Sidebar (SideNavBar) -->
+<aside class="fixed left-0 top-0 h-screen w-60 bg-surface-container-lowest dark:bg-inverse-surface border-r border-outline-variant dark:border-outline z-30 hidden lg:block">
+<div class="flex flex-col justify-between h-full px-space-md py-space-lg">
+<div>
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-2 mb-8">
+<div class="w-8 h-8 rounded-lg bg-primary-container text-on-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[18px]">account_balance</span>
+</div>
+<div class="min-w-0">
+<div class="font-headline-sm text-headline-sm text-on-surface dark:text-inverse-on-surface truncate">PortCo Reporting Hub</div>
+<div class="font-label-md text-label-md text-on-surface-variant truncate">Fund Operations</div>
+</div>
+</div>
+<!-- Navigation Links -->
+<nav aria-label="Main Navigation" class="space-y-1">
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg font-label-lg text-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#dashboard">
+<span class="material-symbols-outlined text-[20px]">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg font-label-lg text-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#reports">
+<span class="material-symbols-outlined text-[20px]">assessment</span>
+<span>Reports</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg font-label-lg text-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#lp-management">
+<span class="material-symbols-outlined text-[20px]">groups</span>
+<span>LP Management</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg font-label-lg text-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#data-repository">
+<span class="material-symbols-outlined text-[20px]">database</span>
+<span>Data Repository</span>
+</a>
+<a aria-current="page" class="flex items-center gap-3 px-3 py-2.5 rounded-lg font-label-lg text-label-lg bg-surface-container-low text-primary dark:text-inverse-primary font-bold transition-colors duration-150" href="#calendar">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">calendar_today</span>
+<span>Calendar</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg font-label-lg text-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#settings">
+<span class="material-symbols-outlined text-[20px]">settings</span>
+<span>Settings</span>
+</a>
+</nav>
+</div>
+<!-- Bottom Fund Status Card -->
+<div class="p-3 rounded-xl bg-surface-container-low border border-outline-variant">
+<div class="flex items-center justify-between mb-1">
+<span class="font-label-sm text-label-sm uppercase text-on-surface-variant">Active Fund</span>
+<span class="inline-flex items-center px-2 py-0.5 rounded-full font-label-sm text-label-sm bg-secondary-container text-on-secondary-fixed-variant">Q3 2024</span>
+</div>
+<div class="font-label-lg text-label-lg text-on-surface">Apex Growth Fund IV</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant tabular-nums mt-0.5">24 PortCos · 86 LPs</div>
+</div>
+</div>
+</aside>
+<!-- Main Workspace Wrapper -->
+<div class="flex-1 lg:ml-60 flex flex-col min-h-screen">
+<!-- Top Navigation Bar (TopNavBar) -->
+<header class="sticky top-0 z-20 bg-surface-container-lowest dark:bg-inverse-surface border-b border-outline-variant dark:border-outline">
+<div class="flex justify-between items-center w-full px-space-lg h-16">
+<div class="flex items-center gap-4">
+<button aria-label="Open menu" class="lg:hidden p-2 -ml-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low" type="button">
+<span class="material-symbols-outlined">menu</span>
+</button>
+<div class="flex items-center gap-3">
+<h1 class="font-headline-md text-headline-md text-on-surface dark:text-inverse-on-surface">Reporting Calendar</h1>
+<span class="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full font-label-md text-label-md bg-surface-container-low border border-outline-variant text-on-surface-variant">
+              Q3 2024 Cycle
+            </span>
+</div>
+</div>
+<div class="flex items-center gap-3">
+<button class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[18px]">download</span>
+<span class="hidden sm:inline">Export Schedule</span>
+</button>
+<div class="h-6 w-px bg-outline-variant hidden sm:block"></div>
+<button aria-label="User profile" class="flex items-center gap-2.5 p-1 rounded-full hover:bg-surface-container-low transition-colors duration-150" type="button">
+<img class="w-8 h-8 rounded-full object-cover border border-outline-variant" data-alt="A clean, professional corporate headshot of a senior fund controller in their late thirties wearing a tailored charcoal blazer and crisp white shirt against a soft, neutral light-gray studio background, illuminated by even, high-key natural lighting that matches a modern light-mode financial interface." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBWW3k8gh67usFESIIqwrZHHkLjjTWYw5ttWefYPztsjV1GwzBwUSX6dZUJzIVXmV4nZOiL5y24vIPYUuiwixock5QQUo6GCWjs-q27Wtx1p4WwJaTohDiHg-uWhD818Qc74bb0CkngbRubtaJInZOhfjd2RtmPilYseSeB1gF9tojvUqQDLF4T-vLWLCf3WeTMu7VzmUoIuzsIjUS6RnRy7Bjq9zjtZjAoDIwUcg"/>
+<span class="hidden md:inline font-label-lg text-label-lg text-on-surface pr-1">Elena Vance</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Main Content Area -->
+<main class="flex-1 p-space-md lg:p-space-lg max-w-[1600px] w-full mx-auto space-y-6">
+<!-- Calendar Controls & Legend Bar -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+<!-- Month Selector -->
+<div class="flex items-center gap-3">
+<div class="inline-flex items-center rounded-lg border border-outline-variant bg-surface-container-lowest overflow-hidden">
+<button aria-label="Previous month" class="p-2 text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors border-r border-outline-variant" id="prevMonthBtn" type="button">
+<span class="material-symbols-outlined text-[18px]">chevron_left</span>
+</button>
+<span class="px-4 py-1.5 font-headline-sm text-headline-sm text-on-surface tabular-nums min-w-[148px] text-center" id="currentMonthLabel">October 2024</span>
+<button aria-label="Next month" class="p-2 text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors border-l border-outline-variant" id="nextMonthBtn" type="button">
+<span class="material-symbols-outlined text-[18px]">chevron_right</span>
+</button>
+</div>
+<button class="px-3 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest font-label-lg text-label-lg text-on-surface hover:bg-surface-container-low transition-colors" id="jumpTodayBtn" type="button">
+            Today (Oct 10)
+          </button>
+</div>
+<!-- Event Type Legend -->
+<div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary-container border border-outline-variant"></span>
+<span class="font-label-md text-label-md text-on-surface-variant">Data Collection Window</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-surface-container-high border border-outline"></span>
+<span class="font-label-md text-label-md text-on-surface-variant">LP Newsletter Auto-Gen &amp; Send</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-primary-fixed border border-primary-fixed-dim"></span>
+<span class="font-label-md text-label-md text-on-surface-variant">AI Model Run</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary-fixed border border-tertiary-fixed-dim"></span>
+<span class="font-label-md text-label-md text-on-surface-variant">LP Report Reminder / Approval / Send</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-primary-container"></span>
+<span class="font-label-md text-label-md text-on-surface-variant">MPR / Board / Quarterly Ready</span>
+</div>
+</div>
+</div>
+<!-- Bento Grid: Calendar Grid (Left/Center) + Milestone Detail Card (Right) -->
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+<!-- Monthly Calendar Grid (9 cols on xl) -->
+<section class="xl:col-span-9 bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+<!-- Weekday Header -->
+<div class="grid grid-cols-7 bg-surface-container-low border-b border-outline-variant">
+<div class="py-2.5 px-3 font-label-sm text-label-sm uppercase text-on-surface-variant text-center">Sun</div>
+<div class="py-2.5 px-3 font-label-sm text-label-sm uppercase text-on-surface-variant text-center">Mon</div>
+<div class="py-2.5 px-3 font-label-sm text-label-sm uppercase text-on-surface-variant text-center">Tue</div>
+<div class="py-2.5 px-3 font-label-sm text-label-sm uppercase text-on-surface-variant text-center">Wed</div>
+<div class="py-2.5 px-3 font-label-sm text-label-sm uppercase text-on-surface-variant text-center">Thu</div>
+<div class="py-2.5 px-3 font-label-sm text-label-sm uppercase text-on-surface-variant text-center">Fri</div>
+<div class="py-2.5 px-3 font-label-sm text-label-sm uppercase text-on-surface-variant text-center">Sat</div>
+</div>
+<!-- Calendar Days Grid (October 2024: Oct 1 is Tuesday) -->
+<div class="grid grid-cols-7 divide-x divide-y divide-outline-variant">
+<!-- Sep 29 (Prev Month) -->
+<div class="min-h-[118px] p-2 bg-surface-container-low/50 text-outline">
+<span class="font-label-md text-label-md tabular-nums">29</span>
+</div>
+<!-- Sep 30 (Prev Month) -->
+<div class="min-h-[118px] p-2 bg-surface-container-low/50 text-outline">
+<span class="font-label-md text-label-md tabular-nums">30</span>
+</div>
+<!-- Oct 1 (Tue) - Data Collection Window -->
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors flex flex-col gap-1.5">
+<span class="font-label-md text-label-md tabular-nums text-on-surface">1</span>
+<button class="milestone-chip w-full text-left px-2 py-1 rounded-lg bg-secondary-container text-on-secondary-fixed-variant border border-secondary-fixed-dim font-label-md text-label-md truncate hover:opacity-90 transition-opacity" data-milestone="data-collection" type="button">
+                Data Collection Window
+              </button>
+</div>
+<!-- Oct 2 (Wed) - Data Collection Window -->
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors flex flex-col gap-1.5">
+<span class="font-label-md text-label-md tabular-nums text-on-surface">2</span>
+<button class="milestone-chip w-full text-left px-2 py-1 rounded-lg bg-secondary-container text-on-secondary-fixed-variant border border-secondary-fixed-dim font-label-md text-label-md truncate hover:opacity-90 transition-opacity" data-milestone="data-collection" type="button">
+                Data Collection Window
+              </button>
+</div>
+<!-- Oct 3 (Thu) - Data Collection Window -->
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors flex flex-col gap-1.5">
+<span class="font-label-md text-label-md tabular-nums text-on-surface">3</span>
+<button class="milestone-chip w-full text-left px-2 py-1 rounded-lg bg-secondary-container text-on-secondary-fixed-variant border border-secondary-fixed-dim font-label-md text-label-md truncate hover:opacity-90 transition-opacity" data-milestone="data-collection" type="button">
+                Data Collection Window
+              </button>
+</div>
+<!-- Oct 4 (Fri) - Data Collection Window -->
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors flex flex-col gap-1.5">
+<span class="font-label-md text-label-md tabular-nums text-on-surface">4</span>
+<button class="milestone-chip w-full text-left px-2 py-1 rounded-lg bg-secondary-container text-on-secondary-fixed-variant border border-secondary-fixed-dim font-label-md text-label-md truncate hover:opacity-90 transition-opacity" data-milestone="data-collection" type="button">
+                Data Collection Window
+              </button>
+</div>
+<!-- Oct 5 (Sat) - Data Collection Window + LP Newsletter Auto-Gen & Send -->
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors flex flex-col gap-1.5">
+<span class="font-label-md text-label-md tabular-nums text-on-surface">5</span>
+<button class="milestone-chip w-full text-left px-2 py-1 rounded-lg bg-secondary-container text-on-secondary-fixed-variant border border-secondary-fixed-dim font-label-md text-label-md truncate hover:opacity-90 transition-opacity" data-milestone="data-collection" type="button">
+                Data Collection Window
+              </button>
+<button class="milestone-chip w-full text-left px-2 py-1 rounded-lg bg-surface-container-high text-on-surface border border-outline-variant font-label-md text-label-md truncate hover:opacity-90 transition-opacity" data-milestone="lp-newsletter" type="button">
+                LP Newsletter Auto-Gen &amp; Send
+              </button>
+</div>
+<!-- Oct 6 (Sun) -->
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors">
+<span class="font-label-md text-label-md tabular-nums text-on-surface">6</span>
+</div>
+<!-- Oct 7 (Mon) - AI Model Run -->
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors flex flex-col gap-1.5">
+<span class="font-label-md text-label-md tabular-nums text-on-surface">7</span>
+<button class="milestone-chip w-full text-left px-2 py-1 rounded-lg bg-primary-fixed text-on-primary-fixed border border-primary-fixed-dim font-label-md text-label-md truncate hover:opacity-90 transition-opacity" data-milestone="ai-model-run" type="button">
+                AI Model Run
+              </button>
+</div>
+<!-- Oct 8 (Tue) -->
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors">
+<span class="font-label-md text-label-md tabular-nums text-on-surface">8</span>
+</div>
+<!-- Oct 9 (Wed) -->
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors">
+<span class="font-label-md text-label-md tabular-nums text-on-surface">9</span>
+</div>
+<!-- Oct 10 (Thu) - TODAY: LP Report Reminder / Approval / Send Window -->
+<div class="min-h-[118px] p-2 bg-tertiary-fixed/30 ring-2 ring-inset ring-on-tertiary-fixed-variant flex flex-col gap-1.5">
+<div class="flex items-center justify-between">
+<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary-container text-on-primary font-label-md text-label-md tabular-nums">10</span>
+<span class="font-label-sm text-label-sm uppercase text-on-tertiary-fixed-variant">Today</span>
+</div>
+<button class="milestone-chip w-full text-left px-2 py-1 rounded-lg bg-tertiary-fixed text-on-tertiary-fixed-variant border border-tertiary-fixed-dim font-label-md text-label-md leading-tight hover:opacity-90 transition-opacity" data-milestone="lp-report-window" type="button">
+                LP Report Reminder / Approval / Send Window
+              </button>
+</div>
+<!-- Oct 11 (Fri) -->
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors">
+<span class="font-label-md text-label-md tabular-nums text-on-surface">11</span>
+</div>
+<!-- Oct 12 (Sat) - MPR / Board / Quarterly Ready -->
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors flex flex-col gap-1.5">
+<span class="font-label-md text-label-md tabular-nums text-on-surface">12</span>
+<button class="milestone-chip w-full text-left px-2 py-1 rounded-lg bg-primary-container text-on-primary font-label-md text-label-md leading-tight hover:opacity-90 transition-opacity" data-milestone="mpr-board-ready" type="button">
+                MPR / Board / Quarterly Ready
+              </button>
+</div>
+<!-- Oct 13 - Oct 19 -->
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors"><span class="font-label-md text-label-md tabular-nums text-on-surface">13</span></div>
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors"><span class="font-label-md text-label-md tabular-nums text-on-surface">14</span></div>
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors"><span class="font-label-md text-label-md tabular-nums text-on-surface">15</span></div>
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors"><span class="font-label-md text-label-md tabular-nums text-on-surface">16</span></div>
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors"><span class="font-label-md text-label-md tabular-nums text-on-surface">17</span></div>
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors"><span class="font-label-md text-label-md tabular-nums text-on-surface">18</span></div>
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors"><span class="font-label-md text-label-md tabular-nums text-on-surface">19</span></div>
+<!-- Oct 20 - Oct 26 -->
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors"><span class="font-label-md text-label-md tabular-nums text-on-surface">20</span></div>
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors"><span class="font-label-md text-label-md tabular-nums text-on-surface">21</span></div>
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors"><span class="font-label-md text-label-md tabular-nums text-on-surface">22</span></div>
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors"><span class="font-label-md text-label-md tabular-nums text-on-surface">23</span></div>
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors"><span class="font-label-md text-label-md tabular-nums text-on-surface">24</span></div>
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors"><span class="font-label-md text-label-md tabular-nums text-on-surface">25</span></div>
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors"><span class="font-label-md text-label-md tabular-nums text-on-surface">26</span></div>
+<!-- Oct 27 - Oct 31 + Nov 1-2 -->
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors"><span class="font-label-md text-label-md tabular-nums text-on-surface">27</span></div>
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors"><span class="font-label-md text-label-md tabular-nums text-on-surface">28</span></div>
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors"><span class="font-label-md text-label-md tabular-nums text-on-surface">29</span></div>
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors"><span class="font-label-md text-label-md tabular-nums text-on-surface">30</span></div>
+<div class="min-h-[118px] p-2 bg-surface-container-lowest hover:bg-surface-container-low/40 transition-colors"><span class="font-label-md text-label-md tabular-nums text-on-surface">31</span></div>
+<div class="min-h-[118px] p-2 bg-surface-container-low/50 text-outline"><span class="font-label-md text-label-md tabular-nums">1</span></div>
+<div class="min-h-[118px] p-2 bg-surface-container-low/50 text-outline"><span class="font-label-md text-label-md tabular-nums">2</span></div>
+</div>
+</section>
+<!-- Selected Milestone Detail Card (3 cols on xl) -->
+<aside class="xl:col-span-3 space-y-4">
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-5 space-y-4" id="milestoneDetailCard">
+<div class="flex items-start justify-between gap-2">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full font-label-md text-label-md bg-tertiary-fixed text-on-tertiary-fixed-variant border border-tertiary-fixed-dim" id="detailBadge">
+                Pending Approval
+              </span>
+<span class="font-label-md text-label-md text-on-surface-variant tabular-nums" id="detailDate">Oct 10, 2024</span>
+</div>
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface" id="detailTitle">
+                LP Report Reminder / Approval / Send Window
+              </h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1.5" id="detailDescription">
+                Final controller sign-off and automated distribution window for Q3 2024 LP quarterly reporting packages.
+              </p>
+</div>
+<div class="pt-3 border-t border-outline-variant space-y-2.5">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface-variant">Owner</span>
+<span class="font-label-lg text-label-lg text-on-surface" id="detailOwner">Elena Vance (Controller)</span>
+</div>
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface-variant">Completion</span>
+<span class="font-label-lg text-label-lg text-on-surface tabular-nums" id="detailProgress">19 / 24 PortCos</span>
+</div>
+<div class="w-full h-1.5 bg-surface-container-high rounded-full overflow-hidden">
+<div class="h-full bg-primary-container rounded-full" id="detailProgressBar" style="width: 79%;"></div>
+</div>
+</div>
+<div class="pt-2">
+<a class="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:opacity-90 transition-opacity" href="#reports" id="detailActionLink">
+<span>Open Report Screen</span>
+<span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+</a>
+</div>
+</div>
+<!-- Upcoming Milestones Summary -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-5">
+<h3 class="font-label-sm text-label-sm uppercase text-on-surface-variant mb-3">Cycle Checkpoints</h3>
+<ul class="space-y-3">
+<li class="flex items-center justify-between text-body-sm">
+<span class="text-on-surface-variant">Oct 1–5 · Data Collection</span>
+<span class="font-label-md text-label-md text-on-surface tabular-nums">Completed</span>
+</li>
+<li class="flex items-center justify-between text-body-sm">
+<span class="text-on-surface-variant">Oct 7 · AI Model Run</span>
+<span class="font-label-md text-label-md text-on-surface tabular-nums">Completed</span>
+</li>
+<li class="flex items-center justify-between text-body-sm">
+<span class="text-on-surface font-medium">Oct 10 · LP Approval</span>
+<span class="font-label-md text-label-md text-on-tertiary-fixed-variant tabular-nums">In Progress</span>
+</li>
+<li class="flex items-center justify-between text-body-sm">
+<span class="text-on-surface-variant">Oct 12 · MPR / Board Ready</span>
+<span class="font-label-md text-label-md text-on-surface-variant tabular-nums">Scheduled</span>
+</li>
+</ul>
+</div>
+</aside>
+</div>
+</main>
+</div>
+<script>
+    (function () {
+      const milestones = {
+        "data-collection": {
+          badge: "Approved / Sent",
+          badgeClass: "bg-secondary-container text-on-secondary-fixed-variant border border-secondary-fixed-dim",
+          date: "Oct 1 – Oct 5, 2024",
+          title: "Data Collection Window",
+          description: "Automated financial ingestion and KPI submission window for all 24 portfolio companies.",
+          owner: "Fund Ops & PortCo CFOs",
+          progress: "24 / 24 PortCos",
+          progressPct: "100%",
+          actionText: "View Data Repository",
+          actionHref: "#data-repository"
+        },
+        "lp-newsletter": {
+          badge: "Approved / Sent",
+          badgeClass: "bg-surface-container-high text-on-surface border border-outline-variant",
+          date: "Oct 5, 2024",
+          title: "LP Newsletter Auto-Gen & Send",
+          description: "Monthly portfolio highlights and capital call summary generated and dispatched to LP distribution list.",
+          owner: "IR & Communications",
+          progress: "86 / 86 LPs Sent",
+          progressPct: "100%",
+          actionText: "View LP Management",
+          actionHref: "#lp-management"
+        },
+        "ai-model-run": {
+          badge: "Approved / Sent",
+          badgeClass: "bg-primary-fixed text-on-primary-fixed border border-primary-fixed-dim",
+          date: "Oct 7, 2024",
+          title: "AI Model Run",
+          description: "Automated variance analysis, cap table reconciliation, and anomaly detection across Q3 2024 submissions.",
+          owner: "Reporting Engine",
+          progress: "24 / 24 Models",
+          progressPct: "100%",
+          actionText: "Inspect Variance Notes",
+          actionHref: "#reports"
+        },
+        "lp-report-window": {
+          badge: "Pending Approval",
+          badgeClass: "bg-tertiary-fixed text-on-tertiary-fixed-variant border border-tertiary-fixed-dim",
+          date: "Oct 10, 2024",
+          title: "LP Report Reminder / Approval / Send Window",
+          description: "Final controller sign-off and automated distribution window for Q3 2024 LP quarterly reporting packages.",
+          owner: "Elena Vance (Controller)",
+          progress: "19 / 24 PortCos",
+          progressPct: "79%",
+          actionText: "Open Report Screen",
+          actionHref: "#reports"
+        },
+        "mpr-board-ready": {
+          badge: "Draft",
+          badgeClass: "bg-primary-container text-on-primary border border-primary-container",
+          date: "Oct 12, 2024",
+          title: "MPR / Board / Quarterly Ready",
+          description: "Finalized Management Performance Review, Board decks, and Quarterly LP packages locked for archival.",
+          owner: "Investment Committee",
+          progress: "0 / 24 Locked",
+          progressPct: "15%",
+          actionText: "Preview Board Pack",
+          actionHref: "#reports"
+        }
+      };
+
+      const chips = document.querySelectorAll(".milestone-chip");
+      const detailBadge = document.getElementById("detailBadge");
+      const detailDate = document.getElementById("detailDate");
+      const detailTitle = document.getElementById("detailTitle");
+      const detailDescription = document.getElementById("detailDescription");
+      const detailOwner = document.getElementById("detailOwner");
+      const detailProgress = document.getElementById("detailProgress");
+      const detailProgressBar = document.getElementById("detailProgressBar");
+      const detailActionLink = document.getElementById("detailActionLink");
+
+      chips.forEach((chip) => {
+        chip.addEventListener("click", () => {
+          const key = chip.getAttribute("data-milestone");
+          const data = milestones[key];
+          if (!data) return;
+
+          detailBadge.textContent = data.badge;
+          detailBadge.className = "inline-flex items-center px-2.5 py-0.5 rounded-full font-label-md text-label-md " + data.badgeClass;
+          detailDate.textContent = data.date;
+          detailTitle.textContent = data.title;
+          detailDescription.textContent = data.description;
+          detailOwner.textContent = data.owner;
+          detailProgress.textContent = data.progress;
+          detailProgressBar.style.width = data.progressPct;
+          detailActionLink.querySelector("span").textContent = data.actionText;
+          detailActionLink.setAttribute("href", data.actionHref);
+        });
+      });
+
+      const months = ["September 2024", "October 2024", "November 2024"];
+      let monthIdx = 1;
+      const monthLabel = document.getElementById("currentMonthLabel");
+
+      document.getElementById("prevMonthBtn").addEventListener("click", () => {
+        monthIdx = (monthIdx - 1 + months.length) % months.length;
+        monthLabel.textContent = months[monthIdx];
+      });
+
+      document.getElementById("nextMonthBtn").addEventListener("click", () => {
+        monthIdx = (monthIdx + 1) % months.length;
+        monthLabel.textContent = months[monthIdx];
+      });
+
+      document.getElementById("jumpTodayBtn").addEventListener("click", () => {
+        monthIdx = 1;
+        monthLabel.textContent = months[monthIdx];
+      });
+    })();
+  </script>
+</body></html>

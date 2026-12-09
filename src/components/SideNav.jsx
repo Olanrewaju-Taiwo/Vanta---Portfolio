@@ -25,7 +25,7 @@ const NARROW = 64;
 const LS_KEY = "vanta.nav.collapsed";
 
 /**
- * The sidebar shows the seven sections from navConfig; each section's pages
+ * The sidebar shows the sections from navConfig; each section's pages
  * live in the SectionTabs strip above the content, so the two cannot drift.
  */
 
@@ -295,7 +295,7 @@ function resolveNotificationTarget(n, portfolio = []) {
     title.includes("commitment") ||
     title.includes("lp report")
   ) {
-    return { view: "lpreports", label: "LP Reports", icon: "lab_profile" };
+    return { view: "reports", label: "Reports", icon: "summarize" };
   }
 
   // 8. Contacts & Stakeholders

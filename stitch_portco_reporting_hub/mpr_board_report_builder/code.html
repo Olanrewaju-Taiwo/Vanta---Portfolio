@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>MPR &amp; Board Report Builder — PortCo Reporting Hub</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "tertiary-container": "#271901",
+            "on-secondary-container": "#586377",
+            "outline-variant": "#c6c6cd",
+            "surface": "#f7f9fb",
+            "on-primary": "#ffffff",
+            "on-background": "#191c1e",
+            "secondary-fixed": "#d8e3fb",
+            "surface-container-lowest": "#ffffff",
+            "on-secondary-fixed": "#111c2d",
+            "tertiary-fixed-dim": "#dec29a",
+            "outline": "#76777d",
+            "surface-variant": "#e0e3e5",
+            "on-error-container": "#93000a",
+            "on-surface": "#191c1e",
+            "on-primary-container": "#7c839b",
+            "on-tertiary-fixed-variant": "#574425",
+            "error-container": "#ffdad6",
+            "error": "#ba1a1a",
+            "on-primary-fixed": "#131b2e",
+            "primary-fixed-dim": "#bec6e0",
+            "on-tertiary": "#ffffff",
+            "secondary-fixed-dim": "#bcc7de",
+            "inverse-primary": "#bec6e0",
+            "on-error": "#ffffff",
+            "on-primary-fixed-variant": "#3f465c",
+            "surface-container": "#eceef0",
+            "surface-container-low": "#f2f4f6",
+            "tertiary": "#000000",
+            "surface-bright": "#f7f9fb",
+            "primary-fixed": "#dae2fd",
+            "on-tertiary-container": "#98805d",
+            "inverse-surface": "#2d3133",
+            "inverse-on-surface": "#eff1f3",
+            "secondary": "#545f73",
+            "surface-container-high": "#e6e8ea",
+            "surface-container-highest": "#e0e3e5",
+            "on-surface-variant": "#45464d",
+            "tertiary-fixed": "#fcdeb5",
+            "primary-container": "#131b2e",
+            "on-secondary-fixed-variant": "#3c475a",
+            "surface-dim": "#d8dadc",
+            "primary": "#000000",
+            "background": "#f7f9fb",
+            "on-secondary": "#ffffff",
+            "on-tertiary-fixed": "#271901",
+            "secondary-container": "#d5e0f8",
+            "surface-tint": "#565e74"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem",
+            "space-md": "1rem",
+            "space-sm": "0.5rem",
+            "margin": "1.5rem",
+            "gutter": "1rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "headline-lg": ["Inter"],
+            "title-md": ["Inter"],
+            "display-lg-mobile": ["Inter"],
+            "label-lg": ["Inter"],
+            "body-sm": ["Inter"],
+            "body-lg": ["Inter"],
+            "headline-md": ["Inter"],
+            "label-md": ["Inter"],
+            "headline-sm": ["Inter"],
+            "body-md": ["Inter"],
+            "display-lg": ["Inter"],
+            "label-sm": ["Inter"]
+          },
+          "fontSize": {
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "title-md": ["15px", { "lineHeight": "22px", "fontWeight": "500" }],
+            "display-lg-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "label-lg": ["13px", { "lineHeight": "18px", "fontWeight": "500" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "display-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.025em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface antialiased">
+<!-- Persistent Left Sidebar (SideNavBar) -->
+<aside class="fixed left-0 top-0 h-screen w-60 bg-surface-container-lowest dark:bg-inverse-surface border-r border-outline-variant dark:border-outline hidden lg:block z-30">
+<div class="flex flex-col justify-between h-full px-space-md py-space-lg">
+<div>
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-2 mb-8">
+<div class="w-8 h-8 rounded-lg bg-primary-container text-on-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[18px]">account_balance</span>
+</div>
+<div class="min-w-0">
+<div class="text-headline-sm font-headline-sm text-on-surface dark:text-inverse-on-surface truncate">PortCo Reporting Hub</div>
+<div class="text-label-md font-label-md text-on-surface-variant">Fund Operations</div>
+</div>
+</div>
+<!-- Navigation Links -->
+<nav aria-label="Main Navigation" class="space-y-1">
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a aria-current="page" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg bg-surface-container-low text-primary dark:text-inverse-primary font-bold transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">assessment</span>
+<span>Reports</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">groups</span>
+<span>LP Management</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">database</span>
+<span>Data Repository</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">calendar_today</span>
+<span>Calendar</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">settings</span>
+<span>Settings</span>
+</a>
+</nav>
+</div>
+<!-- Sidebar Footer -->
+<div class="pt-4 border-t border-outline-variant">
+<div class="flex items-center gap-3 px-2 py-1.5">
+<div class="w-8 h-8 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center text-label-md font-label-md">
+            EC
+          </div>
+<div class="min-w-0">
+<div class="text-label-lg font-label-lg text-on-surface truncate">Elena Vance</div>
+<div class="text-label-md font-label-md text-on-surface-variant truncate">Fund Controller</div>
+</div>
+</div>
+</div>
+</div>
+</aside>
+<!-- Main Workspace Wrapper -->
+<div class="lg:pl-60 min-h-screen flex flex-col">
+<!-- TopNavBar -->
+<header class="sticky top-0 z-20 bg-surface-container-lowest dark:bg-inverse-surface border-b border-outline-variant dark:border-outline">
+<div class="flex flex-wrap justify-between items-center w-full px-space-lg min-h-[64px] py-2 gap-4">
+<!-- Left: Breadcrumb -->
+<div class="flex items-center gap-3">
+<span class="text-label-lg font-label-lg text-on-surface-variant">Reports</span>
+<span class="text-outline-variant">/</span>
+<h1 class="text-headline-md font-headline-md text-on-surface dark:text-inverse-on-surface">MPR &amp; Board Report Builder</h1>
+</div>
+<!-- Center/Right: Segmented Toggle, Informational Badge, Primary Download Button -->
+<div class="flex flex-wrap items-center gap-3">
+<!-- Segmented Toggle: MPR Template vs Board Template -->
+<div aria-label="Report Template" class="inline-flex items-center p-1 rounded-lg bg-surface-container border border-outline-variant" role="tablist">
+<button aria-selected="true" class="px-3 py-1.5 rounded text-label-lg font-label-lg bg-surface-container-lowest text-primary font-bold border border-outline-variant transition-colors duration-150" id="btn-mpr-template" onclick="switchTemplate('mpr')" role="tab" type="button">
+              MPR Template
+            </button>
+<button aria-selected="false" class="px-3 py-1.5 rounded text-label-lg font-label-lg text-on-surface-variant hover:text-on-surface transition-colors duration-150" id="btn-board-template" onclick="switchTemplate('board')" role="tab" type="button">
+              Board Template
+            </button>
+</div>
+<!-- Informational Badge -->
+<div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-low border border-outline-variant text-label-md font-label-md text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px] text-secondary">lock</span>
+<span>Download-only — Never auto-sent externally</span>
+</div>
+<!-- Primary Download Button (No Send Button) -->
+<button class="inline-flex items-center gap-2 px-4 h-9 rounded bg-primary-container hover:bg-primary text-on-primary text-label-lg font-label-lg transition-colors duration-150" id="btn-download" onclick="handleDownload()" type="button">
+<span class="material-symbols-outlined text-[18px]">download</span>
+<span>Download PDF / PPTX</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Split-Pane Workspace -->
+<main class="flex-1 grid grid-cols-1 lg:grid-cols-10 gap-0">
+<!-- Left Pane (60% width -> 6 cols): Auto-Generated Slide / Report Preview -->
+<section class="lg:col-span-6 p-space-lg bg-surface border-b lg:border-b-0 lg:border-r border-outline-variant overflow-y-auto">
+<div class="flex items-center justify-between mb-4">
+<div class="flex items-center gap-2">
+<span class="text-label-sm font-label-sm uppercase text-on-surface-variant">Live Report Preview</span>
+<span class="px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container text-label-md font-label-md" id="preview-mode-pill">MPR Layout</span>
+</div>
+<div class="text-label-md font-label-md text-on-surface-variant tabular-nums">
+            Cycle: Q3 2024 • Fund IV
+          </div>
+</div>
+<!-- Slide / Report Canvas -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-lg space-y-6" id="report-preview-card">
+<!-- Slide Header -->
+<div class="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-outline-variant">
+<div>
+<div class="text-label-sm font-label-sm uppercase text-on-surface-variant mb-1" id="slide-subtitle">
+                Monthly Portfolio Review • Q3 2024
+              </div>
+<h2 class="text-headline-lg font-headline-lg text-on-surface" id="slide-title">
+                Vanguard Cloud Systems — Performance &amp; KPI Summary
+              </h2>
+</div>
+<div class="flex items-center gap-2">
+<span class="px-2.5 py-0.5 rounded-full border border-outline-variant bg-surface-container-low text-label-md font-label-md text-on-surface">
+                Series B • 18.4% Ownership
+              </span>
+</div>
+</div>
+<!-- Portfolio KPIs Strip -->
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-3" id="kpi-grid">
+<div class="p-3.5 rounded-lg bg-surface border border-outline-variant">
+<div class="text-label-md font-label-md text-on-surface-variant mb-1">Ending ARR</div>
+<div class="text-headline-md font-headline-md text-on-surface tabular-nums">$28.4M</div>
+<div class="text-label-md font-label-md text-secondary mt-1 tabular-nums">+14.2% QoQ</div>
+</div>
+<div class="p-3.5 rounded-lg bg-surface border border-outline-variant">
+<div class="text-label-md font-label-md text-on-surface-variant mb-1">Net Dollar Retention</div>
+<div class="text-headline-md font-headline-md text-on-surface tabular-nums">124%</div>
+<div class="text-label-md font-label-md text-secondary mt-1 tabular-nums">+300 bps</div>
+</div>
+<div class="p-3.5 rounded-lg bg-surface border border-outline-variant">
+<div class="text-label-md font-label-md text-on-surface-variant mb-1">Gross Margin</div>
+<div class="text-headline-md font-headline-md text-on-surface tabular-nums">78.5%</div>
+<div class="text-label-md font-label-md text-on-surface-variant mt-1 tabular-nums">Target: 80%</div>
+</div>
+<div class="p-3.5 rounded-lg bg-surface border border-outline-variant">
+<div class="text-label-md font-label-md text-on-surface-variant mb-1">Cash Runway</div>
+<div class="text-headline-md font-headline-md text-on-surface tabular-nums">22 mos</div>
+<div class="text-label-md font-label-md text-on-surface-variant mt-1 tabular-nums">$19.8M Cash</div>
+</div>
+</div>
+<!-- ARR Growth Chart + Quantitative Financial Table -->
+<div class="grid grid-cols-1 xl:grid-cols-2 gap-5" id="chart-table-wrapper">
+<!-- ARR Growth Chart -->
+<div class="p-4 rounded-lg bg-surface border border-outline-variant flex flex-col justify-between">
+<div class="flex items-center justify-between mb-4">
+<div>
+<div class="text-title-md font-title-md text-on-surface">ARR Growth Trajectory</div>
+<div class="text-label-md font-label-md text-on-surface-variant">Q4 2023 – Q3 2024 ($M)</div>
+</div>
+<span class="text-label-md font-label-md text-secondary tabular-nums">+48.7% YoY</span>
+</div>
+<!-- Clean Bar Chart -->
+<div class="h-40 flex items-end justify-between gap-3 pt-4 px-2 border-b border-outline-variant">
+<div class="flex-1 flex flex-col items-center gap-1.5">
+<span class="text-label-md font-label-md text-on-surface-variant tabular-nums">$19.1M</span>
+<div class="w-full bg-secondary-fixed-dim rounded-t" style="height: 58%;"></div>
+</div>
+<div class="flex-1 flex flex-col items-center gap-1.5">
+<span class="text-label-md font-label-md text-on-surface-variant tabular-nums">$21.8M</span>
+<div class="w-full bg-secondary-fixed-dim rounded-t" style="height: 68%;"></div>
+</div>
+<div class="flex-1 flex flex-col items-center gap-1.5">
+<span class="text-label-md font-label-md text-on-surface-variant tabular-nums">$24.9M</span>
+<div class="w-full bg-secondary-fixed-dim rounded-t" style="height: 80%;"></div>
+</div>
+<div class="flex-1 flex flex-col items-center gap-1.5">
+<span class="text-label-md font-label-md text-on-surface font-bold tabular-nums">$28.4M</span>
+<div class="w-full bg-primary-container rounded-t" style="height: 94%;"></div>
+</div>
+</div>
+<div class="flex justify-between px-2 pt-2 text-label-md font-label-md text-on-surface-variant">
+<span class="flex-1 text-center">Q4 '23</span>
+<span class="flex-1 text-center">Q1 '24</span>
+<span class="flex-1 text-center">Q2 '24</span>
+<span class="flex-1 text-center font-bold text-on-surface">Q3 '24</span>
+</div>
+</div>
+<!-- Quantitative Financial Table -->
+<div class="rounded-lg border border-outline-variant overflow-hidden bg-surface-container-lowest">
+<div class="px-4 py-3 bg-surface-container-low border-b border-outline-variant flex items-center justify-between">
+<span class="text-title-md font-title-md text-on-surface">Quarterly P&amp;L Summary</span>
+<span class="text-label-md font-label-md text-on-surface-variant">$ in thousands</span>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface border-b border-outline-variant">
+<th class="py-2.5 px-3 text-label-sm font-label-sm uppercase text-on-surface-variant">Metric</th>
+<th class="py-2.5 px-3 text-label-sm font-label-sm uppercase text-on-surface-variant text-right">Q2 '24</th>
+<th class="py-2.5 px-3 text-label-sm font-label-sm uppercase text-on-surface-variant text-right">Q3 '24</th>
+<th class="py-2.5 px-3 text-label-sm font-label-sm uppercase text-on-surface-variant text-right">Var %</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant text-body-sm font-body-sm">
+<tr class="hover:bg-surface-container-low transition-colors">
+<td class="py-2.5 px-3 text-on-surface font-medium">Total Revenue</td>
+<td class="py-2.5 px-3 text-right tabular-nums text-on-surface-variant">$6,120</td>
+<td class="py-2.5 px-3 text-right tabular-nums text-on-surface font-medium">$6,980</td>
+<td class="py-2.5 px-3 text-right tabular-nums text-secondary">+14.1%</td>
+</tr>
+<tr class="hover:bg-surface-container-low transition-colors">
+<td class="py-2.5 px-3 text-on-surface font-medium">Gross Profit</td>
+<td class="py-2.5 px-3 text-right tabular-nums text-on-surface-variant">$4,740</td>
+<td class="py-2.5 px-3 text-right tabular-nums text-on-surface font-medium">$5,480</td>
+<td class="py-2.5 px-3 text-right tabular-nums text-secondary">+15.6%</td>
+</tr>
+<tr class="hover:bg-surface-container-low transition-colors">
+<td class="py-2.5 px-3 text-on-surface font-medium">Operating Expenses</td>
+<td class="py-2.5 px-3 text-right tabular-nums text-on-surface-variant">$7,210</td>
+<td class="py-2.5 px-3 text-right tabular-nums text-on-surface font-medium">$7,650</td>
+<td class="py-2.5 px-3 text-right tabular-nums text-on-surface-variant">+6.1%</td>
+</tr>
+<tr class="hover:bg-surface-container-low transition-colors">
+<td class="py-2.5 px-3 text-on-surface font-medium">Net Burn</td>
+<td class="py-2.5 px-3 text-right tabular-nums text-on-surface-variant">($2,470)</td>
+<td class="py-2.5 px-3 text-right tabular-nums text-on-surface font-medium">($2,170)</td>
+<td class="py-2.5 px-3 text-right tabular-nums text-secondary">-12.1%</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<!-- Live Commentary Mirror Preview -->
+<div class="pt-4 border-t border-outline-variant">
+<div class="text-label-sm font-label-sm uppercase text-on-surface-variant mb-3">Executive Commentary</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+<div class="p-3.5 rounded-lg bg-surface border border-outline-variant">
+<div class="text-label-md font-label-md text-on-surface font-semibold mb-1">Executive Summary</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant leading-relaxed" id="preview-exec-summary">
+                  Vanguard Cloud Systems delivered $28.4M ending ARR (+14.2% QoQ), exceeding Q3 plan by 4.1% on strong enterprise expansion.
+                </p>
+</div>
+<div class="p-3.5 rounded-lg bg-surface border border-outline-variant">
+<div class="text-label-md font-label-md text-on-surface font-semibold mb-1">Capital &amp; Runway Outlook</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant leading-relaxed" id="preview-capital-outlook">
+                  Cash balance stands at $19.8M providing 22 months of runway at current net burn. No external financing required before Q2 2026.
+                </p>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Right Pane (40% width -> 4 cols): Qualitative Commentary Panel -->
+<aside class="lg:col-span-4 p-space-lg bg-surface-container-lowest overflow-y-auto">
+<div class="flex items-center justify-between mb-5">
+<div>
+<h2 class="text-headline-sm font-headline-sm text-on-surface">Qualitative Commentary</h2>
+<p class="text-body-sm font-body-sm text-on-surface-variant">Mapped directly to slide sections</p>
+</div>
+<span class="text-label-md font-label-md text-on-surface-variant">Auto-saved</span>
+</div>
+<div class="space-y-5">
+<!-- Section 1: Executive Summary -->
+<div class="p-4 rounded-lg bg-surface border border-outline-variant space-y-2.5">
+<div class="flex items-center justify-between gap-2">
+<label class="text-title-md font-title-md text-on-surface" for="input-exec-summary">Executive Summary</label>
+<button class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-lowest border border-outline-variant hover:bg-surface-container-low text-label-md font-label-md text-on-surface transition-colors" onclick="polishText('input-exec-summary', this)" type="button">
+<span class="material-symbols-outlined text-[15px]">auto_awesome</span>
+<span>AI-assist polish</span>
+</button>
+</div>
+<textarea class="w-full rounded bg-surface-container-lowest border border-outline-variant focus:border-primary focus:ring-2 focus:ring-surface-variant text-body-sm font-body-sm text-on-surface p-2.5" id="input-exec-summary" maxlength="400" oninput="updateCommentary('input-exec-summary', 'count-exec-summary', 'preview-exec-summary', 400)" rows="3">Vanguard Cloud Systems delivered $28.4M ending ARR (+14.2% QoQ), exceeding Q3 plan by 4.1% on strong enterprise expansion.</textarea>
+<div class="flex justify-between items-center text-label-md font-label-md text-on-surface-variant">
+<span>Slide 1 • Overview</span>
+<span class="tabular-nums" id="count-exec-summary">125 / 400</span>
+</div>
+</div>
+<!-- Section 2: Key Wins & Milestones -->
+<div class="p-4 rounded-lg bg-surface border border-outline-variant space-y-2.5">
+<div class="flex items-center justify-between gap-2">
+<label class="text-title-md font-title-md text-on-surface" for="input-key-wins">Key Wins &amp; Milestones</label>
+<button class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-lowest border border-outline-variant hover:bg-surface-container-low text-label-md font-label-md text-on-surface transition-colors" onclick="polishText('input-key-wins', this)" type="button">
+<span class="material-symbols-outlined text-[15px]">auto_awesome</span>
+<span>AI-assist polish</span>
+</button>
+</div>
+<textarea class="w-full rounded bg-surface-container-lowest border border-outline-variant focus:border-primary focus:ring-2 focus:ring-surface-variant text-body-sm font-body-sm text-on-surface p-2.5" id="input-key-wins" maxlength="400" oninput="updateCommentary('input-key-wins', 'count-key-wins', null, 400)" rows="3">Closed 3 Fortune 500 logos ($1.8M combined ACV) and achieved SOC 2 Type II certification ahead of schedule.</textarea>
+<div class="flex justify-between items-center text-label-md font-label-md text-on-surface-variant">
+<span>Slide 2 • Commercial</span>
+<span class="tabular-nums" id="count-key-wins">108 / 400</span>
+</div>
+</div>
+<!-- Section 3: Headwinds & Risks -->
+<div class="p-4 rounded-lg bg-surface border border-outline-variant space-y-2.5">
+<div class="flex items-center justify-between gap-2">
+<label class="text-title-md font-title-md text-on-surface" for="input-headwinds">Headwinds &amp; Risks</label>
+<button class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-lowest border border-outline-variant hover:bg-surface-container-low text-label-md font-label-md text-on-surface transition-colors" onclick="polishText('input-headwinds', this)" type="button">
+<span class="material-symbols-outlined text-[15px]">auto_awesome</span>
+<span>AI-assist polish</span>
+</button>
+</div>
+<textarea class="w-full rounded bg-surface-container-lowest border border-outline-variant focus:border-primary focus:ring-2 focus:ring-surface-variant text-body-sm font-body-sm text-on-surface p-2.5" id="input-headwinds" maxlength="400" oninput="updateCommentary('input-headwinds', 'count-headwinds', null, 400)" rows="3">EMEA sales cycles lengthened by ~3 weeks due to procurement reviews; VP of EMEA Sales hire is in final stage.</textarea>
+<div class="flex justify-between items-center text-label-md font-label-md text-on-surface-variant">
+<span>Slide 3 • Risk Register</span>
+<span class="tabular-nums" id="count-headwinds">112 / 400</span>
+</div>
+</div>
+<!-- Section 4: Capital & Runway Outlook -->
+<div class="p-4 rounded-lg bg-surface border border-outline-variant space-y-2.5">
+<div class="flex items-center justify-between gap-2">
+<label class="text-title-md font-title-md text-on-surface" for="input-capital">Capital &amp; Runway Outlook</label>
+<button class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-lowest border border-outline-variant hover:bg-surface-container-low text-label-md font-label-md text-on-surface transition-colors" onclick="polishText('input-capital', this)" type="button">
+<span class="material-symbols-outlined text-[15px]">auto_awesome</span>
+<span>AI-assist polish</span>
+</button>
+</div>
+<textarea class="w-full rounded bg-surface-container-lowest border border-outline-variant focus:border-primary focus:ring-2 focus:ring-surface-variant text-body-sm font-body-sm text-on-surface p-2.5" id="input-capital" maxlength="400" oninput="updateCommentary('input-capital', 'count-capital', 'preview-capital-outlook', 400)" rows="3">Cash balance stands at $19.8M providing 22 months of runway at current net burn. No external financing required before Q2 2026.</textarea>
+<div class="flex justify-between items-center text-label-md font-label-md text-on-surface-variant">
+<span>Slide 4 • Treasury</span>
+<span class="tabular-nums" id="count-capital">130 / 400</span>
+</div>
+</div>
+</div>
+</aside>
+</main>
+</div>
+<script>
+    function switchTemplate(mode) {
+      const btnMpr = document.getElementById('btn-mpr-template');
+      const btnBoard = document.getElementById('btn-board-template');
+      const pill = document.getElementById('preview-mode-pill');
+      const subtitle = document.getElementById('slide-subtitle');
+      const chartTableWrapper = document.getElementById('chart-table-wrapper');
+
+      const activeClasses = ['bg-surface-container-lowest', 'text-primary', 'font-bold', 'border', 'border-outline-variant'];
+      const inactiveClasses = ['text-on-surface-variant', 'hover:text-on-surface'];
+
+      if (mode === 'mpr') {
+        btnMpr.classList.add(...activeClasses);
+        btnMpr.classList.remove(...inactiveClasses);
+        btnMpr.setAttribute('aria-selected', 'true');
+
+        btnBoard.classList.remove(...activeClasses);
+        btnBoard.classList.add(...inactiveClasses);
+        btnBoard.setAttribute('aria-selected', 'false');
+
+        pill.textContent = 'MPR Layout';
+        subtitle.textContent = 'Monthly Portfolio Review • Q3 2024';
+        chartTableWrapper.classList.remove('xl:grid-cols-1');
+        chartTableWrapper.classList.add('xl:grid-cols-2');
+      } else {
+        btnBoard.classList.add(...activeClasses);
+        btnBoard.classList.remove(...inactiveClasses);
+        btnBoard.setAttribute('aria-selected', 'true');
+
+        btnMpr.classList.remove(...activeClasses);
+        btnMpr.classList.add(...inactiveClasses);
+        btnMpr.setAttribute('aria-selected', 'false');
+
+        pill.textContent = 'Board Deck Layout';
+        subtitle.textContent = 'Board of Directors Package • Q3 2024';
+        chartTableWrapper.classList.remove('xl:grid-cols-2');
+        chartTableWrapper.classList.add('xl:grid-cols-1');
+      }
+    }
+
+    function updateCommentary(inputId, countId, previewId, maxLen) {
+      const input = document.getElementById(inputId);
+      const countEl = document.getElementById(countId);
+      countEl.textContent = `${input.value.length} / ${maxLen}`;
+      if (previewId) {
+        const previewEl = document.getElementById(previewId);
+        if (previewEl) {
+          previewEl.textContent = input.value;
+        }
+      }
+    }
+
+    function polishText(inputId, btn) {
+      const originalHtml = btn.innerHTML;
+      btn.innerHTML = '<span class="material-symbols-outlined text-[15px]">check</span><span>Polished</span>';
+      setTimeout(() => {
+        btn.innerHTML = originalHtml;
+      }, 1400);
+    }
+
+    function handleDownload() {
+      const btn = document.getElementById('btn-download');
+      const originalHtml = btn.innerHTML;
+      btn.innerHTML = '<span class="material-symbols-outlined text-[18px]">check_circle</span><span>Preparing PDF / PPTX...</span>';
+      setTimeout(() => {
+        btn.innerHTML = originalHtml;
+      }, 1800);
+    }
+  </script>
+</body></html>

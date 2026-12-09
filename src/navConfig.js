@@ -2,7 +2,7 @@
  * navConfig.js — the single source of truth for routes, sidebar sections and
  * the sub-page tab strip.
  *
- * The sidebar shows only the seven sections below. Each section's `items` are
+ * The sidebar shows only the sections below. Each section's `items` are
  * its sub-pages, rendered as a horizontal tab strip above the content
  * (SectionTabs). `extraViews` are routes that belong to a section without
  * having a tab of their own (the archived Idea Bank, AI Ask, My Profile), so
@@ -61,6 +61,9 @@ export const PATH_TO_VIEW = {
   "/packs":               "packs",
   "/lp-profiles":         "lpprofiles",
   "/projects":            "projects",
+  "/reporting":           "reporting",
+  "/reports":             "reports",
+  "/reporting/settings":  "reportsettings",
 };
 
 /** View id → URL path. */
@@ -106,13 +109,16 @@ export const NAV_VIEW_PERMISSION = {
   analyst: "analyst.use",
   dashboards: "bi.view",
   lpprofiles: "reports.view",
+  reporting: "reports.view",
+  reports: "reports.view",
+  reportsettings: "reports.view",
   fields: "settings.manage",
   config: "settings.manage",
   activity: "audit.view",
   developer: "integrations.manage",
 };
 
-/** The seven sidebar sections, in display order. */
+/** The sidebar sections, in display order. */
 export const NAV_SECTION_DEFS = [
   {
     id: "home",
@@ -180,15 +186,27 @@ export const NAV_SECTION_DEFS = [
     items: [
       { id: "mpr",       icon: "grid_view",      label: "Single View" },
       { id: "report",    icon: "description",    label: "Monthly Report" },
-      { id: "packs",     icon: "slideshow",      label: "Report Packs" },
       { id: "research",  icon: "travel_explore", label: "Company Research" },
-      { id: "lpreports", icon: "lab_profile",    label: "LP Reports" },
-      { id: "lpprofiles", icon: "forward_to_inbox", label: "LP Profiles & Newsletter" },
-      { id: "numbers",   icon: "fact_check",     label: "Numbers Review" },
-      { id: "approvals", icon: "verified",       label: "Approvals" },
-      { id: "calendar",  icon: "calendar_month", label: "Reporting Calendar" },
     ],
     extraViews: ["ask"],
+  },
+  {
+    // Lemboye's reporting cycle in one place: MPR, Board, LP reports and the
+    // newsletter, the numbers behind them, the calendar and the sign-off.
+    id: "reporting",
+    label: "Reporting",
+    icon: "summarize",
+    items: [
+      { id: "reporting",      icon: "space_dashboard", label: "Dashboard" },
+      { id: "reports",        icon: "description",     label: "Reports" },
+      { id: "lpprofiles",     icon: "groups",          label: "LP Management" },
+      { id: "numbers",        icon: "database",        label: "Data Repository" },
+      { id: "calendar",       icon: "calendar_month",  label: "Calendar" },
+      { id: "approvals",      icon: "verified",        label: "Approvals" },
+      { id: "reportsettings", icon: "settings",        label: "Settings" },
+    ],
+    // Old routes still resolve: /packs opens Reports, /lp-reports the free-form composer.
+    extraViews: ["packs", "lpreports"],
   },
   {
     id: "dataplatform",

@@ -1,0 +1,7 @@
+{"name":"pendingCancelation","id":10001}
+{"name":"pendingCompletion","id":10002}
+{"name":"pendingStart","id":10003}
+{"name":"globals","id":10004}
+{"name":"internalState","id":10005}
+{"name":"payload","id":10006}
+{"name":"work","id":10007}
