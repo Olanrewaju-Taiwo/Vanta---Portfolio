@@ -187,13 +187,40 @@ export function renderLpEmail(draft: LpDraftContent, recipient: Recipient, intro
 
 // ── Newsletter ───────────────────────────────────────────────────────────────
 
+/** One rich-text section of a newsletter: a heading plus HTML body authored in
+ *  the TipTap editor. */
+export type NewsletterSection = { id: string; title?: string; html: string };
+
 export type NewsletterContent = {
   ventureName: string;
   headline: string;
-  story: string;
-  metrics: { label: string; display: string }[];
-  highlights: string[];
+  // Rich-text sections are the primary model. story/metrics/highlights remain
+  // for newsletters drafted before the builder, so old drafts still render.
+  sections?: NewsletterSection[];
+  story?: string;
+  metrics?: { label: string; display: string }[];
+  highlights?: string[];
+  /** How the draft was first created, so the AI chat can keep its context. */
+  aiContext?: { prompt?: string; sourceText?: string; reportType?: string };
+  /** The running AI conversation used to build and refine the draft. */
+  chat?: { role: "user" | "assistant"; text: string; at: number }[];
 };
+
+/**
+ * Conservative allowlist sanitiser for the rich-text (TipTap) HTML that goes
+ * into an email and the on-screen preview. Authors are trusted internal users;
+ * this strips scripts, event handlers and javascript: URLs as defence in depth.
+ */
+export function sanitizeHtml(html: string): string {
+  let s = String(html || "");
+  s = s.replace(/<\s*(script|style|iframe|object|embed|link|meta)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, "");
+  s = s.replace(/<\s*(script|style|iframe|object|embed|link|meta)\b[^>]*\/?>/gi, "");
+  s = s.replace(/\son\w+\s*=\s*"[^"]*"/gi, "");
+  s = s.replace(/\son\w+\s*=\s*'[^']*'/gi, "");
+  s = s.replace(/\son\w+\s*=\s*[^\s>]+/gi, "");
+  s = s.replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1="#"');
+  return s;
+}
 
 /** One page per company, filled from that company's validated figures and latest extraction. */
 export function buildNewsletter(input: {
@@ -220,9 +247,20 @@ export function buildNewsletter(input: {
 
 export function newsletterEmailContent(n: NewsletterContent, recipient: Recipient): EmailContent {
   const sections: Section[] = [];
-  if (n.metrics.length) sections.push({ label: "The numbers", paragraphs: [tableHtml(n.metrics.map((m) => [m.label, m.display]), ["Metric", "Value"])] });
-  if (n.story.trim()) sections.push({ label: "The story", paragraphs: n.story.split(/\n{2,}/).map((p) => escapeHtml(p.trim())).filter(Boolean) });
-  if (n.highlights.length) sections.push({ label: "Highlights", bullets: n.highlights.map((h) => escapeHtml(h)) });
+  if (n.sections?.length) {
+    // Rich-text sections: the sanitised HTML body is passed straight through
+    // (renderEmail inserts paragraph strings as raw HTML).
+    for (const s of n.sections) {
+      const html = sanitizeHtml(s.html || "").trim();
+      const title = (s.title || "").trim();
+      if (!html && !title) continue;
+      sections.push({ label: title, paragraphs: html ? [html] : [] });
+    }
+  } else {
+    if (n.metrics?.length) sections.push({ label: "The numbers", paragraphs: [tableHtml(n.metrics.map((m) => [m.label, m.display]), ["Metric", "Value"])] });
+    if (n.story?.trim()) sections.push({ label: "The story", paragraphs: n.story.split(/\n{2,}/).map((p) => escapeHtml(p.trim())).filter(Boolean) });
+    if (n.highlights?.length) sections.push({ label: "Highlights", bullets: n.highlights.map((h) => escapeHtml(h)) });
+  }
   return {
     preheader: n.headline,
     title: n.headline,

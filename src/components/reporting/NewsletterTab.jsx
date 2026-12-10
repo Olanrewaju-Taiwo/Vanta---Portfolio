@@ -1,12 +1,17 @@
 /**
- * components/reporting/NewsletterTab.jsx — newsletters for any topic.
+ * components/reporting/NewsletterTab.jsx — the newsletter builder.
  *
- * Primary flow: compose a newsletter from scratch off the file repository —
- * pick source material, let the AI draft, edit. Editing, preview and the
- * approval step sit below. Sending is approval-gated on the server.
+ * A split screen: on the left you build the newsletter as rich text — a
+ * headline and any number of sections you format (bold, italics, headings,
+ * lists…), add, reorder or remove, with an AI chat beneath that knows how the
+ * draft was first created and can add or revise sections on request. On the
+ * right you see it rendered live as a document, with a switch to preview it the
+ * way it lands in an inbox, plus the team, schedule and a log of every send.
+ * Sending stays approval-gated on the server, and each send is recorded with
+ * who it went to and when.
  */
-import React, { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { toastError, toastSuccess, friendlyError, guard } from "../../toast.js";
 import { confirmDialog } from "../ui/DialogHost.jsx";
@@ -14,6 +19,7 @@ import ApprovalSlot from "../reports/ApprovalSlot.jsx";
 import { EmailPreview } from "../LPProfilesView.jsx";
 import { useApprovalMap, useSend } from "./LpReportTab.jsx";
 import ReportComposer from "./ReportComposer.jsx";
+import RichTextEditor from "./RichTextEditor.jsx";
 import {
   Button, Disclosure, Empty, Icon, MoreMenu, ReportStatus, Toolbar, hubCard, eyebrow,
   periodLabel, reportStatus, useApprovalStep,
@@ -24,27 +30,321 @@ const field = { width: "100%", padding: "8px 10px", borderRadius: 6, border: "1p
 const SHORT = { none: "—", draft: "Draft", pending: "Pending", approved: "Approved", scheduled: "Scheduled", sent: "Sent", rejected: "Rejected", final: "Final" };
 const TONE = { pending: "warning", approved: "success", scheduled: "success", sent: "success", rejected: "danger" };
 
-function EditForm({ row, editable }) {
+const uid = () => `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+const escapeHtml = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const paraHtml = (text) => String(text ?? "").split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${escapeHtml(p).replace(/\n/g, "<br/>")}</p>`).join("") || "<p></p>";
+
+/** Build the rich-text sections for a newsletter, converting an older
+ *  story/highlights draft so it opens cleanly in the builder. */
+function toSections(content) {
+  const c = content ?? {};
+  if (Array.isArray(c.sections) && c.sections.length) {
+    return c.sections.map((s) => ({ id: s.id || uid(), title: s.title ?? "", html: s.html ?? "" }));
+  }
+  const out = [];
+  if (typeof c.story === "string" && c.story.trim()) out.push({ id: uid(), title: "Story", html: paraHtml(c.story) });
+  if (Array.isArray(c.highlights) && c.highlights.length) out.push({ id: uid(), title: "Highlights", html: `<ul>${c.highlights.map((h) => `<li>${escapeHtml(h)}</li>`).join("")}</ul>` });
+  return out;
+}
+
+/** Turn a composer draft section ({ title, body, commentary }) into rich HTML. */
+function composerSectionHtml(s) {
+  let html = paraHtml(s.body);
+  if (s.commentary && s.commentary.trim()) html += `<p><em>${escapeHtml(s.commentary.trim())}</em></p>`;
+  return html;
+}
+
+function useWide(px = 920) {
+  const [wide, setWide] = useState(typeof window !== "undefined" ? window.innerWidth >= px : true);
+  useEffect(() => {
+    const on = () => setWide(window.innerWidth >= px);
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, [px]);
+  return wide;
+}
+
+// ── The workspace: rich-text builder (left) + live preview & panels (right) ────
+
+function Workspace({ row, editable, recipient, setRecipient, wide }) {
   const update = useMutation(api.lpProfiles.updateNewsletter);
   const c = row.content ?? {};
   const [headline, setHeadline] = useState(c.headline ?? "");
-  const [story, setStory] = useState(c.story ?? "");
-  const [highlights, setHighlights] = useState((c.highlights ?? []).join("\n"));
-  const [recipients, setRecipients] = useState((row.recipients ?? []).join("\n"));
-  const save = guard("Save newsletter", () => update({
-    id: row._id, headline, story, highlights: highlights.split("\n"), recipients: recipients.split(/[\s,;]+/).filter(Boolean),
-  }), "Saved");
+  const [sections, setSections] = useState(() => toSections(c));
+  const [saveState, setSaveState] = useState("idle"); // idle | saving | saved | error
+  const savedSig = useRef(JSON.stringify({ headline: c.headline ?? "", sections }));
+
+  // Debounced autosave. Local state is the source of truth while editing; the
+  // AI chat updates it directly, so we never fight the server for the caret.
+  useEffect(() => {
+    if (!editable) return;
+    const sig = JSON.stringify({ headline, sections });
+    if (sig === savedSig.current) return;
+    setSaveState("saving");
+    const t = setTimeout(async () => {
+      try {
+        await update({ id: row._id, headline, sections: sections.map((s) => ({ id: s.id, title: s.title || undefined, html: s.html })) });
+        savedSig.current = sig;
+        setSaveState("saved");
+      } catch (e) { setSaveState("error"); toastError("Could not save", friendlyError(e)); }
+    }, 900);
+    return () => clearTimeout(t);
+  }, [headline, sections, editable, row._id, update]);
+
+  const patchSection = (i, patch) => setSections((xs) => xs.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  const addSection = () => setSections((xs) => [...xs, { id: uid(), title: "New section", html: "<p></p>" }]);
+  const removeSection = (i) => setSections((xs) => xs.filter((_, j) => j !== i));
+  const moveSection = (i, dir) => setSections((xs) => {
+    const j = i + dir;
+    if (j < 0 || j >= xs.length) return xs;
+    const next = xs.slice();
+    [next[i], next[j]] = [next[j], next[i]];
+    return next;
+  });
+  // Called by the AI chat with a complete new section list (already saved).
+  const applyAiSections = (next) => {
+    const norm = next.map((s) => ({ id: s.id || uid(), title: s.title ?? "", html: s.html ?? "" }));
+    setSections(norm);
+    savedSig.current = JSON.stringify({ headline, sections: norm });
+    setSaveState("saved");
+  };
+
+  // Draggable divider — the user sets the balance between editor and preview.
+  const [leftPct, setLeftPct] = useState(58);
+  const splitRef = useRef(null);
+  const startDrag = (e) => {
+    e.preventDefault();
+    const el = splitRef.current;
+    const move = (ev) => {
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      setLeftPct(Math.min(72, Math.max(32, ((ev.clientX - rect.left) / rect.width) * 100)));
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 14, paddingTop: 12 }}>
-      <div style={{ display: "grid", gap: 12 }}>
-        <label style={{ display: "grid", gap: 4 }}><span style={eyebrow}>Headline</span><input style={field} disabled={!editable} value={headline} onChange={(e) => setHeadline(e.target.value)} /></label>
-        <label style={{ display: "grid", gap: 4 }}><span style={eyebrow}>Story</span><textarea style={{ ...field, minHeight: 110 }} disabled={!editable} value={story} onChange={(e) => setStory(e.target.value)} /></label>
+    <>
+    <div ref={splitRef} style={{ display: "flex", flexDirection: wide ? "row" : "column", gap: wide ? 0 : 14, alignItems: "stretch", minWidth: 0 }}>
+      {/* Left — the builder (now full height; the AI chat is a separate floating panel) */}
+      <div style={{ ...hubCard, padding: 0, minWidth: 0, width: wide ? `${leftPct}%` : "auto", flexShrink: 0, maxHeight: "calc(100vh - 210px)", overflow: "hidden", display: "flex", flexDirection: "column" }}>
+        <div style={{ flex: 1, overflow: "auto", padding: 16, display: "grid", gap: 14, alignContent: "start" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+            <span style={eyebrow}>Headline</span>
+            <span style={{ fontSize: 11.5, color: saveState === "error" ? "var(--danger, #c0392b)" : "var(--textMuted)" }}>
+              {saveState === "saving" ? "Saving…" : saveState === "saved" ? "All changes saved" : saveState === "error" ? "Save failed" : editable ? "" : "Read only"}
+            </span>
+          </div>
+          <input style={{ ...field, fontSize: 18, fontWeight: 700 }} disabled={!editable} value={headline}
+            placeholder="Newsletter headline" onChange={(e) => setHeadline(e.target.value)} />
+
+          {sections.map((s, i) => (
+            <div key={s.id} style={{ display: "grid", gap: 8, padding: 12, borderRadius: 10, border: "1px solid var(--cardBorder)", background: "var(--inputBg)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <input style={{ ...field, fontWeight: 600 }} disabled={!editable} value={s.title}
+                  placeholder={`Section ${i + 1} heading`} onChange={(e) => patchSection(i, { title: e.target.value })} />
+                {editable && (
+                  <div style={{ display: "flex", gap: 2 }}>
+                    <Button kind="ghost" icon="arrow_upward" title="Move up" disabled={i === 0} onClick={() => moveSection(i, -1)} />
+                    <Button kind="ghost" icon="arrow_downward" title="Move down" disabled={i === sections.length - 1} onClick={() => moveSection(i, 1)} />
+                    <Button kind="ghost" icon="delete" title="Remove section" onClick={() => removeSection(i)} />
+                  </div>
+                )}
+              </div>
+              <RichTextEditor value={s.html} editable={editable} placeholder="Write this section…" onChange={(html) => patchSection(i, { html })} />
+            </div>
+          ))}
+
+          {editable && <div><Button kind="secondary" icon="add" onClick={addSection}>Add section</Button></div>}
+          {!sections.length && !editable && <div style={{ color: "var(--textMuted)", fontSize: 13 }}>This newsletter has no sections yet.</div>}
+        </div>
       </div>
-      <div style={{ display: "grid", gap: 12, alignContent: "start" }}>
-        <label style={{ display: "grid", gap: 4 }}><span style={eyebrow}>Highlights · one per line</span><textarea style={{ ...field, minHeight: 70 }} disabled={!editable} value={highlights} onChange={(e) => setHighlights(e.target.value)} /></label>
-        <label style={{ display: "grid", gap: 4 }}><span style={eyebrow}>Recipients · one per line</span><textarea style={{ ...field, minHeight: 70 }} disabled={!editable} value={recipients} onChange={(e) => setRecipients(e.target.value)} /></label>
-        {editable && <div><Button kind="primary" icon="save" onClick={save}>Save</Button></div>}
+
+      {wide && (
+        <div onMouseDown={startDrag} title="Drag to resize"
+          style={{ width: 16, alignSelf: "stretch", cursor: "col-resize", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <div style={{ width: 4, height: 48, borderRadius: 3, background: "var(--cardBorder)" }} />
+        </div>
+      )}
+
+      {/* Right — live preview (the secondary panels live under the ⋯ menu) */}
+      <div style={{ flex: wide ? 1 : "none", minWidth: 0, display: "grid", gap: 14, alignContent: "start" }}>
+        <PreviewPanel row={row} recipient={recipient} setRecipient={setRecipient} headline={headline} sections={sections} />
       </div>
+    </div>
+    {editable && <FloatingChat row={row} onSections={applyAiSections} />}
+    </>
+  );
+}
+
+/** Slide-over for the secondary panels, reached from the ⋯ menu so the builder
+ *  and preview get the full width. */
+function SettingsDrawer({ section, onClose, row, editable, canManage, addCollaborator, removeCollaborator, due, title }) {
+  if (!section) return null;
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.35)", zIndex: 60, display: "flex", justifyContent: "flex-end" }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: "min(460px, 94vw)", height: "100%", background: "var(--card)", borderLeft: "1px solid var(--cardBorder)", overflow: "auto", padding: 18, display: "grid", gap: 12, alignContent: "start" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <span style={{ fontSize: 15, fontWeight: 700, color: "var(--text)" }}>Newsletter settings</span>
+          <Button kind="ghost" icon="close" onClick={onClose} />
+        </div>
+        <Disclosure icon="group" label="Team" defaultOpen={section === "team"} hint={(row.collaborators?.length ?? 0) > 0 ? `${row.collaborators.length} invited` : "private to you"} testId="newsletter-team">
+          <TeamSection row={row} onAdd={addCollaborator} onRemove={removeCollaborator} canManage={canManage} />
+        </Disclosure>
+        <Disclosure icon="mail" label="Recipients" defaultOpen={section === "recipients"} hint={(row.recipients?.length ?? 0) > 0 ? `${row.recipients.length} address(es)` : "none yet"} testId="newsletter-recipients">
+          <RecipientsPanel row={row} editable={editable} />
+        </Disclosure>
+        <Disclosure icon="outbox" label="Send log" defaultOpen={section === "sendlog"} hint={(row.sendLog?.length ?? (row.sentAt ? 1 : 0)) > 0 ? `${row.sendLog?.length ?? 1} send(s)` : "not sent"} testId="newsletter-sendlog">
+          <SendLog row={row} />
+        </Disclosure>
+        <Disclosure icon="event_upcoming" label="Schedule info" defaultOpen={section === "schedule"} hint={due ? `Approval due ${new Date(`${due.date}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : undefined} testId="newsletter-schedule">
+          <div style={{ display: "grid", gap: 10, paddingTop: 12 }}>
+            {due && <div style={{ fontSize: 13, color: "var(--textMuted)" }}><Icon name="event" size={16} /> {due.label} · {due.detail}</div>}
+            <ApprovalSlot subjectType="newsletter" subjectId={row._id} title={title} canEdit={canManage} />
+          </div>
+        </Disclosure>
+      </div>
+    </div>
+  );
+}
+
+// ── AI chat — a detachable, floating assistant that keeps the report's context ──
+
+function AiChat({ row, onSections }) {
+  const chat = useAction(api.lpProfiles.chatNewsletter);
+  const [log, setLog] = useState(() => (row.content?.chat ?? []).map((m) => ({ role: m.role, text: m.text })));
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const scroller = useRef(null);
+  useEffect(() => { if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight; }, [log, busy]);
+
+  const send = async () => {
+    const message = input.trim();
+    if (!message || busy) return;
+    setInput("");
+    setLog((l) => [...l, { role: "user", text: message }]);
+    setBusy(true);
+    try {
+      const r = await chat({ id: row._id, message });
+      if (Array.isArray(r.sections)) onSections(r.sections);
+      setLog((l) => [...l, { role: "assistant", text: r.reply || "Done — I've updated the draft." }]);
+    } catch (e) {
+      setLog((l) => [...l, { role: "assistant", text: `Sorry — ${friendlyError(e)}` }]);
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, padding: 12, gap: 8 }}>
+      <div ref={scroller} style={{ flex: 1, overflow: "auto", display: "grid", gap: 8, paddingRight: 4, alignContent: "start" }}>
+        {log.length === 0 && (
+          <div style={{ color: "var(--textMuted)", fontSize: 12.5, lineHeight: 1.5 }}>
+            Ask me to add or rewrite sections — I know how this draft was made and the sources behind it.
+          </div>
+        )}
+        {log.map((m, i) => (
+          <div key={i} style={{ justifySelf: m.role === "user" ? "end" : "start", maxWidth: "90%",
+            background: m.role === "user" ? "var(--text)" : "var(--inputBg)", color: m.role === "user" ? "var(--card)" : "var(--text)",
+            padding: "7px 11px", borderRadius: 12, fontSize: 13, lineHeight: 1.45, whiteSpace: "pre-wrap" }}>{m.text}</div>
+        ))}
+        {busy && <div style={{ justifySelf: "start", color: "var(--textMuted)", fontSize: 12.5, fontStyle: "italic" }}>Thinking…</div>}
+      </div>
+      <div style={{ display: "flex", gap: 8 }}>
+        <textarea style={{ ...field, flex: 1, minHeight: 38, maxHeight: 120, resize: "vertical" }} value={input} placeholder="e.g. Add a risks section, or make the intro punchier"
+          onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
+        <Button kind="primary" icon="send" onClick={send} disabled={!input.trim() || busy}>Send</Button>
+      </div>
+    </div>
+  );
+}
+
+/** The floating assistant: a toggle button that opens a dockable chat panel.
+ *  Separate from the editor, but wired to the same report context. */
+function FloatingChat({ row, onSections }) {
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} title="AI assistant"
+        style={{ position: "fixed", right: 22, bottom: 22, zIndex: 55, height: 48, padding: "0 18px 0 16px", borderRadius: 26, border: "none", cursor: "pointer",
+          background: "var(--brand, #E86C00)", color: "#fff", display: "flex", alignItems: "center", gap: 8, fontFamily: "inherit", fontSize: 13.5, fontWeight: 700, boxShadow: "0 6px 18px rgba(0,0,0,0.28)" }}>
+        <Icon name="auto_awesome" size={18} /> AI assistant
+      </button>
+    );
+  }
+  return (
+    <div style={{ position: "fixed", right: 22, bottom: 22, zIndex: 55, width: "min(390px, 94vw)", height: "min(560px, 78vh)",
+      background: "var(--card)", border: "1px solid var(--cardBorder)", borderRadius: 14, boxShadow: "0 12px 34px rgba(0,0,0,0.32)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 8px 10px 14px", borderBottom: "1px solid var(--cardBorder)" }}>
+        <Icon name="auto_awesome" size={16} style={{ color: "var(--brand, #E86C00)" }} />
+        <span style={{ fontSize: 13, fontWeight: 700, color: "var(--text)", flex: 1 }}>AI assistant</span>
+        <Button kind="ghost" icon="close" title="Close" onClick={() => setOpen(false)} />
+      </div>
+      <AiChat row={row} onSections={onSections} />
+    </div>
+  );
+}
+
+// ── Live preview (right) ──────────────────────────────────────────────────────
+
+function DocPreview({ headline, sections }) {
+  return (
+    <div style={{ background: "#fff", color: "#1a1a1a", borderRadius: 8, border: "1px solid var(--cardBorder)", padding: "28px 32px", overflow: "auto", height: "min(52vh, 560px)", fontFamily: "Lato, system-ui, sans-serif", lineHeight: 1.6 }}>
+      <h1 style={{ fontSize: 24, fontWeight: 800, margin: "0 0 18px" }}>{headline || "Untitled newsletter"}</h1>
+      {sections.length === 0 && <p style={{ color: "#888" }}>Add a section on the left to see it here.</p>}
+      {sections.map((s) => (
+        <section key={s.id} style={{ marginBottom: 18 }}>
+          {s.title?.trim() && <h2 style={{ fontSize: 17, fontWeight: 700, margin: "0 0 6px" }}>{s.title}</h2>}
+          <div className="doc-body" style={{ fontSize: 14.5 }} dangerouslySetInnerHTML={{ __html: s.html || "" }} />
+        </section>
+      ))}
+      <style>{`.doc-body p{margin:0 0 10px}.doc-body ul,.doc-body ol{margin:0 0 10px;padding-left:22px}.doc-body a{color:#E86C00}`}</style>
+    </div>
+  );
+}
+
+function PreviewPanel({ row, recipient, setRecipient, headline, sections }) {
+  const [mode, setMode] = useState("text");
+  const preview = useQuery(api.lpProfiles.previewNewsletter, mode === "email" ? { id: row._id, email: recipient ?? undefined } : "skip");
+  const tab = (key, label) => (
+    <button type="button" onClick={() => setMode(key)} style={{ padding: "5px 12px", borderRadius: 7, cursor: "pointer", fontFamily: "inherit", fontSize: 12.5, fontWeight: 600,
+      border: "1px solid var(--cardBorder)", background: mode === key ? "var(--text)" : "var(--card)", color: mode === key ? "var(--card)" : "var(--text)" }}>{label}</button>
+  );
+  return (
+    <div style={{ ...hubCard, padding: 14, minWidth: 0, display: "grid", gap: 12 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <Icon name="preview" size={16} style={{ color: "var(--textMuted)" }} />
+        <span style={{ fontSize: 13, fontWeight: 700, color: "var(--text)", flex: 1 }}>Preview</span>
+        {tab("text", "Document")}
+        {tab("email", "Email")}
+      </div>
+      {mode === "text"
+        ? <DocPreview headline={headline} sections={sections} />
+        : <EmailPreview preview={preview} recipient={recipient} onRecipient={setRecipient} height="min(52vh, 560px)" />}
+      {mode === "email" && <div style={{ fontSize: 11.5, color: "var(--textMuted)" }}>The email preview shows the last saved version.</div>}
+    </div>
+  );
+}
+
+// ── Side panels (right) ───────────────────────────────────────────────────────
+
+function RecipientsPanel({ row, editable }) {
+  const update = useMutation(api.lpProfiles.updateNewsletter);
+  const [recipients, setRecipients] = useState((row.recipients ?? []).join("\n"));
+  useEffect(() => { setRecipients((row.recipients ?? []).join("\n")); }, [row._id]);
+  const save = guard("Save recipients", () => update({ id: row._id, recipients: recipients.split(/[\s,;]+/).filter(Boolean) }), "Recipients saved");
+  return (
+    <div style={{ display: "grid", gap: 8, paddingTop: 12 }}>
+      <span style={eyebrow}>Recipients · one per line</span>
+      <textarea style={{ ...field, minHeight: 80 }} disabled={!editable} value={recipients} placeholder="investor@example.com" onChange={(e) => setRecipients(e.target.value)} />
+      {editable && <div><Button kind="primary" icon="save" onClick={save}>Save recipients</Button></div>}
     </div>
   );
 }
@@ -58,7 +358,7 @@ function TeamSection({ row, onAdd, onRemove, canManage }) {
     catch (err) { toastError("Could not add", friendlyError(err)); }
   };
   return (
-    <div style={{ display: "grid", gap: 12, paddingTop: 12, maxWidth: 520 }}>
+    <div style={{ display: "grid", gap: 12, paddingTop: 12 }}>
       <div style={{ fontSize: 13, color: "var(--textMuted)" }}>
         Reports are private to their owner. Add team members to let them see and work on this report with you.
       </div>
@@ -67,11 +367,11 @@ function TeamSection({ row, onAdd, onRemove, canManage }) {
         <span style={{ color: "var(--text)", fontWeight: 600 }}>{row.owner || row.createdBy || "—"}</span>
         <span style={{ fontSize: 11.5, padding: "2px 8px", borderRadius: 10, background: "var(--inputBg)", color: "var(--textMuted)" }}>Owner</span>
       </div>
-      {collaborators.map((email) => (
-        <div key={email} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5 }}>
+      {collaborators.map((e) => (
+        <div key={e} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5 }}>
           <Icon name="person_outline" size={18} style={{ color: "var(--textMuted)" }} />
-          <span style={{ flex: 1, color: "var(--text)" }}>{email}</span>
-          {canManage && <Button kind="ghost" icon="close" onClick={async () => { try { await onRemove({ id: row._id, email }); toastSuccess("Removed"); } catch (e) { toastError("Could not remove", friendlyError(e)); } }}>Remove</Button>}
+          <span style={{ flex: 1, color: "var(--text)" }}>{e}</span>
+          {canManage && <Button kind="ghost" icon="close" onClick={async () => { try { await onRemove({ id: row._id, email: e }); toastSuccess("Removed"); } catch (err) { toastError("Could not remove", friendlyError(err)); } }}>Remove</Button>}
         </div>
       ))}
       {canManage && (
@@ -85,6 +385,31 @@ function TeamSection({ row, onAdd, onRemove, canManage }) {
   );
 }
 
+function SendLog({ row }) {
+  const log = [...(row.sendLog ?? [])];
+  if (!log.length && row.sentAt) log.push({ sentAt: row.sentAt, recipients: row.recipients ?? [], count: row.sentCount ?? (row.recipients?.length ?? 0) });
+  if (!log.length) return <div style={{ paddingTop: 12, color: "var(--textMuted)", fontSize: 13 }}>This newsletter has not been sent yet.</div>;
+  const fmt = (ts) => new Date(ts).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return (
+    <div style={{ display: "grid", gap: 10, paddingTop: 12 }}>
+      {log.slice().reverse().map((e, i) => (
+        <div key={i} style={{ padding: 12, borderRadius: 8, border: "1px solid var(--cardBorder)", background: "var(--inputBg)", display: "grid", gap: 6 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+            <Icon name="send" size={15} style={{ color: "var(--brand, #E86C00)" }} />
+            <span style={{ fontWeight: 600, color: "var(--text)" }}>{fmt(e.sentAt)}</span>
+            <span style={{ color: "var(--textMuted)" }}>· {e.count} recipient{e.count === 1 ? "" : "s"}</span>
+          </div>
+          {!!(e.recipients ?? []).length && (
+            <div style={{ fontSize: 12.5, color: "var(--textMuted)", wordBreak: "break-word" }}>{e.recipients.join(", ")}</div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── The tab ───────────────────────────────────────────────────────────────────
+
 export default function NewsletterTab({ period, canManage, canExport }) {
   const rows = useQuery(api.lpProfiles.listNewsletters, { period });
   const build = useMutation(api.lpProfiles.buildNewsletters);
@@ -96,24 +421,26 @@ export default function NewsletterTab({ period, canManage, canExport }) {
   const overview = useQuery(api.reportingCalendar.overview, {});
   const approvals = useApprovalMap("newsletter");
   const sendIt = useSend("newsletter");
+  const wide = useWide();
   const [openId, setOpenId] = useState(null);
   const [recipient, setRecipient] = useState(null);
   const [busy, setBusy] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [composing, setComposing] = useState(false);
+  const [drawer, setDrawer] = useState(null); // team | recipients | sendlog | schedule
 
-  const list = useMemo(() => [...(rows ?? [])].sort((a, b) => (a.content?.ventureName ?? "").localeCompare(b.content?.ventureName ?? "")), [rows]);
+  const list = useMemo(() => [...(rows ?? [])].sort((a, b) => (a.content?.ventureName ?? a.title ?? "").localeCompare(b.content?.ventureName ?? b.title ?? "")), [rows]);
   useEffect(() => { setOpenId(null); }, [period]);
   const row = list.find((r) => r._id === openId) ?? list[0] ?? null;
   useEffect(() => { setRecipient(null); }, [row?._id]);
-  const preview = useQuery(api.lpProfiles.previewNewsletter, row ? { id: row._id, email: recipient ?? undefined } : "skip");
   const approval = useQuery(api.approvals.getForSubject, row ? { subjectType: "newsletter", subjectId: row._id } : "skip");
   const status = reportStatus(row, approval);
-  const title = row ? (row.content?.headline || `${row.content?.ventureName} newsletter`) : "";
+  const title = row ? (row.content?.headline || row.title || `${row.content?.ventureName} newsletter`) : "";
   const step = useApprovalStep({ subjectType: "newsletter", subjectId: row?._id, title, approval, canManage });
   const approved = approval && ["approved", "scheduled"].includes(approval.status);
   const due = overview?.events?.find?.((e) => e.key === "newsletter_approval");
+  const editable = canManage && row?.status !== "sent";
 
   const doBuild = async () => {
     setBusy(true);
@@ -127,6 +454,7 @@ export default function NewsletterTab({ period, canManage, canExport }) {
     setBusy(true);
     try {
       const r = await createCustom({ period, title: newTitle.trim() });
+      await update({ id: r.id, sections: [{ id: uid(), title: "Introduction", html: "<p></p>" }] });
       setOpenId(r.id);
       setNewTitle("");
       setShowCreate(false);
@@ -135,18 +463,17 @@ export default function NewsletterTab({ period, canManage, canExport }) {
     finally { setBusy(false); }
   };
 
-  // Map a composer draft (sections) onto the newsletter content model.
-  const handleCompose = async (draft) => {
-    const sections = draft.sections ?? [];
-    if (!sections.length) { toastError("Nothing to save", "The draft has no sections."); return; }
-    const titleText = sections[0]?.title?.trim() || "New newsletter";
-    const headline = sections[0]?.title ?? "";
-    const story = sections.map((s) => s.body).filter(Boolean).join("\n\n");
-    const highlights = sections.map((s) => s.commentary).filter(Boolean);
+  // Map a composer draft (sections) onto the rich-text builder, keeping the
+  // creation prompt and sources so the AI chat has context afterwards.
+  const handleCompose = async (draft, meta) => {
+    const secs = draft.sections ?? [];
+    if (!secs.length) { toastError("Nothing to save", "The draft has no sections."); return; }
+    const titleText = secs[0]?.title?.trim() || "New newsletter";
+    const sections = secs.map((s, i) => ({ id: uid(), title: s.title?.trim() || `Section ${i + 1}`, html: composerSectionHtml(s) }));
     setBusy(true);
     try {
       const r = await createCustom({ period, title: titleText });
-      await update({ id: r.id, headline, story, highlights });
+      await update({ id: r.id, headline: titleText, sections, aiContext: { prompt: meta?.prompt, sourceText: meta?.sourceText, reportType: "newsletter" } });
       setOpenId(r.id);
       setComposing(false);
       toastSuccess("Newsletter drafted from repository");
@@ -185,15 +512,29 @@ export default function NewsletterTab({ period, canManage, canExport }) {
   return (
     <div style={{ display: "grid", gap: 14 }}>
       <Toolbar
-        left={<><ReportStatus status={status} /><span style={{ fontSize: 14, fontWeight: 600, color: "var(--text)" }}>{row?.title || row?.content?.ventureName}</span></>}
+        left={<>
+          <ReportStatus status={status} />
+          {list.length > 1 ? (
+            <select value={row._id} onChange={(e) => setOpenId(e.target.value)}
+              style={{ ...field, width: "auto", maxWidth: 280, fontWeight: 600 }}>
+              {list.map((r) => <option key={r._id} value={r._id}>{r.title || r.content?.ventureName || "Untitled"}</option>)}
+            </select>
+          ) : (
+            <span style={{ fontSize: 14, fontWeight: 600, color: "var(--text)" }}>{row?.title || row?.content?.ventureName}</span>
+          )}
+        </>}
         right={<>
           {step && <Button kind={approved ? "secondary" : "primary"} icon={step.icon} onClick={step.run} disabled={step.disabled} title={step.title}>{step.label}</Button>}
           {approved && canExport && row.status !== "sent" && (
             <Button kind="primary" icon="send" onClick={() => sendIt(row._id, title, row.recipients?.length ?? 0)} disabled={!row.recipients?.length}
-              title={row.recipients?.length ? "" : "Add recipients in Edit"}>Send now</Button>
+              title={row.recipients?.length ? "" : "Add recipients first"}>Send now</Button>
           )}
           {canManage && <Button kind="primary" icon="auto_awesome" onClick={() => setComposing(true)}>Compose</Button>}
           <MoreMenu items={[
+            { icon: "group", label: "Team", onClick: () => setDrawer("team") },
+            { icon: "mail", label: "Recipients", onClick: () => setDrawer("recipients") },
+            { icon: "outbox", label: "Send log", onClick: () => setDrawer("sendlog") },
+            { icon: "event_upcoming", label: "Schedule info", onClick: () => setDrawer("schedule") },
             { icon: "add", label: "Blank newsletter", onClick: () => setShowCreate(true), hidden: !canManage },
             { icon: "groups", label: "Build one per company", onClick: doBuild, hidden: !canManage, disabled: busy },
             { icon: "delete", label: "Delete this newsletter", danger: true, hidden: !canManage || row?.status === "sent",
@@ -212,45 +553,11 @@ export default function NewsletterTab({ period, canManage, canExport }) {
         </div>
       )}
 
-      <Disclosure icon="list" label={`Newsletters (${list.length})`} hint="select a newsletter to edit" defaultOpen={false} testId="newsletter-companies">
-        <div style={{ ...hubCard, overflow: "hidden", marginTop: 12 }}>
-          <div style={{ maxHeight: "min(56vh, 600px)", overflow: "auto" }}>
-            {list.map((r) => {
-              const s = reportStatus(r, approvals.get(String(r._id)));
-              const active = r._id === row?._id;
-              return (
-                <button key={r._id} type="button" onClick={() => setOpenId(r._id)}
-                  style={{ display: "flex", width: "100%", alignItems: "center", gap: 8, padding: "11px 14px", border: "none", borderBottom: "1px solid var(--cardBorder)",
-                    borderLeft: `3px solid ${active ? "var(--text)" : "transparent"}`, background: active ? "var(--inputBg)" : "none", cursor: "pointer", fontFamily: "inherit", textAlign: "left", color: "var(--text)" }}>
-                  <span style={{ flex: 1, fontSize: 13.5, fontWeight: active ? 600 : 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.title || r.content?.ventureName}</span>
-                  <StatusChip status={s} label={SHORT[s] ?? s} tone={TONE[s] ?? "neutral"} />
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </Disclosure>
+      <Workspace key={row._id + "::" + (row.status === "sent" ? "sent" : "edit")}
+        row={row} editable={editable} recipient={recipient} setRecipient={setRecipient} wide={wide} />
 
-      <Disclosure icon="preview" label="Preview" hint={row?.title || row?.content?.ventureName || "select a newsletter first"} defaultOpen={false} testId="newsletter-preview">
-        <div style={{ ...hubCard, padding: 16, minWidth: 0, marginTop: 12 }}>
-          <EmailPreview preview={preview} recipient={recipient} onRecipient={setRecipient} height="min(50vh, 540px)" />
-        </div>
-      </Disclosure>
-
-      <Disclosure icon="group" label="Team" hint={(row.collaborators?.length ?? 0) > 0 ? `${row.collaborators.length} invited` : "private to you"} testId="newsletter-team">
-        <TeamSection row={row} onAdd={addCollaborator} onRemove={removeCollaborator} canManage={canManage} />
-      </Disclosure>
-
-      <Disclosure icon="edit_note" label="Edit" hint="headline · story · recipients" testId="newsletter-edit">
-        <EditForm key={row._id + (row.updatedAt ?? "")} row={row} editable={canManage && row.status !== "sent"} />
-      </Disclosure>
-
-      <Disclosure icon="event_upcoming" label="Schedule info" hint={due ? `Approval due ${new Date(`${due.date}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : undefined} testId="newsletter-schedule">
-        <div style={{ display: "grid", gap: 10, paddingTop: 12 }}>
-          {due && <div style={{ fontSize: 13, color: "var(--textMuted)" }}><Icon name="event" size={16} /> {due.label} · {due.detail}</div>}
-          <ApprovalSlot subjectType="newsletter" subjectId={row._id} title={title} canEdit={canManage} />
-        </div>
-      </Disclosure>
+      <SettingsDrawer section={drawer} onClose={() => setDrawer(null)} row={row} editable={editable} canManage={canManage}
+        addCollaborator={addCollaborator} removeCollaborator={removeCollaborator} due={due} title={title} />
     </div>
   );
 }

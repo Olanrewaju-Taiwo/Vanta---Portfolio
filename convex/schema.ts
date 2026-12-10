@@ -1667,6 +1667,12 @@ export default defineSchema({
     updatedAt:  v.optional(v.number()),
     sentAt:     v.optional(v.number()),
     sentCount:  v.optional(v.number()),
+    /** A record of every time this newsletter was sent: when, to whom, how many. */
+    sendLog:    v.optional(v.array(v.object({
+      sentAt:     v.number(),
+      recipients: v.array(v.string()),
+      count:      v.number(),
+    }))),
   })
     .index("by_period", ["period"])
     .index("by_venture_period", ["ventureId", "period"]),

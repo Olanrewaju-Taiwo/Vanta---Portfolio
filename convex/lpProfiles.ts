@@ -12,8 +12,8 @@
  * delivery uses (reportSend.ts), per recipient. Nothing here sends; sending
  * is gated on approval in reportSend.ts.
  */
-import { action, mutation, query, type QueryCtx } from "./_generated/server";
-import { api } from "./_generated/api";
+import { action, internalMutation, internalQuery, mutation, query, type QueryCtx } from "./_generated/server";
+import { api, internal } from "./_generated/api";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requirePermission } from "./authz";
@@ -26,8 +26,10 @@ import {
   parseRecipients,
   renderLpEmail,
   renderNewsletterEmail,
+  sanitizeHtml,
   type LpDraftContent,
   type NewsletterContent,
+  type NewsletterSection,
   type Recipient,
 } from "./lpReportsLib";
 import { isPeriod } from "./reportPacksLib";
@@ -320,7 +322,9 @@ export const updateNewsletter = mutation({
     headline: v.optional(v.string()),
     story: v.optional(v.string()),
     highlights: v.optional(v.array(v.string())),
+    sections: v.optional(v.array(v.object({ id: v.string(), title: v.optional(v.string()), html: v.string() }))),
     recipients: v.optional(v.array(v.string())),
+    aiContext: v.optional(v.object({ prompt: v.optional(v.string()), sourceText: v.optional(v.string()), reportType: v.optional(v.string()) })),
   },
   handler: async (ctx, args) => {
     await requirePermission(ctx, "reports.manage");
@@ -331,6 +335,12 @@ export const updateNewsletter = mutation({
     if (args.headline !== undefined) content.headline = args.headline.trim() || content.headline;
     if (args.story !== undefined) content.story = args.story;
     if (args.highlights !== undefined) content.highlights = args.highlights.map((h) => h.trim()).filter(Boolean);
+    if (args.sections !== undefined) {
+      content.sections = args.sections.map((s): NewsletterSection => ({ id: s.id, title: s.title?.trim() || undefined, html: sanitizeHtml(s.html) }));
+    }
+    if (args.aiContext !== undefined) {
+      content.aiContext = { ...(content.aiContext ?? {}), ...args.aiContext, sourceText: (args.aiContext.sourceText ?? content.aiContext?.sourceText)?.slice(0, 24000) };
+    }
     const patch: Partial<Doc<"newsletters">> = { content, updatedAt: Date.now() };
     if (args.recipients !== undefined) {
       const { valid, invalid } = parseRecipients(args.recipients);
@@ -392,6 +402,79 @@ export const createCustomNewsletter = mutation({
       createdAt: Date.now(),
     });
     return { id };
+  },
+});
+
+// ── Newsletter AI chat (add / revise sections) ───────────────────────────────
+
+export const _getNewsletterForChat = internalQuery({
+  args: { id: v.id("newsletters") },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.manage");
+    const n = await ctx.db.get(args.id);
+    if (!n) throw new Error("Newsletter not found.");
+    const c = (n.content ?? {}) as NewsletterContent;
+    return { aiContext: c.aiContext ?? null, sections: (c.sections ?? []) as NewsletterSection[], chat: c.chat ?? [], status: n.status };
+  },
+});
+
+export const _applyNewsletterChat = internalMutation({
+  args: {
+    id: v.id("newsletters"),
+    sections: v.array(v.object({ id: v.string(), title: v.optional(v.string()), html: v.string() })),
+    userMessage: v.string(),
+    reply: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const n = await ctx.db.get(args.id);
+    if (!n) throw new Error("Newsletter not found.");
+    if (n.status === "sent") throw new Error("This newsletter has been sent and can no longer be edited.");
+    const content = { ...(n.content as NewsletterContent) };
+    content.sections = args.sections.map((s): NewsletterSection => ({ id: s.id, title: s.title?.trim() || undefined, html: sanitizeHtml(s.html) }));
+    const now = Date.now();
+    content.chat = [...(content.chat ?? []), { role: "user" as const, text: args.userMessage, at: now }, { role: "assistant" as const, text: args.reply, at: now + 1 }];
+    await ctx.db.patch(args.id, { content, updatedAt: now });
+    await reopenForEdit(ctx, "newsletter", String(args.id), "Newsletter edited with AI");
+  },
+});
+
+/** Chat with the AI to add or revise newsletter sections. It sees how the draft
+ *  was created (the original prompt and source), the current sections and the
+ *  recent conversation, and returns the full updated section list. */
+export const chatNewsletter = action({
+  args: { id: v.id("newsletters"), message: v.string() },
+  handler: async (ctx, args): Promise<{ sections: NewsletterSection[]; reply: string }> => {
+    const { id: model } = await ctx.runQuery(api.reportAi.resolveModel, {});
+    const nl = await ctx.runQuery(internal.lpProfiles._getNewsletterForChat, { id: args.id });
+    if (nl.status === "sent") throw new Error("This newsletter has been sent and can no longer be edited.");
+    const info = nl.aiContext ?? {};
+    const current = nl.sections ?? [];
+    const history = (nl.chat ?? []).slice(-8).map((m) => `${m.role === "user" ? "User" : "You"}: ${m.text}`).join("\n");
+
+    const system = [
+      `You are helping edit a company newsletter for Trium Limited, a venture capital firm.`,
+      `Trium's style: British English, plain and direct, no hype.`,
+      `You are given the current draft as sections (each with id, title, html). The user will ask you to add new sections or revise existing ones.`,
+      `Return JSON: { "sections": [ { "id", "title", "html" } ], "reply": "a one or two sentence note to the user" }.`,
+      `Rules: return the COMPLETE updated list of sections, in order — not only the ones you changed. Keep the id of any section you revise; use a new short id like "s-123" for a new section. Ground facts in the source material and invent nothing. html must be simple inline HTML only: <p>, <strong>, <em>, <u>, <ul>/<ol>/<li>, <h3>, <a href>. No scripts, styles, classes or images.`,
+      info.prompt ? `How this newsletter was first requested: ${info.prompt}` : "",
+      info.sourceText ? `Source material it was drafted from (ground facts here):\n${String(info.sourceText).slice(0, 16000)}` : "",
+      history ? `Recent conversation:\n${history}` : "",
+      `Current sections (JSON):\n${JSON.stringify(current)}`,
+    ].filter(Boolean).join("\n\n");
+
+    const parsed = await draftReportJson(system, args.message, 12000, model);
+    const rawSections = Array.isArray(parsed.sections) ? parsed.sections : [];
+    const sections: NewsletterSection[] = rawSections
+      .map((s: { id?: unknown; title?: unknown; html?: unknown }, i: number): NewsletterSection => ({
+        id: String(s?.id || `s-${Date.now()}-${i}`),
+        title: typeof s?.title === "string" ? s.title : undefined,
+        html: sanitizeHtml(String(s?.html ?? "")),
+      }))
+      .filter((s) => s.html.trim() || (s.title && s.title.trim()));
+    const reply = typeof parsed.reply === "string" && parsed.reply.trim() ? parsed.reply.trim() : "Done — I've updated the draft.";
+    await ctx.runMutation(internal.lpProfiles._applyNewsletterChat, { id: args.id, sections, userMessage: args.message, reply });
+    return { sections, reply };
   },
 });
 

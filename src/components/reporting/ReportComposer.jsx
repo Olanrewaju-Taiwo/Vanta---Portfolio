@@ -228,7 +228,7 @@ export default function ReportComposer({ reportType = "newsletter", onDraft, onC
             <span style={{ flex: 1 }} />
             <button type="button" style={btn("ghost")} onClick={() => setDraft(null)}><Icon name="arrow_back" size={16} /> Back to sources</button>
             <button type="button" style={btn("ghost")} disabled={busy} onClick={generate}><Icon name="refresh" size={16} /> Regenerate</button>
-            {onDraft && <button type="button" style={btn("primary")} onClick={() => onDraft(draft)}><Icon name="check" size={16} /> Use this draft</button>}
+            {onDraft && <button type="button" style={btn("primary")} onClick={() => onDraft(draft, { prompt, sourceText })}><Icon name="check" size={16} /> Use this draft</button>}
           </div>
           {(draft.sections ?? []).length === 0 && (
             <div style={{ color: "var(--textMuted)", fontSize: 13 }}>The model returned no sections. Try a more specific prompt.</div>

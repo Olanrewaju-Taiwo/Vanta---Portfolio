@@ -99,7 +99,10 @@ export default function PackTab({ type, period, canManage, canExport }) {
     if (!sections.length) { toastError("Nothing to save", "The draft has no sections."); return; }
     setBusy(true);
     try {
-      const r = await createFromDraft({ type, period, title: `${LABEL[type]} — ${periodLabel(period)}`, sections });
+      // Pass only the fields the mutation validates — the composer also carries a
+      // `key`, which Convex rejects as an extra field (the handler derives its own).
+      const clean = sections.map(({ title, body, commentary }) => ({ title, body, commentary }));
+      const r = await createFromDraft({ type, period, title: `${LABEL[type]} — ${periodLabel(period)}`, sections: clean });
       setPickedId(r.id);
       setComposing(false);
       toastSuccess(`${LABEL[type]} drafted from repository`);
