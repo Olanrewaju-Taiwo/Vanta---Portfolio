@@ -18,6 +18,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requirePermission } from "./authz";
 import { canApproverView, canSeeReportRow, reportActor } from "./approvals";
+import { REPORT_MODELS } from "./reportAi";
 import { callerEmail } from "./lib_crud";
 import { reopenForEdit } from "./approvals";
 import {
@@ -468,9 +469,10 @@ export const _applyNewsletterChat = internalMutation({
  *  was created (the original prompt and source), the current sections and the
  *  recent conversation, and returns the full updated section list. */
 export const chatNewsletter = action({
-  args: { id: v.id("newsletters"), message: v.string() },
+  args: { id: v.id("newsletters"), message: v.string(), model: v.optional(v.string()) },
   handler: async (ctx, args): Promise<{ sections: NewsletterSection[]; reply: string }> => {
-    const { id: model } = await ctx.runQuery(api.reportAi.resolveModel, {});
+    const resolved = await ctx.runQuery(api.reportAi.resolveModel, {});
+    const model = args.model && REPORT_MODELS.some((m) => m.id === args.model) ? args.model : resolved.id;
     const nl = await ctx.runQuery(internal.lpProfiles._getNewsletterForChat, { id: args.id });
     if (nl.status === "sent") throw new Error("This newsletter has been sent and can no longer be edited.");
     const info = nl.aiContext ?? {};
@@ -688,11 +690,13 @@ export const generateReportContent = action({
     prompt: v.string(),
     context: v.optional(v.string()),
     attachmentText: v.optional(v.string()),
+    model: v.optional(v.string()),
   },
   handler: async (ctx, args): Promise<{
     sections: Array<{ key: string; title: string; body: string; commentary?: string }>;
   }> => {
-    const { id: model } = await ctx.runQuery(api.reportAi.resolveModel, {});
+    const resolved = await ctx.runQuery(api.reportAi.resolveModel, {});
+    const model = args.model && REPORT_MODELS.some((m) => m.id === args.model) ? args.model : resolved.id;
     const typeLabels: Record<string, string> = {
       mpr: "Monthly Portfolio Review",
       board: "Board pack",

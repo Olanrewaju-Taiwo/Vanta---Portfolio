@@ -55,6 +55,10 @@ export default function ReportComposer({ reportType = "newsletter", onDraft, onC
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [draft, setDraft] = useState(null);          // { sections: [...] }
+  const models = useQuery(api.reportAi.catalog) ?? [];
+  const resolved = useQuery(api.reportAi.resolveModel);
+  const [model, setModel] = useState(null);
+  const activeModel = model ?? resolved?.id ?? null;
 
   const items = useQuery(api.fileRepo.items, folderId ? { folderId } : "skip");
   const sourceText = useQuery(api.fileRepo.sourceText, Object.keys(selected).length ? { itemIds: Object.keys(selected) } : "skip");
@@ -107,6 +111,7 @@ export default function ReportComposer({ reportType = "newsletter", onDraft, onC
         reportType,
         prompt: prompt.trim(),
         attachmentText: sourceText || undefined,
+        ...(activeModel ? { model: activeModel } : {}),
       });
       setDraft(result);
       toastSuccess("Draft ready — edit below");
@@ -210,10 +215,17 @@ export default function ReportComposer({ reportType = "newsletter", onDraft, onC
             <div style={{ ...eyebrow, marginBottom: 8 }}>2 · What should the report say?</div>
             <textarea style={{ ...field, minHeight: 100 }} value={prompt} onChange={(e) => setPrompt(e.target.value)}
               placeholder={`Describe the ${TYPE_LABEL[reportType] ?? "report"} to draft from the selected sources — the angle, what to emphasise, the audience.`} />
-            <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 12 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 12, flexWrap: "wrap" }}>
               <button type="button" style={btn("primary")} disabled={busy} onClick={generate}>
                 <Icon name="auto_awesome" size={16} /> {busy ? "Drafting…" : "Generate draft"}
               </button>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }} title="Pick the AI model for this draft">
+                <Icon name="tune" size={15} style={{ color: "var(--textMuted)" }} />
+                <select value={activeModel ?? ""} onChange={(e) => setModel(e.target.value)}
+                  style={{ height: 34, borderRadius: 6, border: "1px solid var(--cardBorder)", background: "var(--card)", color: "var(--text)", fontSize: 13, fontFamily: "inherit", padding: "0 8px" }}>
+                  {models.map((m) => <option key={m.id} value={m.id} title={m.tagline}>{m.alias}</option>)}
+                </select>
+              </span>
               <span style={{ fontSize: 12.5, color: "var(--textMuted)" }}>
                 {selectedList.length} source{selectedList.length !== 1 ? "s" : ""} selected
               </span>

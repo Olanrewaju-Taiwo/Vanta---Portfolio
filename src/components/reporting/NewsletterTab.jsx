@@ -181,7 +181,8 @@ function Workspace({ row, editable, recipient, setRecipient, wide }) {
         <PreviewPanel row={row} recipient={recipient} setRecipient={setRecipient} headline={headline} sections={sections} />
       </div>
     </div>
-    {editable && <FloatingChat row={row} onSections={applyAiSections} />}
+    {editable && <FloatingChat row={row} onSections={applyAiSections} reportType="Newsletter"
+      reportName={headline || row.content?.headline || row.title || row.content?.ventureName} />}
     </>
   );
 }
@@ -219,7 +220,7 @@ function SettingsDrawer({ section, onClose, row, editable, canManage, addCollabo
 
 // ── AI chat — a detachable, floating assistant that keeps the report's context ──
 
-function AiChat({ row, onSections }) {
+function AiChat({ row, onSections, model }) {
   const chat = useAction(api.lpProfiles.chatNewsletter);
   const [log, setLog] = useState(() => (row.content?.chat ?? []).map((m) => ({ role: m.role, text: m.text })));
   const [input, setInput] = useState("");
@@ -234,7 +235,7 @@ function AiChat({ row, onSections }) {
     setLog((l) => [...l, { role: "user", text: message }]);
     setBusy(true);
     try {
-      const r = await chat({ id: row._id, message });
+      const r = await chat({ id: row._id, message, ...(model ? { model } : {}) });
       if (Array.isArray(r.sections)) onSections(r.sections);
       setLog((l) => [...l, { role: "assistant", text: r.reply || "Done — I've updated the draft." }]);
     } catch (e) {
@@ -267,12 +268,20 @@ function AiChat({ row, onSections }) {
 }
 
 /** The floating assistant: a toggle button that opens a dockable chat panel.
- *  Separate from the editor, but wired to the same report context. */
-function FloatingChat({ row, onSections }) {
+ *  Separate from the editor, but wired to the same report context. The header
+ *  names the report type and report it is editing, so chats never blur across
+ *  reports, and carries a per-message model picker. */
+function FloatingChat({ row, onSections, reportType = "Newsletter", reportName }) {
   const [open, setOpen] = useState(false);
+  const models = useQuery(api.reportAi.catalog) ?? [];
+  const resolved = useQuery(api.reportAi.resolveModel);
+  const [model, setModel] = useState(null);
+  const activeModel = model ?? resolved?.id ?? null;
+  const name = (reportName || "").trim() || "Untitled";
+
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} title="AI assistant"
+      <button type="button" onClick={() => setOpen(true)} title={`AI assistant · ${reportType}`}
         style={{ position: "fixed", right: 22, bottom: 22, zIndex: 55, height: 48, padding: "0 18px 0 16px", borderRadius: 26, border: "none", cursor: "pointer",
           background: "var(--brand, #E86C00)", color: "#fff", display: "flex", alignItems: "center", gap: 8, fontFamily: "inherit", fontSize: 13.5, fontWeight: 700, boxShadow: "0 6px 18px rgba(0,0,0,0.28)" }}>
         <Icon name="auto_awesome" size={18} /> AI assistant
@@ -284,10 +293,23 @@ function FloatingChat({ row, onSections }) {
       background: "var(--card)", border: "1px solid var(--cardBorder)", borderRadius: 14, boxShadow: "0 12px 34px rgba(0,0,0,0.32)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 8px 10px 14px", borderBottom: "1px solid var(--cardBorder)" }}>
         <Icon name="auto_awesome" size={16} style={{ color: "var(--brand, #E86C00)" }} />
-        <span style={{ fontSize: 13, fontWeight: 700, color: "var(--text)", flex: 1 }}>AI assistant</span>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: "0.04em", textTransform: "uppercase", color: "#fff", background: "var(--brand, #E86C00)", borderRadius: 5, padding: "1px 6px" }}>{reportType}</span>
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--text)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={name}>{name}</span>
+          </div>
+        </div>
         <Button kind="ghost" icon="close" title="Close" onClick={() => setOpen(false)} />
       </div>
-      <AiChat row={row} onSections={onSections} />
+      <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 14px", borderBottom: "1px solid var(--cardBorder)", background: "var(--inputBg)" }}>
+        <Icon name="tune" size={13} style={{ color: "var(--textMuted)" }} />
+        <span style={{ fontSize: 11, color: "var(--textMuted)" }}>Model</span>
+        <select value={activeModel ?? ""} onChange={(e) => setModel(e.target.value)}
+          style={{ flex: 1, minWidth: 0, height: 26, borderRadius: 6, border: "1px solid var(--cardBorder)", background: "var(--card)", color: "var(--text)", fontSize: 12, fontFamily: "inherit", padding: "0 6px" }}>
+          {models.map((m) => <option key={m.id} value={m.id} title={m.tagline}>{m.alias}</option>)}
+        </select>
+      </div>
+      <AiChat row={row} onSections={onSections} model={activeModel} />
     </div>
   );
 }
