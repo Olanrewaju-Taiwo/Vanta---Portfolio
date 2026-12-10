@@ -25,7 +25,7 @@ import {
   periodLabel, reportStatus, useApprovalStep,
 } from "./ui.jsx";
 import StatusChip from "../StatusChip.jsx";
-import { NewsletterDoc, TemplatePicker, DEFAULT_TEMPLATE } from "./newsletterTemplates.jsx";
+import { NewsletterDoc, TemplatePicker, DEFAULT_TEMPLATE, templateName } from "./newsletterTemplates.jsx";
 import TransferDialog from "./TransferDialog.jsx";
 
 const field = { width: "100%", padding: "8px 10px", borderRadius: 6, border: "1px solid var(--cardBorder)", background: "var(--card)", color: "var(--text)", fontFamily: "inherit", fontSize: 13.5, boxSizing: "border-box" };
@@ -341,12 +341,6 @@ function TemplatePanel({ value, onChange }) {
       {open && <TemplatePicker value={value} onChange={onChange} />}
     </div>
   );
-}
-
-function templateName(id) {
-  // Avoids importing the whole list here; the picker is the source of truth.
-  const names = { letter: "The Letter", digest: "The Digest", brief: "The Brief", dispatch: "The Dispatch", tearsheet: "The Tearsheet" };
-  return names[id] ?? "The Letter";
 }
 
 function PreviewPanel({ row, recipient, setRecipient, headline, sections, template }) {
