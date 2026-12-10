@@ -435,36 +435,81 @@ export const removeNewsletterCollaborator = mutation({
  *   REPORT_AI_BASE_URL  endpoint base, default NVIDIA integrate API
  *   REPORT_AI_MODEL     model id, default a Llama 3.3 70B
  */
-async function callReportAI(system: string, user: string, maxTokens: number, model: string): Promise<string> {
+async function callReportAI(system: string, user: string, maxTokens: number, model: string): Promise<{ text: string; truncated: boolean }> {
   const apiKey = process.env.REPORT_AI_KEY;
   if (!apiKey) {
-    throw new Error("Report generation is not configured. Set REPORT_AI_KEY (and optionally REPORT_AI_BASE_URL) in the Convex environment.");
+    throw new Error("Report drafting isn't set up yet — an administrator needs to add the report AI key.");
   }
   const baseUrl = (process.env.REPORT_AI_BASE_URL || "https://integrate.api.nvidia.com/v1").replace(/\/+$/, "");
-  const res = await fetch(`${baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({
+
+  const send = async (jsonMode: boolean) => {
+    const body: Record<string, unknown> = {
       model,
       messages: [{ role: "system", content: system }, { role: "user", content: user }],
       temperature: 0.4,
       max_tokens: maxTokens,
-    }),
-  });
+    };
+    // JSON mode forces a valid object and sharply cuts the model's hidden
+    // "thinking", which is what was eating the length budget and truncating
+    // the draft. Not every model supports it, so we retry without it on a 400.
+    if (jsonMode) body.response_format = { type: "json_object" };
+    return fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify(body),
+    });
+  };
+
+  let res = await send(true);
+  if (!res.ok && (res.status === 400 || res.status === 422)) res = await send(false);
   if (!res.ok) {
-    const detail = await res.text().catch(() => "");
-    throw new Error(`Report AI request failed (${res.status}). ${detail.slice(0, 300)}`);
+    if (res.status === 401 || res.status === 403) throw new Error("The report AI key was rejected — an administrator should check it.");
+    if (res.status === 429) throw new Error("The report AI is busy right now. Give it a moment and try again.");
+    throw new Error("The report AI couldn't be reached just now. Please try again shortly.");
   }
   const data = await res.json();
-  const text = data?.choices?.[0]?.message?.content;
-  if (typeof text !== "string" || !text.trim()) throw new Error("Report AI returned an empty response.");
-  return text;
+  const choice = data?.choices?.[0];
+  const text = choice?.message?.content;
+  const truncated = choice?.finish_reason === "length";
+  if (typeof text !== "string" || !text.trim()) throw new Error("The report AI returned an empty draft. Please try again.");
+  return { text, truncated };
 }
 
-function extractJson(text: string): Record<string, unknown> {
-  const match = text.match(/\{[\s\S]*\}/);
-  if (!match) throw new Error("Could not parse the AI response as JSON.");
-  return JSON.parse(match[0]);
+/** Pull a JSON object out of the model's reply, tolerating markdown fences,
+ *  stray "thinking" blocks, and trailing prose. Returns null if none is found. */
+function extractJson(text: string): Record<string, unknown> | null {
+  let t = (text || "").trim();
+  t = t.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fence) t = fence[1].trim();
+  const tryParse = (s: string): Record<string, unknown> | null => {
+    try { const v = JSON.parse(s); return v && typeof v === "object" ? v as Record<string, unknown> : null; } catch { return null; }
+  };
+  const whole = tryParse(t);
+  if (whole) return whole;
+  const start = t.indexOf("{");
+  if (start === -1) return null;
+  const body = t.slice(start);
+  const fromStart = tryParse(body);
+  if (fromStart) return fromStart;
+  const end = body.lastIndexOf("}");
+  if (end > 0) { const trimmed = tryParse(body.slice(0, end + 1)); if (trimmed) return trimmed; }
+  return null;
+}
+
+/** Draft JSON with one retry. The model's thinking length varies, so a reply
+ *  that came back truncated or unreadable often succeeds on a second try; we
+ *  keep a valid-but-partial draft as a fallback rather than failing outright. */
+async function draftReportJson(system: string, user: string, maxTokens: number, model: string): Promise<Record<string, unknown>> {
+  let partial: Record<string, unknown> | null = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const { text, truncated } = await callReportAI(system, user, maxTokens, model);
+    const parsed = extractJson(text);
+    if (parsed && !truncated) return parsed;
+    if (parsed) partial = parsed;
+  }
+  if (partial) return partial;
+  throw new Error("The draft ran longer than the model could finish. Try a shorter prompt or fewer source files — or pick the quicker ‘Zippy’ model — and generate again.");
 }
 
 export const generateNewsletterContent = action({
@@ -488,8 +533,7 @@ export const generateNewsletterContent = action({
       `Respond with only the JSON object — no prose, no markdown fences.`,
     ].filter(Boolean).join("\n");
 
-    const text = await callReportAI(system, args.prompt, 4000, model);
-    const parsed = extractJson(text);
+    const parsed = await draftReportJson(system, args.prompt, 6000, model);
     return {
       headline: typeof parsed.headline === "string" ? parsed.headline : "",
       story: typeof parsed.story === "string" ? parsed.story : "",
@@ -532,8 +576,7 @@ export const generateReportContent = action({
       `Respond with only the JSON object — no prose, no markdown fences.`,
     ].filter(Boolean).join("\n");
 
-    const text = await callReportAI(system, args.prompt, 8000, model);
-    const parsed = extractJson(text);
+    const parsed = await draftReportJson(system, args.prompt, 12000, model);
     const sections = Array.isArray(parsed.sections) ? parsed.sections : [];
     return {
       sections: sections.map((s: { key?: string; title?: string; body?: string; commentary?: string }) => ({

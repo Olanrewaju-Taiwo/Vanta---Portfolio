@@ -110,7 +110,7 @@ export default function ReportComposer({ reportType = "newsletter", onDraft, onC
       });
       setDraft(result);
       toastSuccess("Draft ready — edit below");
-    } catch (err) { toastError("Generation failed", friendlyError(err)); }
+    } catch (err) { toastError("Couldn't create the draft", friendlyError(err)); }
     finally { setBusy(false); }
   };
 
