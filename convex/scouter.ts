@@ -63,6 +63,50 @@ async function callScoutAI<T = any>(opts: {
   return (opts.schema ? extractScoutJson(text) : text) as T;
 }
 
+/** True when live web search is wired up for screening. */
+function scoutResearchKey(): string | null {
+  return process.env.open_router_web_search ?? process.env.OPEN_ROUTER_WEB_SEARCH ?? null;
+}
+
+// Screening with live web search via OpenRouter's web plugin (Exa). Low volume
+// (a couple of runs a day), so search cost stays small. Returns the model's JSON
+// plus the URLs it cited.
+async function callScoutResearch<T = any>(opts: {
+  system: string; user: string; schema?: Record<string, unknown>; maxTokens?: number; temperature?: number; maxResults?: number;
+}): Promise<{ output: T; sources: string[] }> {
+  const apiKey = scoutResearchKey();
+  if (!apiKey) throw new Error("OpenRouter web search is not configured (open_router_web_search is not set).");
+  const model = process.env.SCOUT_RESEARCH_MODEL ?? "openai/gpt-4o-mini";
+  const system = opts.schema
+    ? `${opts.system}\n\nReturn ONLY valid JSON matching this schema — no prose, no markdown fences:\n${JSON.stringify(opts.schema)}`
+    : opts.system;
+  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+      "HTTP-Referer": "https://trium.ng",
+      "X-Title": "Vanta Scouter",
+    },
+    body: JSON.stringify({
+      model,
+      temperature: opts.temperature ?? 0.4,
+      max_tokens: opts.maxTokens ?? 24000,
+      plugins: [{ id: "web", max_results: opts.maxResults ?? 5 }],
+      messages: [{ role: "system", content: system }, { role: "user", content: opts.user }],
+    }),
+  });
+  if (!res.ok) throw new Error(`OpenRouter web search failed: ${res.status} ${(await res.text()).slice(0, 300)}`);
+  const data = await res.json();
+  const msg = data?.choices?.[0]?.message ?? {};
+  const sources: string[] = [];
+  for (const a of msg.annotations ?? []) {
+    if (a?.type === "url_citation" && a.url_citation?.url) sources.push(a.url_citation.url);
+  }
+  const text = msg.content ?? "";
+  return { output: (opts.schema ? extractScoutJson(text) : text) as T, sources };
+}
+
 // ── Route definitions ────────────────────────────────────────────────────────
 
 const ROUTES = ["emerging_tech", "nigerian_regulatory", "global"] as const;
@@ -891,15 +935,32 @@ export const executeScreen = internalAction({
 
       const system = `You are a venture scout for Trium Limited, a Nigerian venture studio. Review scraped articles/signals and develop the most promising ones into full venture opportunity submissions. Each idea needs ALL 10 fields filled substantively. The valueDrivers field should contain 1-5 items from: ${VALUE_DRIVERS.join(", ")}. The category must be one of: ${SECTORS.join(", ")}. Find 3-8 distinct, viable ideas. For each idea, cite the source URLs.`;
 
-      const output = await callScoutAI<{ ideas?: any[] }>({
-        system,
-        user: `Recent signals from curated sources:\n\n${articleContext}\n\n---\n\n${searchPrompt}`,
-        schema: IDEA_SCHEMA,
-        maxTokens: 24000,
-        temperature: 0.5,
-      });
-
-      const ideas = output.ideas ?? [];
+      // Prefer live web search (OpenRouter) when configured, so screening can
+      // validate and enrich ideas against the open web; otherwise reason over the
+      // scraped signals with NVIDIA. Either way, fall back to NVIDIA on failure.
+      const noSearchUser = `Recent signals from curated sources:\n\n${articleContext}\n\n---\n\n${searchPrompt}`;
+      let ideas: any[] = [];
+      let webSources: string[] = [];
+      try {
+        if (scoutResearchKey()) {
+          const r = await callScoutResearch<{ ideas?: any[] }>({
+            system,
+            user: `${noSearchUser}\n\nSearch the web to validate and enrich the most promising ideas, and cite the source URLs you used.`,
+            schema: IDEA_SCHEMA,
+            maxTokens: 24000,
+            temperature: 0.5,
+            maxResults: 6,
+          });
+          ideas = r.output.ideas ?? [];
+          webSources = r.sources;
+        } else {
+          const o = await callScoutAI<{ ideas?: any[] }>({ system, user: noSearchUser, schema: IDEA_SCHEMA, maxTokens: 24000, temperature: 0.5 });
+          ideas = o.ideas ?? [];
+        }
+      } catch {
+        const o = await callScoutAI<{ ideas?: any[] }>({ system, user: noSearchUser, schema: IDEA_SCHEMA, maxTokens: 24000, temperature: 0.5 });
+        ideas = o.ideas ?? [];
+      }
       let saved = 0;
 
       for (const raw of ideas) {
@@ -915,7 +976,7 @@ export const executeScreen = internalAction({
           goToMarket: truncate(raw.goToMarket, 2000),
           valueDrivers: (raw.valueDrivers ?? []).filter((v: string) => VALUE_DRIVERS.includes(v)).slice(0, 5),
           monetization: truncate(raw.monetization, 2000),
-          sourceUrls: (raw.sourceUrls ?? []).slice(0, 15),
+          sourceUrls: (raw.sourceUrls ?? []).concat(webSources).slice(0, 15),
           prelimStatus: "pending" as const,
           queueStatus: "scouter_queue" as const,
           createdAt: Date.now(),
