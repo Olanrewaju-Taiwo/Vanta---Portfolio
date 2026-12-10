@@ -396,6 +396,126 @@ export const setNewsletterTemplate = mutation({
   },
 });
 
+// ── Transfer a report to another type ─────────────────────────────────────────
+
+function stripHtml(html: string): string {
+  return String(html || "")
+    .replace(/<\/(p|div|li|h[1-6])>/gi, "\n")
+    .replace(/<li[^>]*>/gi, "• ")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/** Flattens any report to a title + plain-text body the AI can restructure. */
+export const _reportSourceText = internalQuery({
+  args: { sourceType: v.string(), sourceId: v.string() },
+  handler: async (ctx, args): Promise<{ title: string; period?: string; text: string } | null> => {
+    if (args.sourceType === "newsletter") {
+      const n = await ctx.db.get(args.sourceId as Id<"newsletters">);
+      if (!n) return null;
+      const c = (n.content ?? {}) as NewsletterContent;
+      const title = c.headline || n.title || "Newsletter";
+      const parts = (c.sections ?? []).map((s) => `## ${s.title ?? ""}\n${stripHtml(s.html ?? "")}`.trim());
+      if (!parts.length && c.story) parts.push(stripHtml(c.story));
+      return { title, period: n.period, text: `# ${title}\n\n${parts.join("\n\n")}`.trim() };
+    }
+    if (args.sourceType === "mpr" || args.sourceType === "board") {
+      const p = await ctx.db.get(args.sourceId as Id<"reportPacks">);
+      if (!p) return null;
+      const title = p.title || (p.type === "board" ? "Board pack" : "MPR");
+      const parts = (p.slides ?? []).map((s) => {
+        const bits = [`## ${s.title ?? ""}`, s.body ?? ""];
+        if (s.commentary) bits.push(`_Commentary:_ ${s.commentary}`);
+        return bits.filter(Boolean).join("\n").trim();
+      });
+      return { title, period: p.period, text: `# ${title}\n\n${parts.join("\n\n")}`.trim() };
+    }
+    if (args.sourceType === "lp_report") {
+      const d = await ctx.db.get(args.sourceId as Id<"lpReportDrafts">);
+      if (!d) return null;
+      const c = (d.content ?? {}) as { subject?: string; intro?: string; sections?: { label?: string; items?: { title?: string; body?: string; text?: string }[] }[] };
+      const title = c.subject || `${d.investorName} — LP report`;
+      const parts = (c.sections ?? []).map((s) => {
+        const lines = (s.items ?? []).map((it) => [it.title, it.body ?? it.text].filter(Boolean).join(" — ")).filter(Boolean);
+        return `## ${s.label ?? ""}\n${lines.join("\n")}`.trim();
+      });
+      return { title, period: d.period, text: `# ${title}\n\n${c.intro ?? ""}\n\n${parts.join("\n\n")}`.trim() };
+    }
+    return null;
+  },
+});
+
+const TRANSFER_SOURCE = v.union(v.literal("newsletter"), v.literal("mpr"), v.literal("board"), v.literal("lp_report"));
+const TRANSFER_TARGET = v.union(v.literal("newsletter"), v.literal("mpr"), v.literal("board"));
+
+/**
+ * Rewrites one report's words into the shape of another type — a newsletter's
+ * sections become an MPR's, a board pack becomes a newsletter, and so on. The
+ * AI restructures; it does not invent facts beyond the source. A brand-new
+ * draft is created of the target type, owned by the caller; the source is left
+ * untouched. LP reports are a source only — they are bound to an investor and a
+ * fixed set of sections, so they cannot be a transfer target.
+ */
+export const transferReport = action({
+  args: {
+    sourceType: TRANSFER_SOURCE,
+    sourceId: v.string(),
+    targetType: TRANSFER_TARGET,
+    model: v.optional(v.string()),
+  },
+  handler: async (ctx, args): Promise<{ targetType: string; id: string; title: string }> => {
+    if (args.sourceType === args.targetType) throw new Error("Pick a different type to transfer to.");
+    const src = await ctx.runQuery(internal.lpProfiles._reportSourceText, { sourceType: args.sourceType, sourceId: args.sourceId });
+    if (!src) throw new Error("The report to transfer could not be found.");
+    if (!src.text.replace(/^#.*$/gm, "").trim()) throw new Error("This report has no content to transfer yet.");
+
+    const resolved = await ctx.runQuery(api.reportAi.resolveModel, {});
+    const model = args.model && REPORT_MODELS.some((m) => m.id === args.model) ? args.model : resolved.id;
+    const targetLabel = { newsletter: "company newsletter", mpr: "Monthly Portfolio Review", board: "board pack" }[args.targetType];
+    const sourceLabel = { newsletter: "company newsletter", mpr: "Monthly Portfolio Review", board: "board pack", lp_report: "LP report" }[args.sourceType];
+
+    const system = [
+      `You are a report editor at Trium Limited, a venture capital firm.`,
+      `Restructure an existing ${sourceLabel} into a ${targetLabel}.`,
+      `Keep every fact and figure from the source — do not invent new ones — but re-order, re-group and re-voice the content so it reads as a native ${targetLabel}.`,
+      `Trium's style: British English, plain and direct, no hype.`,
+      args.targetType === "newsletter"
+        ? `Return JSON { "sections": [ { "title": string, "html": string } ] }. Each html is a short run of <p>, <ul>/<li> and <strong> only.`
+        : `Return JSON { "sections": [ { "title": string, "body": string, "commentary": string } ] }. body is prose; commentary is a short editor's note and may be "".`,
+    ].join("\n");
+
+    const parsed = await draftReportJson(system, src.text, 12000, model);
+    const raw = Array.isArray(parsed.sections) ? parsed.sections : [];
+    if (!raw.length) throw new Error("The model returned no sections. Try again, or a different model.");
+    const title = `${src.title} (${args.targetType === "newsletter" ? "newsletter" : args.targetType === "board" ? "board" : "MPR"})`;
+
+    if (args.targetType === "newsletter") {
+      const { id } = await ctx.runMutation(api.lpProfiles.createCustomNewsletter, { period: src.period ?? new Date().toISOString().slice(0, 7), title });
+      const sections = raw.map((s: { title?: string; html?: string; body?: string }, i: number) => ({
+        id: `s-${Date.now()}-${i}`,
+        title: (s.title ?? "").trim() || undefined,
+        html: (s.html ?? (s.body ? `<p>${String(s.body).replace(/\n{2,}/g, "</p><p>")}</p>` : "")).trim(),
+      }));
+      await ctx.runMutation(api.lpProfiles.updateNewsletter, { id, headline: src.title, sections });
+      return { targetType: "newsletter", id: String(id), title };
+    }
+
+    const { id } = await ctx.runMutation(api.reportPacks.createPackFromDraft, {
+      type: args.targetType,
+      period: src.period ?? new Date().toISOString().slice(0, 7),
+      title,
+      sections: raw.map((s: { title?: string; body?: string; commentary?: string; html?: string }) => ({
+        title: (s.title ?? "").trim() || undefined,
+        body: (s.body ?? (s.html ? stripHtml(s.html) : "")).trim() || undefined,
+        commentary: (s.commentary ?? "").trim() || undefined,
+      })),
+    });
+    return { targetType: args.targetType, id: String(id), title };
+  },
+});
+
 export const previewNewsletter = query({
   args: { id: v.id("newsletters"), email: v.optional(v.string()) },
   handler: async (ctx, args) => {

@@ -26,6 +26,7 @@ import {
 } from "./ui.jsx";
 import StatusChip from "../StatusChip.jsx";
 import { NewsletterDoc, TemplatePicker, DEFAULT_TEMPLATE } from "./newsletterTemplates.jsx";
+import TransferDialog from "./TransferDialog.jsx";
 
 const field = { width: "100%", padding: "8px 10px", borderRadius: 6, border: "1px solid var(--cardBorder)", background: "var(--card)", color: "var(--text)", fontFamily: "inherit", fontSize: 13.5, boxSizing: "border-box" };
 const SHORT = { none: "—", draft: "Draft", pending: "Pending", approved: "Approved", scheduled: "Scheduled", sent: "Sent", rejected: "Rejected", final: "Final" };
@@ -528,6 +529,7 @@ export default function NewsletterTab({ period, canManage, canExport }) {
   const [newTitle, setNewTitle] = useState("");
   const [composing, setComposing] = useState(false);
   const [drawer, setDrawer] = useState(null); // team | recipients | sendlog | schedule
+  const [transferOpen, setTransferOpen] = useState(false);
 
   const list = useMemo(() => [...(rows ?? [])].sort((a, b) => (a.content?.ventureName ?? a.title ?? "").localeCompare(b.content?.ventureName ?? b.title ?? "")), [rows]);
   useEffect(() => { setOpenId(null); }, [period]);
@@ -641,6 +643,7 @@ export default function NewsletterTab({ period, canManage, canExport }) {
             { icon: "mail", label: "Recipients", onClick: () => setDrawer("recipients") },
             { icon: "outbox", label: "Send log", onClick: () => setDrawer("sendlog") },
             { icon: "event_upcoming", label: "Schedule info", onClick: () => setDrawer("schedule") },
+            { icon: "sync_alt", label: "Transfer to…", onClick: () => setTransferOpen(true), hidden: !canManage || row?.status === "sent" },
             { icon: "add", label: "Blank newsletter", onClick: () => setShowCreate(true), hidden: !canManage },
             { icon: "groups", label: "Build one per company", onClick: doBuild, hidden: !canManage, disabled: busy },
             { icon: "delete", label: "Delete this newsletter", danger: true, hidden: !canManage || row?.status === "sent",
@@ -664,6 +667,10 @@ export default function NewsletterTab({ period, canManage, canExport }) {
 
       <SettingsDrawer section={drawer} onClose={() => setDrawer(null)} row={row} editable={editable} canManage={canManage}
         addCollaborator={addCollaborator} removeCollaborator={removeCollaborator} due={due} title={title} />
+
+      {transferOpen && row && (
+        <TransferDialog sourceType="newsletter" sourceId={row._id} sourceLabel="this newsletter" period={period} onClose={() => setTransferOpen(false)} />
+      )}
     </div>
   );
 }

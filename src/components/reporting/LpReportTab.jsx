@@ -19,6 +19,7 @@ import {
   Button, Chip, Disclosure, Empty, Icon, MoreMenu, ReportStatus, ReportTeamDrawer, STATUS_DOT, Toolbar, hubCard, eyebrow,
   periodLabel, reportStatus, useApprovalStep,
 } from "./ui.jsx";
+import TransferDialog from "./TransferDialog.jsx";
 
 const field = { width: "100%", padding: "8px 10px", borderRadius: 6, border: "1px solid var(--cardBorder)", background: "var(--card)", color: "var(--text)", fontFamily: "inherit", fontSize: 13.5, boxSizing: "border-box" };
 
@@ -146,6 +147,7 @@ export default function LpReportTab({ period, canManage, canExport }) {
   const approvals = useApprovalMap("lp_report");
   const sendIt = useSend("lp_report");
   const [teamOpen, setTeamOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
 
   const lps = useMemo(() => (entries ?? []).filter((e) => e.profile && e.profile.active !== false), [entries]);
   const [selected, setSelected] = useState(null);
@@ -238,6 +240,7 @@ export default function LpReportTab({ period, canManage, canExport }) {
                 { icon: "send", label: "Submit all selected", onClick: submitAll, hidden: !canManage },
                 { icon: "refresh", label: "Rebuild selected drafts", onClick: () => buildFor(selectedLps), hidden: !canManage, disabled: busy },
                 { icon: "group", label: "Team", onClick: () => setTeamOpen(true), hidden: !draft },
+                { icon: "sync_alt", label: "Transfer to…", onClick: () => setTransferOpen(true), hidden: !canManage || !draft },
                 { icon: "edit_square", label: "Free-form composer", onClick: () => navigate("/lp-reports") },
                 { icon: "groups", label: "Manage LPs", onClick: () => navigate("/lp-profiles") },
                 { icon: "delete", label: "Delete this draft", danger: true, hidden: !canManage || !draft || draft.status === "sent",
@@ -284,6 +287,10 @@ export default function LpReportTab({ period, canManage, canExport }) {
           onAdd={(email) => addCollab({ id: draft._id, email })}
           onRemove={(email) => removeCollab({ id: draft._id, email })}
           onClose={() => setTeamOpen(false)} />
+      )}
+
+      {transferOpen && draft && (
+        <TransferDialog sourceType="lp_report" sourceId={draft._id} sourceLabel="this LP report" period={period} onClose={() => setTransferOpen(false)} />
       )}
     </div>
   );

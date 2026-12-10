@@ -23,6 +23,7 @@ import {
   Button, Disclosure, Empty, Icon, MoreMenu, ReportStatus, ReportTeamDrawer, Segmented, Toolbar, hubCard, eyebrow,
   periodLabel, reportStatus, useApprovalStep,
 } from "./ui.jsx";
+import TransferDialog from "./TransferDialog.jsx";
 
 const LABEL = { mpr: "MPR", board: "Board pack" };
 
@@ -89,6 +90,7 @@ export default function PackTab({ type, period, canManage, canExport }) {
   const removeCollab = useMutation(api.reportPacks.removePackCollaborator);
 
   const [teamOpen, setTeamOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
   const [view, setView] = useState("doc");
   const [pickedId, setPickedId] = useState(null);
   const [customize, setCustomize] = useState(false);
@@ -160,6 +162,7 @@ export default function PackTab({ type, period, canManage, canExport }) {
       { icon: "auto_awesome", label: "Compose new version", onClick: () => setComposing(true), hidden: !canManage || !current },
       { icon: "group", label: "Team", onClick: () => setTeamOpen(true), hidden: !current },
       { icon: "edit_document", label: "Full editor (ratings, comments)", onClick: () => setFullEditor(true), hidden: !current },
+      { icon: "sync_alt", label: "Transfer to…", onClick: () => setTransferOpen(true), hidden: !canManage || !current },
       { icon: "history", label: showVersions ? "Hide versions" : "Versions", onClick: () => setShowVersions((v) => !v), hidden: !versions.length },
       { icon: "verified", label: "Mark final", onClick: doFinalize, hidden: !canManage || !current || current.status === "final", disabled: !signedOff },
       { icon: "style", label: "House template", onClick: () => navigate("/reporting/settings?tab=templates") },
@@ -246,6 +249,10 @@ export default function PackTab({ type, period, canManage, canExport }) {
           onAdd={(email) => addCollab({ id: pack._id, email })}
           onRemove={(email) => removeCollab({ id: pack._id, email })}
           onClose={() => setTeamOpen(false)} />
+      )}
+
+      {transferOpen && current && (
+        <TransferDialog sourceType={type} sourceId={current._id} sourceLabel={type === "board" ? "this board pack" : "this MPR"} period={period} onClose={() => setTransferOpen(false)} />
       )}
     </div>
   );
