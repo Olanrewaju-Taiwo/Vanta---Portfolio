@@ -204,6 +204,8 @@ export type NewsletterContent = {
   aiContext?: { prompt?: string; sourceText?: string; reportType?: string };
   /** The running AI conversation used to build and refine the draft. */
   chat?: { role: "user" | "assistant"; text: string; at: number }[];
+  /** The visual template id the preview and export lay the sections out with. */
+  template?: string;
 };
 
 /**

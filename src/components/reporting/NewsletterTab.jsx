@@ -25,6 +25,7 @@ import {
   periodLabel, reportStatus, useApprovalStep,
 } from "./ui.jsx";
 import StatusChip from "../StatusChip.jsx";
+import { NewsletterDoc, TemplatePicker, DEFAULT_TEMPLATE } from "./newsletterTemplates.jsx";
 
 const field = { width: "100%", padding: "8px 10px", borderRadius: 6, border: "1px solid var(--cardBorder)", background: "var(--card)", color: "var(--text)", fontFamily: "inherit", fontSize: 13.5, boxSizing: "border-box" };
 const SHORT = { none: "—", draft: "Draft", pending: "Pending", approved: "Approved", scheduled: "Scheduled", sent: "Sent", rejected: "Rejected", final: "Final" };
@@ -68,9 +69,15 @@ function useWide(px = 920) {
 
 function Workspace({ row, editable, recipient, setRecipient, wide }) {
   const update = useMutation(api.lpProfiles.updateNewsletter);
+  const saveTemplate = useMutation(api.lpProfiles.setNewsletterTemplate);
   const c = row.content ?? {};
   const [headline, setHeadline] = useState(c.headline ?? "");
   const [sections, setSections] = useState(() => toSections(c));
+  const [template, setTemplate] = useState(c.template || DEFAULT_TEMPLATE);
+  const chooseTemplate = (id) => {
+    setTemplate(id);
+    saveTemplate({ id: row._id, template: id }).catch((e) => toastError("Could not switch template", friendlyError(e)));
+  };
   const [saveState, setSaveState] = useState("idle"); // idle | saving | saved | error
   const savedSig = useRef(JSON.stringify({ headline: c.headline ?? "", sections }));
 
@@ -176,9 +183,10 @@ function Workspace({ row, editable, recipient, setRecipient, wide }) {
         </div>
       )}
 
-      {/* Right — live preview (the secondary panels live under the ⋯ menu) */}
+      {/* Right — template picker over the live preview (panels live under ⋯) */}
       <div style={{ flex: wide ? 1 : "none", minWidth: 0, display: "grid", gap: 14, alignContent: "start" }}>
-        <PreviewPanel row={row} recipient={recipient} setRecipient={setRecipient} headline={headline} sections={sections} />
+        {editable && <TemplatePanel value={template} onChange={chooseTemplate} />}
+        <PreviewPanel row={row} recipient={recipient} setRecipient={setRecipient} headline={headline} sections={sections} template={template} />
       </div>
     </div>
     {editable && <FloatingChat row={row} onSections={applyAiSections} reportType="Newsletter"
@@ -316,23 +324,31 @@ function FloatingChat({ row, onSections, reportType = "Newsletter", reportName }
 
 // ── Live preview (right) ──────────────────────────────────────────────────────
 
-function DocPreview({ headline, sections }) {
+/** The template gallery, collapsible so it never crowds the preview. */
+function TemplatePanel({ value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const current = templateName(value);
   return (
-    <div style={{ background: "#fff", color: "#1a1a1a", borderRadius: 8, border: "1px solid var(--cardBorder)", padding: "28px 32px", overflow: "auto", height: "min(52vh, 560px)", fontFamily: "Lato, system-ui, sans-serif", lineHeight: 1.6 }}>
-      <h1 style={{ fontSize: 24, fontWeight: 800, margin: "0 0 18px" }}>{headline || "Untitled newsletter"}</h1>
-      {sections.length === 0 && <p style={{ color: "#888" }}>Add a section on the left to see it here.</p>}
-      {sections.map((s) => (
-        <section key={s.id} style={{ marginBottom: 18 }}>
-          {s.title?.trim() && <h2 style={{ fontSize: 17, fontWeight: 700, margin: "0 0 6px" }}>{s.title}</h2>}
-          <div className="doc-body" style={{ fontSize: 14.5 }} dangerouslySetInnerHTML={{ __html: s.html || "" }} />
-        </section>
-      ))}
-      <style>{`.doc-body p{margin:0 0 10px}.doc-body ul,.doc-body ol{margin:0 0 10px;padding-left:22px}.doc-body a{color:#E86C00}`}</style>
+    <div style={{ ...hubCard, padding: 14, minWidth: 0, display: "grid", gap: open ? 12 : 0 }}>
+      <button type="button" onClick={() => setOpen((o) => !o)}
+        style={{ display: "flex", alignItems: "center", gap: 8, background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: "inherit", width: "100%" }}>
+        <Icon name="dashboard_customize" size={16} style={{ color: "var(--textMuted)" }} />
+        <span style={{ fontSize: 13, fontWeight: 700, color: "var(--text)" }}>Template</span>
+        <span style={{ fontSize: 12.5, color: "var(--textMuted)", marginLeft: "auto" }}>{current}</span>
+        <Icon name={open ? "expand_less" : "expand_more"} size={18} style={{ color: "var(--textMuted)" }} />
+      </button>
+      {open && <TemplatePicker value={value} onChange={onChange} />}
     </div>
   );
 }
 
-function PreviewPanel({ row, recipient, setRecipient, headline, sections }) {
+function templateName(id) {
+  // Avoids importing the whole list here; the picker is the source of truth.
+  const names = { letter: "The Letter", digest: "The Digest", brief: "The Brief", dispatch: "The Dispatch", tearsheet: "The Tearsheet" };
+  return names[id] ?? "The Letter";
+}
+
+function PreviewPanel({ row, recipient, setRecipient, headline, sections, template }) {
   const [mode, setMode] = useState("text");
   const preview = useQuery(api.lpProfiles.previewNewsletter, mode === "email" ? { id: row._id, email: recipient ?? undefined } : "skip");
   const tab = (key, label) => (
@@ -348,7 +364,7 @@ function PreviewPanel({ row, recipient, setRecipient, headline, sections }) {
         {tab("email", "Email")}
       </div>
       {mode === "text"
-        ? <DocPreview headline={headline} sections={sections} />
+        ? <NewsletterDoc headline={headline} sections={sections} template={template} />
         : <EmailPreview preview={preview} recipient={recipient} onRecipient={setRecipient} height="min(52vh, 560px)" />}
       {mode === "email" && <div style={{ fontSize: 11.5, color: "var(--textMuted)" }}>The email preview shows the last saved version.</div>}
     </div>

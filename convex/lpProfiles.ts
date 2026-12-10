@@ -379,6 +379,23 @@ export const updateNewsletter = mutation({
   },
 });
 
+/**
+ * The visual template is presentation, not content: switching it changes how
+ * the same words are laid out, so it must not send an approved newsletter back
+ * for review. Stored on content.template, separate from updateNewsletter.
+ */
+export const setNewsletterTemplate = mutation({
+  args: { id: v.id("newsletters"), template: v.string() },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.manage");
+    const n = await ctx.db.get(args.id);
+    if (!n) throw new Error("Newsletter not found.");
+    if (n.status === "sent") throw new Error("This newsletter has been sent and can no longer be edited.");
+    const content = { ...(n.content as NewsletterContent), template: args.template };
+    await ctx.db.patch(args.id, { content, updatedAt: Date.now() });
+  },
+});
+
 export const previewNewsletter = query({
   args: { id: v.id("newsletters"), email: v.optional(v.string()) },
   handler: async (ctx, args) => {
