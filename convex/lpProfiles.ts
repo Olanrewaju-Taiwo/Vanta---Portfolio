@@ -16,7 +16,8 @@ import { action, internalMutation, internalQuery, mutation, query, type QueryCtx
 import { api, internal } from "./_generated/api";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { requirePermission } from "./authz";
+import { memberHasPermission, requirePermission } from "./authz";
+import { canApproverView } from "./approvals";
 import { callerEmail } from "./lib_crud";
 import { reopenForEdit } from "./approvals";
 import {
@@ -303,16 +304,35 @@ export const buildNewsletters = mutation({
 export const listNewsletters = query({
   args: { period: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "reports.view");
+    const member = await requirePermission(ctx, "reports.view");
     const me = await callerEmail(ctx);
     const rows = args.period
       ? await ctx.db.query("newsletters").withIndex("by_period", (q) => q.eq("period", args.period!)).collect()
       : await ctx.db.query("newsletters").order("desc").take(200);
-    // Each user has a clean slate: they see only reports they own or were
-    // invited to collaborate on.
-    const mine = rows.filter((r) => r.owner === me || (r.collaborators ?? []).includes(me));
-    return mine.sort((a, b) => b.period.localeCompare(a.period) ||
+    // Each user has a clean slate: they see reports they own or were invited to.
+    // An approver also sees a report once it has been submitted for approval, so
+    // they can judge it in context.
+    const actor = { email: me, isSuperAdmin: member?.role === "superAdmin", canManage: memberHasPermission(member, "reports.manage") };
+    const visible = [];
+    for (const r of rows) {
+      if (r.owner === me || (r.collaborators ?? []).includes(me)) visible.push(r);
+      else if (await canApproverView(ctx, "newsletter", String(r._id), actor)) visible.push(r);
+    }
+    return visible.sort((a, b) => b.period.localeCompare(a.period) ||
       String((a.content as NewsletterContent)?.ventureName ?? "").localeCompare(String((b.content as NewsletterContent)?.ventureName ?? "")));
+  },
+});
+
+/** Contacts for the recipient picker — name + primary email, by search term.
+ *  Gated on reports.manage so report creators can use it without contacts.view. */
+export const recipientContacts = query({
+  args: { term: v.string() },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.manage");
+    const term = args.term.trim();
+    if (!term) return [];
+    const rows = await ctx.db.query("contacts").withSearchIndex("search_name", (q) => q.search("name", term)).take(20);
+    return rows.filter((r) => r.primaryEmail).map((r) => ({ name: r.name, email: r.primaryEmail as string, org: r.orgName ?? "" }));
   },
 });
 

@@ -337,6 +337,28 @@ export async function assertApproved(ctx: QueryCtx | MutationCtx, subjectType: S
 }
 
 /**
+ * May this actor view a report they do not own, because they are one of its
+ * approvers? True only once the report has been submitted for approval at least
+ * once (so drafts stay private to the creator), and only for someone named in
+ * the review chain — or anyone with reports.manage when the step is open to any
+ * approver. Visibility survives a later reopen-to-draft so an approver can keep
+ * following a report they have already started reviewing.
+ */
+export async function canApproverView(
+  ctx: QueryCtx | MutationCtx,
+  subjectType: SubjectType,
+  subjectId: string,
+  actor: { email: string; isSuperAdmin: boolean; canManage: boolean },
+): Promise<boolean> {
+  const a = await findForSubject(ctx, subjectType, subjectId);
+  if (!a || !a.submittedBy) return false;
+  const me = norm(actor.email);
+  return a.steps.some((s) =>
+    s.approverEmail === ANY_APPROVER ? (actor.canManage || actor.isSuperAdmin) : norm(s.approverEmail) === me,
+  );
+}
+
+/**
  * Content changed after it was submitted or approved: send it back to draft
  * so the change is reviewed. No-op when there is no approval or it is a draft.
  * Throws for an item already sent.

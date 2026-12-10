@@ -335,16 +335,77 @@ function PreviewPanel({ row, recipient, setRecipient, headline, sections }) {
 
 // ── Side panels (right) ───────────────────────────────────────────────────────
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 function RecipientsPanel({ row, editable }) {
   const update = useMutation(api.lpProfiles.updateNewsletter);
-  const [recipients, setRecipients] = useState((row.recipients ?? []).join("\n"));
-  useEffect(() => { setRecipients((row.recipients ?? []).join("\n")); }, [row._id]);
-  const save = guard("Save recipients", () => update({ id: row._id, recipients: recipients.split(/[\s,;]+/).filter(Boolean) }), "Recipients saved");
+  const [list, setList] = useState(() => [...(row.recipients ?? [])]);
+  const [term, setTerm] = useState("");
+  useEffect(() => { setList([...(row.recipients ?? [])]); }, [row._id]);
+  // Only managers can edit recipients, and only they may call the search.
+  const results = useQuery(api.lpProfiles.recipientContacts,
+    editable && term.trim().length >= 2 ? { term: term.trim() } : "skip") ?? [];
+  const dirty = JSON.stringify(list) !== JSON.stringify(row.recipients ?? []);
+
+  const add = (email) => {
+    const e = String(email).trim().toLowerCase();
+    if (!e || !EMAIL_RE.test(e)) return false;
+    if (!list.includes(e)) setList((xs) => [...xs, e]);
+    return true;
+  };
+  const remove = (email) => setList((xs) => xs.filter((e) => e !== email));
+  const save = guard("Save recipients", () => update({ id: row._id, recipients: list }), "Recipients saved");
+  const typedEmail = EMAIL_RE.test(term.trim());
+  const shown = results.filter((c) => !list.includes(c.email.toLowerCase()));
+
   return (
-    <div style={{ display: "grid", gap: 8, paddingTop: 12 }}>
-      <span style={eyebrow}>Recipients · one per line</span>
-      <textarea style={{ ...field, minHeight: 80 }} disabled={!editable} value={recipients} placeholder="investor@example.com" onChange={(e) => setRecipients(e.target.value)} />
-      {editable && <div><Button kind="primary" icon="save" onClick={save}>Save recipients</Button></div>}
+    <div style={{ display: "grid", gap: 10, paddingTop: 12 }}>
+      <span style={eyebrow}>Recipients</span>
+      {list.length === 0 && (
+        <div style={{ fontSize: 12.5, color: "var(--textMuted)" }}>
+          No recipients yet. The newsletter goes only to contacts added here, and your approver signs off on this list.
+        </div>
+      )}
+      {list.length > 0 && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          {list.map((e) => (
+            <span key={e} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 6px 4px 10px", borderRadius: 14, background: "var(--inputBg)", border: "1px solid var(--cardBorder)", fontSize: 12.5, color: "var(--text)" }}>
+              {e}
+              {editable && <button type="button" onClick={() => remove(e)} title="Remove" style={{ border: "none", background: "none", cursor: "pointer", color: "var(--textMuted)", display: "flex", padding: 0 }}><Icon name="close" size={14} /></button>}
+            </span>
+          ))}
+        </div>
+      )}
+      {editable && (
+        <div style={{ position: "relative" }}>
+          <input style={field} value={term} placeholder="Search contacts or type an email…"
+            onChange={(e) => setTerm(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (add(term)) setTerm(""); } }} />
+          {term.trim().length >= 2 && (shown.length > 0 || typedEmail) && (
+            <div style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 5, marginTop: 4, background: "var(--card)", border: "1px solid var(--cardBorder)", borderRadius: 8, boxShadow: "0 8px 22px rgba(0,0,0,0.20)", maxHeight: 220, overflow: "auto" }}>
+              {shown.map((c) => (
+                <button key={c.email} type="button" onClick={() => { add(c.email); setTerm(""); }}
+                  style={{ display: "flex", flexDirection: "column", width: "100%", textAlign: "left", gap: 1, padding: "8px 12px", border: "none", borderBottom: "1px solid var(--cardBorder)", background: "none", cursor: "pointer", color: "var(--text)", fontFamily: "inherit" }}>
+                  <span style={{ fontSize: 13, fontWeight: 600 }}>{c.name}{c.org ? ` · ${c.org}` : ""}</span>
+                  <span style={{ fontSize: 12, color: "var(--textMuted)" }}>{c.email}</span>
+                </button>
+              ))}
+              {typedEmail && !list.includes(term.trim().toLowerCase()) && (
+                <button type="button" onClick={() => { if (add(term)) setTerm(""); }}
+                  style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left", padding: "8px 12px", border: "none", background: "none", cursor: "pointer", color: "var(--text)", fontFamily: "inherit", fontSize: 13 }}>
+                  <Icon name="add" size={15} /> Add “{term.trim().toLowerCase()}”
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {editable && dirty && (
+        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          <Button kind="primary" icon="save" onClick={save}>Save recipients</Button>
+          <span style={{ fontSize: 11.5, color: "var(--textMuted)" }}>Changing recipients sends the newsletter back for approval.</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -524,7 +585,14 @@ export default function NewsletterTab({ period, canManage, canExport }) {
           )}
         </>}
         right={<>
-          {step && <Button kind={approved ? "secondary" : "primary"} icon={step.icon} onClick={step.run} disabled={step.disabled} title={step.title}>{step.label}</Button>}
+          {step && (() => {
+            // You cannot request approval until recipients are chosen: the approver
+            // signs off on the recipient list as part of the approval.
+            const needsRecipients = step.icon === "send" && !row.recipients?.length;
+            return <Button kind={approved ? "secondary" : "primary"} icon={step.icon} onClick={step.run}
+              disabled={step.disabled || needsRecipients}
+              title={needsRecipients ? "Add recipients (⋯ → Recipients) before requesting approval" : step.title}>{step.label}</Button>;
+          })()}
           {approved && canExport && row.status !== "sent" && (
             <Button kind="primary" icon="send" onClick={() => sendIt(row._id, title, row.recipients?.length ?? 0)} disabled={!row.recipients?.length}
               title={row.recipients?.length ? "" : "Add recipients first"}>Send now</Button>
