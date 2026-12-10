@@ -276,6 +276,9 @@ export default function App() {
   const { dark, toggle } = useTheme();
   const bp              = useBreakpoint();
   const isMobile        = bp === "mobile";
+  // Mirrors the rail's collapsed state so the top sub-page strip can step aside
+  // when the sidebar tree is already showing those pages.
+  const [navCollapsed, setNavCollapsed] = useState(false);
 
   // Keep the module-level token store in sync with the Convex JWT
   useEffect(() => { setToken(authToken); }, [authToken]);
@@ -1431,6 +1434,7 @@ export default function App() {
             onExitAdmin={() => { setPinUnlocked(false); setShowPin(false); }}
             profile={myProfile}
             onProfile={() => navTo("profile")}
+            onCollapsedChange={setNavCollapsed}
             onSearchPick={(hit) => {
               if (hit.type === "Venture") {
                 // Ventures open their profile directly rather than just the list.
@@ -1451,6 +1455,7 @@ export default function App() {
           canAccess={canAccess}
           isMobile={isMobile}
           detailOpen={Boolean(selectedIdea)}
+          navExpanded={!navCollapsed && !isMobile}
         />
         {/* Padding lives here, not on <main>, so the header stays full-bleed. */}
         <div style={{ padding: mainPad }}>

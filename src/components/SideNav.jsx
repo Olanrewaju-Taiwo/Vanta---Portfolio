@@ -199,6 +199,98 @@ function NavItem({ item, active, collapsed, onClick }) {
   );
 }
 
+// ── NAV TREE ─────────────────────────────────────────────────────────────────
+
+/** A sub-page under a section — a branch on the tree, indented off the trunk. */
+function NavSubItem({ item, active, onClick }) {
+  const [hov, setHov] = useState(false);
+  return (
+    <button
+      onClick={onClick}
+      onMouseEnter={() => setHov(true)}
+      onMouseLeave={() => setHov(false)}
+      title={item.locked ? `${item.label} — Coming soon` : item.label}
+      style={{
+        position: "relative", display: "flex", alignItems: "center", gap: 9,
+        width: "100%", height: 31, padding: "0 10px 0 14px",
+        borderRadius: 8, border: "none", cursor: "pointer", fontFamily: "inherit",
+        fontSize: 12, fontWeight: active ? 800 : 600, textAlign: "left",
+        background: active ? "var(--accentBg)" : hov ? "var(--bgSub)" : "transparent",
+        color: active ? "var(--accent)" : hov ? "var(--text)" : "var(--textMuted)",
+        transition: "background 0.12s ease, color 0.12s ease",
+      }}
+    >
+      {/* The active branch lights the trunk it hangs from. */}
+      {active && <span style={{ position: "absolute", left: -1, top: 6, bottom: 6, width: 2, background: O }} />}
+      <Icon name={item.icon} size={15} style={{ flexShrink: 0, color: active ? O : "inherit" }} />
+      <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.label}</span>
+      {item.locked && <Icon name="lock_clock" size={13} style={{ flexShrink: 0, color: "var(--textDim)" }} />}
+    </button>
+  );
+}
+
+/**
+ * A section in the tree: a header that opens the section, and — when it has
+ * more than one page and the rail is wide — a chevron that expands its pages as
+ * branches below. The active section opens itself, so you always see where you
+ * are among its siblings.
+ */
+function NavSection({ section, active, activeView, collapsed, expanded, onToggle, onGoSection, onGoItem }) {
+  const [hov, setHov] = useState(false);
+  const multi = section.items.length > 1;
+
+  // Collapsed rail: a single icon that opens the section (no room for a tree).
+  if (collapsed) {
+    return <NavItem item={section} collapsed active={active} onClick={onGoSection} />;
+  }
+
+  return (
+    <div>
+      <div
+        onMouseEnter={() => setHov(true)}
+        onMouseLeave={() => setHov(false)}
+        style={{
+          position: "relative", display: "flex", alignItems: "center",
+          width: "100%", height: 36, borderRadius: 9,
+          background: active ? "var(--accentBg)" : hov ? "var(--bgSub)" : "transparent",
+          transition: "background 0.13s ease",
+        }}
+      >
+        {active && <span style={{ position: "absolute", left: 0, top: 8, bottom: 8, width: 3, borderRadius: 2, background: O }} />}
+        <button
+          onClick={onGoSection}
+          style={{
+            flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 11, height: "100%",
+            padding: "0 4px 0 10px", background: "transparent", border: "none", cursor: "pointer",
+            fontFamily: "inherit", fontSize: 12.5, fontWeight: active ? 800 : 600, textAlign: "left",
+            color: active ? "var(--accent)" : hov ? "var(--text)" : "var(--textMuted)",
+          }}
+        >
+          <Icon name={section.icon} size={18} style={{ flexShrink: 0, color: active ? O : "inherit" }} />
+          <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{section.label}</span>
+        </button>
+        {multi && (
+          <button
+            onClick={(e) => { e.stopPropagation(); onToggle(); }}
+            aria-label={expanded ? `Collapse ${section.label}` : `Expand ${section.label}`}
+            title={expanded ? "Collapse" : "Expand"}
+            style={{ width: 28, height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: "transparent", border: "none", cursor: "pointer", color: "var(--textDim)" }}
+          >
+            <Icon name="chevron_right" size={16} style={{ transform: expanded ? "rotate(90deg)" : "none", transition: "transform 0.15s ease" }} />
+          </button>
+        )}
+      </div>
+      {multi && expanded && (
+        <div style={{ margin: "2px 0 5px 20px", borderLeft: "1px solid var(--cardBorder)", display: "grid", gap: 2 }}>
+          {section.items.map((it) => (
+            <NavSubItem key={it.id} item={it} active={activeView === it.id} onClick={() => onGoItem(it.id)} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── NOTIFICATIONS ──────────────────────────────────────────────────────────────
 
 /**
@@ -552,11 +644,14 @@ export default function SideNav({
   onSearchPick,
   profile, onProfile,
   onSelectIdea, portfolio = [],
+  onCollapsedChange,
 }) {
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem(LS_KEY) === "1"; } catch { return false; }
   });
   const [drawer, setDrawer] = useState(false);
+  // Which sections are expanded in the tree (wide rail only).
+  const [expanded, setExpanded] = useState(() => new Set());
 
   // Publish the rail width so <main> can offset itself without prop drilling.
   useEffect(() => {
@@ -566,7 +661,8 @@ export default function SideNav({
 
   useEffect(() => {
     try { localStorage.setItem(LS_KEY, collapsed ? "1" : "0"); } catch { /* storage unavailable */ }
-  }, [collapsed]);
+    onCollapsedChange?.(collapsed);
+  }, [collapsed, onCollapsedChange]);
 
   // Close the mobile drawer on Escape.
   useEffect(() => {
@@ -601,7 +697,19 @@ export default function SideNav({
     if (activeDef) lastVisited.current[activeDef.id] = currentView;
   }, [activeDef, currentView]);
 
+  // The active section opens itself, so its pages are always in view.
+  useEffect(() => {
+    if (activeSection?.id) setExpanded((s) => (s.has(activeSection.id) ? s : new Set(s).add(activeSection.id)));
+  }, [activeSection?.id]);
+
+  const toggleExpanded = (id) => setExpanded((s) => {
+    const next = new Set(s);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+
   const goSection = (section) => {
+    if (section.items.length > 1) setExpanded((s) => (s.has(section.id) ? s : new Set(s).add(section.id)));
     if (section.id === "home") { setDrawer(false); onHome(); return; }
     const target = sectionTarget(section, lastVisited.current[section.id]);
     if (!target) return;
@@ -662,9 +770,14 @@ export default function SideNav({
           />
           <div style={{ display: "grid", gap: 3 }}>
             {sections.map((section) => (
-              <NavItem key={section.id} item={section} collapsed={collapsed && !isMobile}
-                       active={activeSection?.id === section.id}
-                       onClick={() => goSection(section)} />
+              <NavSection key={section.id} section={section}
+                collapsed={collapsed && !isMobile}
+                active={activeSection?.id === section.id}
+                activeView={currentView}
+                expanded={expanded.has(section.id)}
+                onToggle={() => toggleExpanded(section.id)}
+                onGoSection={() => goSection(section)}
+                onGoItem={(id) => go(id)} />
             ))}
           </div>
         </nav>

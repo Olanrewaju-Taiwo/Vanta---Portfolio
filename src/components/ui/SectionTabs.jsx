@@ -12,8 +12,11 @@ import { sectionForView, visibleSections } from "../../navConfig.js";
 
 export default function SectionTabs({
   currentView, onNav, isAdmin, isSuperAdmin, canAccess = () => true, isMobile,
-  detailOpen = false,
+  detailOpen = false, navExpanded = false,
 }) {
+  // When the sidebar is expanded it shows these pages as a tree, so the strip
+  // would only repeat them. It returns on a collapsed rail and on mobile.
+  if (navExpanded) return null;
   const def = sectionForView(currentView);
   if (!def) return null;
   const section = visibleSections({ isAdmin, isSuperAdmin, canAccess }).find((s) => s.id === def.id);

@@ -141,9 +141,10 @@ export const NAV_SECTION_DEFS = [
       { id: "pipeline",  icon: "account_tree", label: "Pipeline" },
       { id: "bank_view", icon: "lightbulb",    label: "Idea Bank" },
       { id: "assess",    icon: "fact_check",   label: "Assessment" },
-      { id: "intake",    icon: "add_circle",   label: "Idea Intake" },
     ],
-    extraViews: ["bank"],
+    // Idea Intake is no longer a nav item, but its route still resolves to the
+    // Portfolio section so existing links keep working.
+    extraViews: ["bank", "intake"],
   },
   {
     id: "investment",
