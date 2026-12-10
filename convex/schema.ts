@@ -1615,6 +1615,9 @@ export default defineSchema({
     finalizedAt:     v.optional(v.number()),
     finalizedBy:     v.optional(v.string()),
     lastExportedAt:  v.optional(v.number()),
+    /** Owner + invited collaborators. Legacy rows fall back to createdBy. */
+    owner:           v.optional(v.string()),
+    collaborators:   v.optional(v.array(v.string())),
   })
     .index("by_period", ["period"])
     .index("by_type_period", ["type", "period"]),
@@ -1646,6 +1649,9 @@ export default defineSchema({
     updatedAt:  v.optional(v.number()),
     sentAt:     v.optional(v.number()),
     sentCount:  v.optional(v.number()),
+    /** Owner + invited collaborators. Legacy rows fall back to createdBy. */
+    owner:         v.optional(v.string()),
+    collaborators: v.optional(v.array(v.string())),
   })
     .index("by_period", ["period"])
     .index("by_profile_period", ["profileId", "period"]),

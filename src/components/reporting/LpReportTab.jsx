@@ -16,7 +16,7 @@ import { LP_SECTIONS, LP_SECTION_LABELS } from "../../../convex/lpReportsLib.ts"
 import ApprovalSlot from "../reports/ApprovalSlot.jsx";
 import { EmailPreview } from "../LPProfilesView.jsx";
 import {
-  Button, Chip, Disclosure, Empty, Icon, MoreMenu, ReportStatus, STATUS_DOT, Toolbar, hubCard, eyebrow,
+  Button, Chip, Disclosure, Empty, Icon, MoreMenu, ReportStatus, ReportTeamDrawer, STATUS_DOT, Toolbar, hubCard, eyebrow,
   periodLabel, reportStatus, useApprovalStep,
 } from "./ui.jsx";
 
@@ -141,8 +141,11 @@ export default function LpReportTab({ period, canManage, canExport }) {
   const removeDraft = useMutation(api.lpProfiles.removeDraft);
   const create = useMutation(api.approvals.create);
   const submit = useMutation(api.approvals.submit);
+  const addCollab = useMutation(api.lpProfiles.addLpCollaborator);
+  const removeCollab = useMutation(api.lpProfiles.removeLpCollaborator);
   const approvals = useApprovalMap("lp_report");
   const sendIt = useSend("lp_report");
+  const [teamOpen, setTeamOpen] = useState(false);
 
   const lps = useMemo(() => (entries ?? []).filter((e) => e.profile && e.profile.active !== false), [entries]);
   const [selected, setSelected] = useState(null);
@@ -234,6 +237,7 @@ export default function LpReportTab({ period, canManage, canExport }) {
               <MoreMenu items={[
                 { icon: "send", label: "Submit all selected", onClick: submitAll, hidden: !canManage },
                 { icon: "refresh", label: "Rebuild selected drafts", onClick: () => buildFor(selectedLps), hidden: !canManage, disabled: busy },
+                { icon: "group", label: "Team", onClick: () => setTeamOpen(true), hidden: !draft },
                 { icon: "edit_square", label: "Free-form composer", onClick: () => navigate("/lp-reports") },
                 { icon: "groups", label: "Manage LPs", onClick: () => navigate("/lp-profiles") },
                 { icon: "delete", label: "Delete this draft", danger: true, hidden: !canManage || !draft || draft.status === "sent",
@@ -273,6 +277,13 @@ export default function LpReportTab({ period, canManage, canExport }) {
             <Icon name="info" size={15} /> Nothing sends until approved.
           </div>
         </>
+      )}
+
+      {teamOpen && draft && (
+        <ReportTeamDrawer owner={draft.owner ?? draft.createdBy} collaborators={draft.collaborators ?? []} canManage={canManage}
+          onAdd={(email) => addCollab({ id: draft._id, email })}
+          onRemove={(email) => removeCollab({ id: draft._id, email })}
+          onClose={() => setTeamOpen(false)} />
       )}
     </div>
   );

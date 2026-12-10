@@ -20,11 +20,39 @@ import ApprovalSlot, { approvalPanelAvailable } from "../reports/ApprovalSlot.js
 import SlidePreview from "./SlidePreview.jsx";
 import ReportComposer from "./ReportComposer.jsx";
 import {
-  Button, Disclosure, Empty, Icon, MoreMenu, ReportStatus, Toolbar, hubCard, eyebrow,
+  Button, Disclosure, Empty, Icon, MoreMenu, ReportStatus, ReportTeamDrawer, Segmented, Toolbar, hubCard, eyebrow,
   periodLabel, reportStatus, useApprovalStep,
 } from "./ui.jsx";
 
 const LABEL = { mpr: "MPR", board: "Board pack" };
+
+/** Document (newsletter-style) preview of a pack: every slide as flowing prose,
+ *  the default so a pack reads like a report rather than a deck. */
+function PackDocPreview({ pack, type }) {
+  return (
+    <div style={{ background: "#fff", color: "#1a1a1a", borderRadius: 8, border: "1px solid var(--cardBorder)", padding: "32px 40px", overflow: "auto", height: "min(62vh, 680px)", fontFamily: "Lato, system-ui, sans-serif", lineHeight: 1.6 }}>
+      <div style={{ fontSize: 12, letterSpacing: "0.08em", textTransform: "uppercase", color: "#E86C00", fontWeight: 700 }}>{LABEL[type]} · {periodLabel(pack.period)}</div>
+      <h1 style={{ fontSize: 26, fontWeight: 800, margin: "6px 0 24px" }}>{pack.title}</h1>
+      {pack.slides.map((s, i) => (
+        <section key={`${s.key}-${i}`} style={{ marginBottom: 22 }}>
+          <h2 style={{ fontSize: 18, fontWeight: 700, margin: "0 0 8px" }}>{s.title}</h2>
+          {(s.body ?? "").split(/\n{2,}/).filter((p) => p.trim()).map((p, k) => <p key={k} style={{ margin: "0 0 10px", whiteSpace: "pre-wrap" }}>{p}</p>)}
+          {s.commentary?.trim() && <p style={{ margin: "8px 0 0", padding: "10px 14px", background: "#faf6f1", borderLeft: "3px solid #E86C00", fontSize: 13.5, color: "#5a4632" }}>{s.commentary}</p>}
+          {Array.isArray(s.metrics) && s.metrics.length > 0 && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 12 }}>
+              {s.metrics.map((m, k) => (
+                <div key={k} style={{ border: "1px solid #eee", borderRadius: 8, padding: "8px 12px", minWidth: 120 }}>
+                  <div style={{ fontSize: 11, color: "#888", textTransform: "uppercase" }}>{m.venture ? `${m.venture} · ` : ""}{m.label}</div>
+                  <div style={{ fontSize: 16, fontWeight: 700 }}>{m.display}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      ))}
+    </div>
+  );
+}
 
 function CommentaryCard({ pack, index, slide, active, onFocus, editable }) {
   const update = useMutation(api.reportPacks.updateSlide);
@@ -57,7 +85,11 @@ export default function PackTab({ type, period, canManage, canExport }) {
   const markExported = useMutation(api.reportPacks.markExported);
   const remove = useMutation(api.reportPacks.remove);
   const createFromDraft = useMutation(api.reportPacks.createPackFromDraft);
+  const addCollab = useMutation(api.reportPacks.addPackCollaborator);
+  const removeCollab = useMutation(api.reportPacks.removePackCollaborator);
 
+  const [teamOpen, setTeamOpen] = useState(false);
+  const [view, setView] = useState("doc");
   const [pickedId, setPickedId] = useState(null);
   const [customize, setCustomize] = useState(false);
   const [fullEditor, setFullEditor] = useState(false);
@@ -126,6 +158,7 @@ export default function PackTab({ type, period, canManage, canExport }) {
   const menu = (
     <MoreMenu items={[
       { icon: "auto_awesome", label: "Compose new version", onClick: () => setComposing(true), hidden: !canManage || !current },
+      { icon: "group", label: "Team", onClick: () => setTeamOpen(true), hidden: !current },
       { icon: "edit_document", label: "Full editor (ratings, comments)", onClick: () => setFullEditor(true), hidden: !current },
       { icon: "history", label: showVersions ? "Hide versions" : "Versions", onClick: () => setShowVersions((v) => !v), hidden: !versions.length },
       { icon: "verified", label: "Mark final", onClick: doFinalize, hidden: !canManage || !current || current.status === "final", disabled: !signedOff },
@@ -179,9 +212,14 @@ export default function PackTab({ type, period, canManage, canExport }) {
       ) : pack === undefined ? (
         <div style={{ ...hubCard, padding: 40, textAlign: "center", color: "var(--textMuted)" }}>Loading preview…</div>
       ) : pack && (
-        <div style={{ display: "grid", gridTemplateColumns: customize ? "minmax(0, 1.55fr) minmax(280px, 1fr)" : "1fr", gap: 18, alignItems: "start" }}>
-          <SlidePreview slides={pack.slides} index={slide} onIndex={setSlide}
-            heading={<span style={{ fontSize: 12, color: "var(--textMuted)" }}>{LABEL[type]} · {periodLabel(pack.period)}</span>} />
+        <div style={{ display: "grid", gap: 10 }}>
+          <Segmented ariaLabel="Preview format" value={view} onChange={setView} testId="pack-view"
+            options={[{ id: "doc", label: "Document", icon: "article" }, { id: "slides", label: "Slides", icon: "co_present" }]} />
+          <div style={{ display: "grid", gridTemplateColumns: customize ? "minmax(0, 1.55fr) minmax(280px, 1fr)" : "1fr", gap: 18, alignItems: "start" }}>
+          {view === "doc"
+            ? <PackDocPreview pack={pack} type={type} />
+            : <SlidePreview slides={pack.slides} index={slide} onIndex={setSlide}
+                heading={<span style={{ fontSize: 12, color: "var(--textMuted)" }}>{LABEL[type]} · {periodLabel(pack.period)}</span>} />}
           {customize && (
             <div style={{ display: "grid", gap: 10, maxHeight: "min(62vh, 640px)", overflow: "auto", paddingRight: 2 }} data-testid="pack-commentary">
               <div style={eyebrow}>Commentary</div>
@@ -191,6 +229,7 @@ export default function PackTab({ type, period, canManage, canExport }) {
               ))}
             </div>
           )}
+          </div>
         </div>
       )}
 
@@ -200,6 +239,13 @@ export default function PackTab({ type, period, canManage, canExport }) {
             <ApprovalSlot subjectType={type} subjectId={current._id} title={current.title} canEdit={canManage} />
           </div>
         </Disclosure>
+      )}
+
+      {teamOpen && pack && (
+        <ReportTeamDrawer owner={pack.owner ?? pack.createdBy} collaborators={pack.collaborators ?? []} canManage={canManage}
+          onAdd={(email) => addCollab({ id: pack._id, email })}
+          onRemove={(email) => removeCollab({ id: pack._id, email })}
+          onClose={() => setTeamOpen(false)} />
       )}
     </div>
   );

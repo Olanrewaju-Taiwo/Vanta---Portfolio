@@ -16,8 +16,8 @@ import { action, internalMutation, internalQuery, mutation, query, type QueryCtx
 import { api, internal } from "./_generated/api";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { memberHasPermission, requirePermission } from "./authz";
-import { canApproverView } from "./approvals";
+import { requirePermission } from "./authz";
+import { canApproverView, canSeeReportRow, reportActor } from "./approvals";
 import { callerEmail } from "./lib_crud";
 import { reopenForEdit } from "./approvals";
 import {
@@ -169,6 +169,7 @@ export const buildDrafts = mutation({
         await ctx.db.insert("lpReportDrafts", {
           profileId: p._id, investorId: p.investorId, investorName: investor.name,
           period: args.period, content, status: "draft", createdBy: by, createdAt: Date.now(),
+          owner: by, collaborators: [],
         });
       }
       built++;
@@ -180,11 +181,17 @@ export const buildDrafts = mutation({
 export const listDrafts = query({
   args: { period: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "reports.view");
+    const member = await requirePermission(ctx, "reports.view");
+    const me = await callerEmail(ctx);
     const rows = args.period
       ? await ctx.db.query("lpReportDrafts").withIndex("by_period", (q) => q.eq("period", args.period!)).collect()
       : await ctx.db.query("lpReportDrafts").order("desc").take(200);
-    return rows.sort((a, b) => b.period.localeCompare(a.period) || a.investorName.localeCompare(b.investorName));
+    const actor = reportActor(member, me);
+    const visible = [];
+    for (const r of rows) {
+      if (canSeeReportRow(r, me) || await canApproverView(ctx, "lp_report", String(r._id), actor)) visible.push(r);
+    }
+    return visible.sort((a, b) => b.period.localeCompare(a.period) || a.investorName.localeCompare(b.investorName));
   },
 });
 
@@ -312,11 +319,10 @@ export const listNewsletters = query({
     // Each user has a clean slate: they see reports they own or were invited to.
     // An approver also sees a report once it has been submitted for approval, so
     // they can judge it in context.
-    const actor = { email: me, isSuperAdmin: member?.role === "superAdmin", canManage: memberHasPermission(member, "reports.manage") };
+    const actor = reportActor(member, me);
     const visible = [];
     for (const r of rows) {
-      if (r.owner === me || (r.collaborators ?? []).includes(me)) visible.push(r);
-      else if (await canApproverView(ctx, "newsletter", String(r._id), actor)) visible.push(r);
+      if (canSeeReportRow(r, me) || await canApproverView(ctx, "newsletter", String(r._id), actor)) visible.push(r);
     }
     return visible.sort((a, b) => b.period.localeCompare(a.period) ||
       String((a.content as NewsletterContent)?.ventureName ?? "").localeCompare(String((b.content as NewsletterContent)?.ventureName ?? "")));
@@ -526,6 +532,37 @@ export const removeNewsletterCollaborator = mutation({
     if (n.owner !== me && !(n.collaborators ?? []).includes(me)) throw new Error("Only the owner or a collaborator can change the team.");
     const email = args.email.trim().toLowerCase();
     await ctx.db.patch(args.id, { collaborators: (n.collaborators ?? []).filter((e) => e !== email), updatedAt: Date.now() });
+  },
+});
+
+/** Invite a collaborator to an LP report draft. Owner (or createdBy on legacy
+ *  rows), or an existing collaborator, may invite. */
+export const addLpCollaborator = mutation({
+  args: { id: v.id("lpReportDrafts"), email: v.string() },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.view");
+    const me = await callerEmail(ctx);
+    const d = await ctx.db.get(args.id);
+    if (!d) throw new Error("LP report not found.");
+    if (!canSeeReportRow(d, me)) throw new Error("Only the owner or a collaborator can invite others.");
+    const email = args.email.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("Enter a valid email address.");
+    if (email === (d.owner ?? d.createdBy ?? "").toLowerCase()) throw new Error("That person already owns this report.");
+    const set = new Set([...(d.collaborators ?? []), email]);
+    await ctx.db.patch(args.id, { collaborators: [...set], updatedAt: Date.now() });
+  },
+});
+
+export const removeLpCollaborator = mutation({
+  args: { id: v.id("lpReportDrafts"), email: v.string() },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.view");
+    const me = await callerEmail(ctx);
+    const d = await ctx.db.get(args.id);
+    if (!d) throw new Error("LP report not found.");
+    if (!canSeeReportRow(d, me)) throw new Error("Only the owner or a collaborator can change the team.");
+    const email = args.email.trim().toLowerCase();
+    await ctx.db.patch(args.id, { collaborators: (d.collaborators ?? []).filter((e) => e !== email), updatedAt: Date.now() });
   },
 });
 

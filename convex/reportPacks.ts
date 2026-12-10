@@ -26,7 +26,7 @@ import { requirePermission } from "./authz";
 import { callerEmail, emitEvent } from "./lib_crud";
 // Core workstream contract (convex/metricValues.ts, convex/approvals.ts).
 import { periodReviewStatus } from "./metricValues";
-import { assertApproved, reopenForEdit } from "./approvals";
+import { assertApproved, canApproverView, canSeeReportRow, reopenForEdit, reportActor } from "./approvals";
 import { activeTemplate } from "./houseTemplates";
 import { examplesForSection } from "./houseTemplatesLib";
 import {
@@ -85,15 +85,23 @@ export const gateStatus = query({
 export const list = query({
   args: { type: v.optional(packTypeArg) },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "reports.view");
-    const rows = await ctx.db.query("reportPacks").withIndex("by_period").order("desc").take(200);
-    return rows
-      .filter((r) => !args.type || r.type === args.type)
-      .map((r) => ({
+    const member = await requirePermission(ctx, "reports.view");
+    const me = await callerEmail(ctx);
+    const actor = reportActor(member, me);
+    const rows = (await ctx.db.query("reportPacks").withIndex("by_period").order("desc").take(200))
+      .filter((r) => !args.type || r.type === args.type);
+    // Per-user: owner or invited collaborator, plus an approver once submitted.
+    const out = [];
+    for (const r of rows) {
+      const visible = canSeeReportRow(r, me)
+        || await canApproverView(ctx, r.type === "board" ? "board" : "mpr", String(r._id), actor);
+      if (visible) out.push({
         _id: r._id, type: r.type, period: r.period, title: r.title, status: r.status,
         templateVersion: r.templateVersion, createdBy: r.createdBy, createdAt: r.createdAt,
         updatedAt: r.updatedAt, lastExportedAt: r.lastExportedAt, slideCount: r.slides.length,
-      }));
+      });
+    }
+    return out;
   },
 });
 
@@ -149,6 +157,8 @@ export const insertPack = internalMutation({
       createdBy: by,
       createdAt: now,
       updatedAt: now,
+      owner: by,
+      collaborators: [],
     });
     await emitEvent(ctx, { type: "pack.generated", entity: "reportPacks", entityId: id, entityName: args.title });
     return id;
@@ -193,9 +203,42 @@ export const createPackFromDraft = mutation({
       createdBy: by,
       createdAt: now,
       updatedAt: now,
+      owner: by,
+      collaborators: [],
     });
     await emitEvent(ctx, { type: "pack.generated", entity: "reportPacks", entityId: id, entityName: args.title ?? "Composed pack" });
     return { id };
+  },
+});
+
+/** Invite a collaborator to a pack. Owner (or createdBy on legacy rows), or an
+ *  existing collaborator, may invite. */
+export const addPackCollaborator = mutation({
+  args: { id: v.id("reportPacks"), email: v.string() },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.view");
+    const me = await callerEmail(ctx);
+    const p = await ctx.db.get(args.id);
+    if (!p) throw new Error("Pack not found.");
+    if (!canSeeReportRow(p, me)) throw new Error("Only the owner or a collaborator can invite others.");
+    const email = args.email.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("Enter a valid email address.");
+    if (email === (p.owner ?? p.createdBy ?? "").toLowerCase()) throw new Error("That person already owns this pack.");
+    const set = new Set([...(p.collaborators ?? []), email]);
+    await ctx.db.patch(args.id, { collaborators: [...set], updatedAt: Date.now() });
+  },
+});
+
+export const removePackCollaborator = mutation({
+  args: { id: v.id("reportPacks"), email: v.string() },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.view");
+    const me = await callerEmail(ctx);
+    const p = await ctx.db.get(args.id);
+    if (!p) throw new Error("Pack not found.");
+    if (!canSeeReportRow(p, me)) throw new Error("Only the owner or a collaborator can change the team.");
+    const email = args.email.trim().toLowerCase();
+    await ctx.db.patch(args.id, { collaborators: (p.collaborators ?? []).filter((e) => e !== email), updatedAt: Date.now() });
   },
 });
 

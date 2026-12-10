@@ -160,6 +160,17 @@ export function scheduleTransition(a: ApprovalLike, opts: { by: string; sendAt: 
   };
 }
 
+/** scheduled → approved: cancel a pending send so it can be rescheduled or sent
+ *  now. The send cron only picks up items whose status is still "scheduled". */
+export function unscheduleTransition(a: ApprovalLike, opts: { by: string; now: number }) {
+  if (a.status !== "scheduled") throw new Error(`Only a scheduled item can be cancelled (this one is ${a.status.replace("_", " ")}).`);
+  return {
+    status: "approved" as const,
+    scheduledFor: undefined,
+    history: [...a.history, entry(opts.now, norm(opts.by) || "system", "unscheduled")],
+  };
+}
+
 /** approved | scheduled → sent. Anything else is a BR-1 breach and throws. */
 export function sentTransition(a: ApprovalLike, opts: { by?: string; now: number }) {
   if (!isReleasable(a.status)) throw new Error(`Cannot mark as sent: the item is ${a.status.replace("_", " ")}, not approved.`);

@@ -269,6 +269,54 @@ export function Kpi({ label, value, sub, icon, badge, onClick }) {
  * approver chain, history and scheduling live in the full panel behind a
  * Disclosure.
  */
+/** Slide-over for a per-user report's team. Pure UI: the parent passes the
+ *  owner, collaborators and the add/remove handlers for its report type. */
+export function ReportTeamDrawer({ owner, collaborators = [], canManage, onAdd, onRemove, onClose }) {
+  const [email, setEmail] = useState("");
+  const add = guard("Invite collaborator", async () => {
+    const e = email.trim().toLowerCase();
+    if (!e) return;
+    await onAdd(e);
+    setEmail("");
+  }, "Invited");
+  const inputStyle = { flex: 1, height: 36, borderRadius: 8, border: "1px solid var(--cardBorder)", background: "var(--inputBg)", color: "var(--text)", padding: "0 12px", fontSize: 13, fontFamily: "inherit" };
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.35)", zIndex: 60, display: "flex", justifyContent: "flex-end" }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: "min(440px, 94vw)", height: "100%", background: "var(--card)", borderLeft: "1px solid var(--cardBorder)", overflow: "auto", padding: 18, display: "grid", gap: 14, alignContent: "start" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <Icon name="group" size={18} />
+          <span style={{ fontSize: 15, fontWeight: 700, color: "var(--text)", flex: 1 }}>Team</span>
+          <Button kind="ghost" icon="close" onClick={onClose} />
+        </div>
+        <p style={{ fontSize: 12.5, color: "var(--textMuted)", margin: 0 }}>This report is private to its owner. Invite colleagues to view and edit it — your approver can already see it once it's submitted.</p>
+        <div>
+          <div style={eyebrow}>Owner</div>
+          <div style={{ fontSize: 13, color: "var(--text)", marginTop: 4 }}>{owner || "—"}</div>
+        </div>
+        <div>
+          <div style={eyebrow}>Collaborators</div>
+          {collaborators.length === 0 && <div style={{ fontSize: 12.5, color: "var(--textMuted)", marginTop: 4 }}>No collaborators yet.</div>}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+            {collaborators.map((e) => (
+              <span key={e} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 6px 4px 10px", borderRadius: 14, background: "var(--inputBg)", border: "1px solid var(--cardBorder)", fontSize: 12.5, color: "var(--text)" }}>
+                {e}
+                {canManage && <button type="button" onClick={() => onRemove(e)} title="Remove" style={{ border: "none", background: "none", cursor: "pointer", color: "var(--textMuted)", display: "flex", padding: 0 }}><Icon name="close" size={14} /></button>}
+              </span>
+            ))}
+          </div>
+        </div>
+        {canManage && (
+          <div style={{ display: "flex", gap: 8 }}>
+            <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="colleague@trium.ng"
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} style={inputStyle} />
+            <Button kind="primary" icon="person_add" onClick={add}>Invite</Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function useApprovalStep({ subjectType, subjectId, title, approval, canManage }) {
   const create = useMutation(api.approvals.create);
   const submit = useMutation(api.approvals.submit);
