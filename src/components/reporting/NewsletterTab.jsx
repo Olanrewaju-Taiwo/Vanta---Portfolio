@@ -49,12 +49,50 @@ function EditForm({ row, editable }) {
   );
 }
 
+function TeamSection({ row, onAdd, onRemove, canManage }) {
+  const [email, setEmail] = useState("");
+  const collaborators = row.collaborators ?? [];
+  const add = async () => {
+    if (!email.trim()) return;
+    try { await onAdd({ id: row._id, email: email.trim() }); setEmail(""); toastSuccess("Team member added"); }
+    catch (err) { toastError("Could not add", friendlyError(err)); }
+  };
+  return (
+    <div style={{ display: "grid", gap: 12, paddingTop: 12, maxWidth: 520 }}>
+      <div style={{ fontSize: 13, color: "var(--textMuted)" }}>
+        Reports are private to their owner. Add team members to let them see and work on this report with you.
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5 }}>
+        <Icon name="person" size={18} style={{ color: "var(--textMuted)" }} />
+        <span style={{ color: "var(--text)", fontWeight: 600 }}>{row.owner || row.createdBy || "—"}</span>
+        <span style={{ fontSize: 11.5, padding: "2px 8px", borderRadius: 10, background: "var(--inputBg)", color: "var(--textMuted)" }}>Owner</span>
+      </div>
+      {collaborators.map((email) => (
+        <div key={email} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5 }}>
+          <Icon name="person_outline" size={18} style={{ color: "var(--textMuted)" }} />
+          <span style={{ flex: 1, color: "var(--text)" }}>{email}</span>
+          {canManage && <Button kind="ghost" icon="close" onClick={async () => { try { await onRemove({ id: row._id, email }); toastSuccess("Removed"); } catch (e) { toastError("Could not remove", friendlyError(e)); } }}>Remove</Button>}
+        </div>
+      ))}
+      {canManage && (
+        <div style={{ display: "flex", gap: 8 }}>
+          <input style={{ ...field, flex: 1 }} type="email" placeholder="teammate@trium.ng" value={email}
+            onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") add(); }} />
+          <Button kind="primary" icon="person_add" onClick={add} disabled={!email.trim()}>Invite</Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function NewsletterTab({ period, canManage, canExport }) {
   const rows = useQuery(api.lpProfiles.listNewsletters, { period });
   const build = useMutation(api.lpProfiles.buildNewsletters);
   const removeNewsletter = useMutation(api.lpProfiles.removeNewsletter);
   const createCustom = useMutation(api.lpProfiles.createCustomNewsletter);
   const update = useMutation(api.lpProfiles.updateNewsletter);
+  const addCollaborator = useMutation(api.lpProfiles.addNewsletterCollaborator);
+  const removeCollaborator = useMutation(api.lpProfiles.removeNewsletterCollaborator);
   const overview = useQuery(api.reportingCalendar.overview, {});
   const approvals = useApprovalMap("newsletter");
   const sendIt = useSend("newsletter");
@@ -197,6 +235,10 @@ export default function NewsletterTab({ period, canManage, canExport }) {
         <div style={{ ...hubCard, padding: 16, minWidth: 0, marginTop: 12 }}>
           <EmailPreview preview={preview} recipient={recipient} onRecipient={setRecipient} height="min(50vh, 540px)" />
         </div>
+      </Disclosure>
+
+      <Disclosure icon="group" label="Team" hint={(row.collaborators?.length ?? 0) > 0 ? `${row.collaborators.length} invited` : "private to you"} testId="newsletter-team">
+        <TeamSection row={row} onAdd={addCollaborator} onRemove={removeCollaborator} canManage={canManage} />
       </Disclosure>
 
       <Disclosure icon="edit_note" label="Edit" hint="headline · story · recipients" testId="newsletter-edit">

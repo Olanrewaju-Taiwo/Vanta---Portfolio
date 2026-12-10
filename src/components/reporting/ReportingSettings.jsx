@@ -131,6 +131,65 @@ function FirmBrandingPanel({ canManage }) {
   );
 }
 
+const ORANGE = "#E86C00";
+
+function ReportModelPanel({ canManage }) {
+  const catalog = useQuery(api.reportAi.catalog) ?? [];
+  const current = useQuery(api.reportAi.resolveModel);
+  const setModel = useMutation(api.reportAi.setModel);
+  const [busy, setBusy] = useState(false);
+
+  const choose = async (id) => {
+    if (!canManage || busy || id === current?.id) return;
+    setBusy(true);
+    try {
+      const r = await setModel({ id });
+      toastSuccess(`Reports will now be drafted by ${r.alias}`);
+    } catch (err) { toastError("Could not switch model", friendlyError(err)); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <div style={{ display: "grid", gap: 12, paddingTop: 12, maxWidth: 600 }}>
+      <p style={{ margin: 0, fontSize: 13, color: "var(--textMuted)" }}>
+        Choose who drafts your reports and newsletters. Switch whenever you like — it only changes new drafts, never ones you've already made.
+      </p>
+      <div style={{ display: "grid", gap: 10 }}>
+        {catalog.map((m) => {
+          const active = current?.id === m.id;
+          return (
+            <button
+              key={m.id} type="button" onClick={() => choose(m.id)} disabled={!canManage || busy}
+              style={{
+                textAlign: "left", display: "flex", gap: 12, alignItems: "flex-start", padding: "12px 14px",
+                borderRadius: 10, cursor: canManage ? "pointer" : "default", fontFamily: "inherit",
+                border: `1px solid ${active ? ORANGE : "var(--cardBorder)"}`,
+                background: active ? "rgba(232,108,0,0.08)" : "var(--card)",
+                opacity: !canManage ? 0.85 : 1,
+              }}
+            >
+              <Icon
+                name={active ? "radio_button_checked" : "radio_button_unchecked"} size={20}
+                style={{ color: active ? ORANGE : "var(--textMuted)", marginTop: 1, flexShrink: 0 }}
+              />
+              <div style={{ display: "grid", gap: 3 }}>
+                <span style={{ fontSize: 15, fontWeight: 700, color: "var(--text)" }}>
+                  {m.alias}
+                  {active && <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 0.4, color: ORANGE, marginLeft: 8 }}>IN USE</span>}
+                </span>
+                <span style={{ fontSize: 13, color: "var(--textMuted)", lineHeight: 1.45 }}>{m.tagline}</span>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+      <p style={{ margin: 0, fontSize: 11.5, color: "var(--textMuted)" }}>
+        Runs on your own NVIDIA key. Drafts are written only from the sources you pick in Files — nothing leaves the firm.
+      </p>
+    </div>
+  );
+}
+
 export default function ReportingSettings({ canManage = false, canConfigure = false }) {
   const [params] = useSearchParams();
   const tab = params.get("tab");
@@ -141,6 +200,9 @@ export default function ReportingSettings({ canManage = false, canConfigure = fa
       </Disclosure>
       <Disclosure icon="style" label="Report templates" hint="MPR · Board structure the AI follows" defaultOpen={tab === "templates" || (!tab && tab !== "branding")}>
         <div style={{ paddingTop: 12 }}><HouseTemplatesPanel canManage={canManage} /></div>
+      </Disclosure>
+      <Disclosure icon="smart_toy" label="AI model" hint="which AI drafts your reports — pick it by name" defaultOpen={tab === "model"}>
+        <ReportModelPanel canManage={canConfigure} />
       </Disclosure>
       {canConfigure && (
         <Disclosure icon="verified_user" label="Approvers" hint="who signs off each report type" defaultOpen={tab === "approvers"}>

@@ -654,4 +654,20 @@ apiRoute("/api/v1/ideas", "write", async (ctx, req) => {
   return result;
 });
 
+// Serve a file stored in R2: resolve the item's object key and 302 to a
+// short-lived signed URL. The item id is an unguessable Convex id, so this
+// matches the privacy of Convex's own storage URLs (public but unguessable).
+http.route({
+  path: "/r2file",
+  method: "GET",
+  handler: httpAction(async (ctx, req) => {
+    const id = new URL(req.url).searchParams.get("i");
+    if (!id) return new Response("missing id", { status: 400 });
+    const key = await ctx.runQuery(internal.fileRepo.r2KeyForItem, { id });
+    if (!key) return new Response("not found", { status: 404 });
+    const signed: string = await ctx.runAction(internal.r2.presignGet, { key });
+    return new Response(null, { status: 302, headers: { Location: signed } });
+  }),
+});
+
 export default http;

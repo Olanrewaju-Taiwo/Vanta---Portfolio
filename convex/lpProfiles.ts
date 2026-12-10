@@ -12,8 +12,8 @@
  * delivery uses (reportSend.ts), per recipient. Nothing here sends; sending
  * is gated on approval in reportSend.ts.
  */
-import Anthropic from "@anthropic-ai/sdk";
 import { action, mutation, query, type QueryCtx } from "./_generated/server";
+import { api } from "./_generated/api";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requirePermission } from "./authz";
@@ -291,7 +291,7 @@ export const buildNewsletters = mutation({
         await ctx.db.patch(existing._id, { content, updatedAt: Date.now() });
         await reopenForEdit(ctx, "newsletter", String(existing._id), "Rebuilt");
       }
-      else await ctx.db.insert("newsletters", { ventureId: vid, period: args.period, content, recipients: [], status: "draft", createdBy: by, createdAt: Date.now() });
+      else await ctx.db.insert("newsletters", { ventureId: vid, period: args.period, content, recipients: [], status: "draft", owner: by, collaborators: [], createdBy: by, createdAt: Date.now() });
       built++;
     }
     return { built, skipped };
@@ -302,10 +302,14 @@ export const listNewsletters = query({
   args: { period: v.optional(v.string()) },
   handler: async (ctx, args) => {
     await requirePermission(ctx, "reports.view");
+    const me = await callerEmail(ctx);
     const rows = args.period
       ? await ctx.db.query("newsletters").withIndex("by_period", (q) => q.eq("period", args.period!)).collect()
       : await ctx.db.query("newsletters").order("desc").take(200);
-    return rows.sort((a, b) => b.period.localeCompare(a.period) ||
+    // Each user has a clean slate: they see only reports they own or were
+    // invited to collaborate on.
+    const mine = rows.filter((r) => r.owner === me || (r.collaborators ?? []).includes(me));
+    return mine.sort((a, b) => b.period.localeCompare(a.period) ||
       String((a.content as NewsletterContent)?.ventureName ?? "").localeCompare(String((b.content as NewsletterContent)?.ventureName ?? "")));
   },
 });
@@ -382,6 +386,8 @@ export const createCustomNewsletter = mutation({
       content,
       recipients: [],
       status: "draft",
+      owner: by,
+      collaborators: [],
       createdBy: by,
       createdAt: Date.now(),
     });
@@ -389,48 +395,105 @@ export const createCustomNewsletter = mutation({
   },
 });
 
+/** Add a team member who can see and edit this report alongside the owner.
+ *  Only the owner (or an existing collaborator) may invite. */
+export const addNewsletterCollaborator = mutation({
+  args: { id: v.id("newsletters"), email: v.string() },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.view");
+    const me = await callerEmail(ctx);
+    const n = await ctx.db.get(args.id);
+    if (!n) throw new Error("Newsletter not found.");
+    if (n.owner !== me && !(n.collaborators ?? []).includes(me)) throw new Error("Only the owner or a collaborator can invite others.");
+    const email = args.email.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("Enter a valid email address.");
+    if (email === (n.owner ?? "").toLowerCase()) throw new Error("That person already owns this report.");
+    const set = new Set([...(n.collaborators ?? []), email]);
+    await ctx.db.patch(args.id, { collaborators: [...set], updatedAt: Date.now() });
+  },
+});
+
+export const removeNewsletterCollaborator = mutation({
+  args: { id: v.id("newsletters"), email: v.string() },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.view");
+    const me = await callerEmail(ctx);
+    const n = await ctx.db.get(args.id);
+    if (!n) throw new Error("Newsletter not found.");
+    if (n.owner !== me && !(n.collaborators ?? []).includes(me)) throw new Error("Only the owner or a collaborator can change the team.");
+    const email = args.email.trim().toLowerCase();
+    await ctx.db.patch(args.id, { collaborators: (n.collaborators ?? []).filter((e) => e !== email), updatedAt: Date.now() });
+  },
+});
+
+/**
+ * Report generation uses its OWN provider and key, separate from assessment and
+ * web scouting (which use ANTHROPIC_KEY). It speaks the OpenAI-compatible
+ * chat-completions API, so the key can be NVIDIA NIM, OpenRouter, or any
+ * compatible endpoint — set by env:
+ *   REPORT_AI_KEY       the API key (required)
+ *   REPORT_AI_BASE_URL  endpoint base, default NVIDIA integrate API
+ *   REPORT_AI_MODEL     model id, default a Llama 3.3 70B
+ */
+async function callReportAI(system: string, user: string, maxTokens: number, model: string): Promise<string> {
+  const apiKey = process.env.REPORT_AI_KEY;
+  if (!apiKey) {
+    throw new Error("Report generation is not configured. Set REPORT_AI_KEY (and optionally REPORT_AI_BASE_URL) in the Convex environment.");
+  }
+  const baseUrl = (process.env.REPORT_AI_BASE_URL || "https://integrate.api.nvidia.com/v1").replace(/\/+$/, "");
+  const res = await fetch(`${baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify({
+      model,
+      messages: [{ role: "system", content: system }, { role: "user", content: user }],
+      temperature: 0.4,
+      max_tokens: maxTokens,
+    }),
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(`Report AI request failed (${res.status}). ${detail.slice(0, 300)}`);
+  }
+  const data = await res.json();
+  const text = data?.choices?.[0]?.message?.content;
+  if (typeof text !== "string" || !text.trim()) throw new Error("Report AI returned an empty response.");
+  return text;
+}
+
+function extractJson(text: string): Record<string, unknown> {
+  const match = text.match(/\{[\s\S]*\}/);
+  if (!match) throw new Error("Could not parse the AI response as JSON.");
+  return JSON.parse(match[0]);
+}
+
 export const generateNewsletterContent = action({
   args: {
     prompt: v.string(),
     title: v.optional(v.string()),
     context: v.optional(v.string()),
   },
-  handler: async (_ctx, args): Promise<{
+  handler: async (ctx, args): Promise<{
     headline: string;
     story: string;
     highlights: string[];
   }> => {
-    const apiKey = process.env.ANTHROPIC_KEY;
-    if (!apiKey) throw new Error("ANTHROPIC_KEY is not configured.");
-
+    const { id: model } = await ctx.runQuery(api.reportAi.resolveModel, {});
     const system = [
       `You are a newsletter writer for Trium Limited, a venture capital firm.`,
       `Generate newsletter content based on the user's prompt.`,
       `Trium's style: British English, plain and direct, no hype.`,
       `Return JSON with: headline (one sentence), story (2-4 paragraphs), highlights (3-5 bullet points as an array of strings).`,
       args.context ? `Additional context: ${args.context}` : "",
+      `Respond with only the JSON object — no prose, no markdown fences.`,
     ].filter(Boolean).join("\n");
 
-    const client = new Anthropic({ apiKey });
-    const response = await client.messages.create({
-      model: "claude-sonnet-4-20250514",
-      max_tokens: 4000,
-      system,
-      messages: [{ role: "user", content: args.prompt }],
-    });
-
-    const text = response.content
-      .filter((b): b is Anthropic.TextBlock => b.type === "text")
-      .map((b) => b.text).join("");
-
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) throw new Error("Could not parse AI response.");
-
-    const parsed = JSON.parse(jsonMatch[0]);
+    const text = await callReportAI(system, args.prompt, 4000, model);
+    const parsed = extractJson(text);
     return {
-      headline: parsed.headline ?? "",
-      story: parsed.story ?? "",
-      highlights: Array.isArray(parsed.highlights) ? parsed.highlights : [],
+      headline: typeof parsed.headline === "string" ? parsed.headline : "",
+      story: typeof parsed.story === "string" ? parsed.story : "",
+      highlights: Array.isArray(parsed.highlights) ? parsed.highlights as string[] : [],
     };
   },
 });
@@ -442,12 +505,10 @@ export const generateReportContent = action({
     context: v.optional(v.string()),
     attachmentText: v.optional(v.string()),
   },
-  handler: async (_ctx, args): Promise<{
+  handler: async (ctx, args): Promise<{
     sections: Array<{ key: string; title: string; body: string; commentary?: string }>;
   }> => {
-    const apiKey = process.env.ANTHROPIC_KEY;
-    if (!apiKey) throw new Error("ANTHROPIC_KEY is not configured.");
-
+    const { id: model } = await ctx.runQuery(api.reportAi.resolveModel, {});
     const typeLabels: Record<string, string> = {
       mpr: "Monthly Portfolio Review",
       board: "Board pack",
@@ -456,39 +517,31 @@ export const generateReportContent = action({
     };
     const label = typeLabels[args.reportType] ?? args.reportType;
 
+    const hasSources = !!(args.attachmentText && args.attachmentText.trim());
     const system = [
       `You are a report writer for Trium Limited, a venture capital firm.`,
-      `Generate content for a "${label}" report based on the user's prompt and any attached data.`,
+      `Generate content for a "${label}" report based on the user's instructions and the source material provided.`,
       `Trium's style: British English, plain and direct, no hype. Lead with what changed and why it matters.`,
       `Return JSON with: sections (array of objects with key, title, body, and optional commentary).`,
       `Each section body should be 1-3 paragraphs of well-written report content.`,
-      args.attachmentText ? `Attached document content:\n${args.attachmentText.slice(0, 10000)}` : "",
+      `Ground every factual claim — figures, names, dates, events — in the source material or the user's instructions. Do NOT invent specifics that aren't supported. If the sources are thin, write less and keep it general rather than fabricating detail.`,
+      hasSources
+        ? `Source material (draw the substance from here):\n${args.attachmentText!.slice(0, 24000)}`
+        : `No source material was provided. Write only from the user's instructions at a general level and invent no specific facts, figures or names.`,
       args.context ? `Additional context: ${args.context}` : "",
+      `Respond with only the JSON object — no prose, no markdown fences.`,
     ].filter(Boolean).join("\n");
 
-    const client = new Anthropic({ apiKey });
-    const response = await client.messages.create({
-      model: "claude-sonnet-4-20250514",
-      max_tokens: 8000,
-      system,
-      messages: [{ role: "user", content: args.prompt }],
-    });
-
-    const text = response.content
-      .filter((b): b is Anthropic.TextBlock => b.type === "text")
-      .map((b) => b.text).join("");
-
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) throw new Error("Could not parse AI response.");
-
-    const parsed = JSON.parse(jsonMatch[0]);
+    const text = await callReportAI(system, args.prompt, 8000, model);
+    const parsed = extractJson(text);
+    const sections = Array.isArray(parsed.sections) ? parsed.sections : [];
     return {
-      sections: Array.isArray(parsed.sections) ? parsed.sections.map((s: { key?: string; title?: string; body?: string; commentary?: string }) => ({
+      sections: sections.map((s: { key?: string; title?: string; body?: string; commentary?: string }) => ({
         key: s.key ?? "",
         title: s.title ?? "",
         body: s.body ?? "",
         commentary: s.commentary,
-      })) : [],
+      })),
     };
   },
 });

@@ -155,6 +155,50 @@ export const insertPack = internalMutation({
   },
 });
 
+/** Create a draft pack from a repository-composed draft. Unlike generate(),
+ *  this is not built from reviewed portfolio numbers, so no numbers gate. */
+export const createPackFromDraft = mutation({
+  args: {
+    type: packTypeArg,
+    period: v.string(),
+    title: v.optional(v.string()),
+    sections: v.array(v.object({ title: v.optional(v.string()), body: v.optional(v.string()), commentary: v.optional(v.string()) })),
+  },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.manage");
+    const by = await callerEmail(ctx);
+    const now = Date.now();
+    let templateId: Id<"houseTemplates"> | undefined;
+    let templateVersion = 0;
+    try {
+      const { id, template } = await activeTemplate(ctx, args.type);
+      templateId = id ?? undefined;
+      templateVersion = (template as { version?: number })?.version ?? 0;
+    } catch { /* fall back to no template */ }
+    const slides = args.sections.map((s, i) => ({
+      key: (s.title || `section-${i + 1}`).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || `section-${i + 1}`,
+      title: s.title || `Section ${i + 1}`,
+      body: s.body || "",
+      ...(s.commentary ? { commentary: s.commentary } : {}),
+      metrics: [],
+    }));
+    const id = await ctx.db.insert("reportPacks", {
+      type: args.type,
+      period: args.period,
+      title: args.title || `${args.type === "board" ? "Board pack" : "MPR"} — composed`,
+      templateId,
+      templateVersion,
+      slides,
+      status: "draft",
+      createdBy: by,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await emitEvent(ctx, { type: "pack.generated", entity: "reportPacks", entityId: id, entityName: args.title ?? "Composed pack" });
+    return { id };
+  },
+});
+
 async function writeNarrative(system: string, user: string): Promise<{ output: unknown; model: string | null }> {
   const apiKey = process.env.ANTHROPIC_KEY;
   if (!apiKey) return { output: null, model: null };

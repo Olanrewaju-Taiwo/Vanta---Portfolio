@@ -13,10 +13,55 @@ import { v } from "convex/values";
 import { action, internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { requirePermission } from "./authz";
-import { webResearch, RESEARCH_MODEL } from "./webResearch";
 import { multiScrape } from "./webScraping";
 import { automatedEmailsEnabled } from "./automatedEmails";
-import Anthropic from "@anthropic-ai/sdk";
+
+// ── Scouter AI (NVIDIA) ──────────────────────────────────────────────────────
+// Reads, interprets and scores articles and ideas through an OpenAI-compatible
+// NVIDIA endpoint, keyed separately from the rest of the app so Scouter cost is
+// isolated (NVIDIA_web_scrape_API). No web-search tool — pure reasoning over the
+// scraped text we already hold.
+function extractScoutJson(text: string): any {
+  let t = (text || "").trim();
+  const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fence) t = fence[1].trim();
+  try { return JSON.parse(t); } catch { /* fall through */ }
+  const s = t.indexOf("{"), e = t.lastIndexOf("}");
+  if (s >= 0 && e > s) { try { return JSON.parse(t.slice(s, e + 1)); } catch { /* fall through */ } }
+  const sa = t.indexOf("["), ea = t.lastIndexOf("]");
+  if (sa >= 0 && ea > sa) { try { return JSON.parse(t.slice(sa, ea + 1)); } catch { /* fall through */ } }
+  throw new Error("Scouter AI returned unparseable JSON.");
+}
+
+function scoutApiKey(): string | null {
+  return process.env.NVIDIA_web_scrape_API ?? process.env.NVIDIA_WEB_SCRAPE_API ?? null;
+}
+
+async function callScoutAI<T = any>(opts: {
+  system: string; user: string; schema?: Record<string, unknown>; maxTokens?: number; temperature?: number;
+}): Promise<T> {
+  const apiKey = scoutApiKey();
+  if (!apiKey) throw new Error("Scouter AI is not configured (NVIDIA_web_scrape_API is not set on the Convex deployment).");
+  const baseUrl = (process.env.SCOUT_AI_BASE_URL ?? "https://integrate.api.nvidia.com/v1").replace(/\/+$/, "");
+  const model = process.env.SCOUT_AI_MODEL ?? "nvidia/nemotron-3.5-super-vl-120b-a12b";
+  const system = opts.schema
+    ? `${opts.system}\n\nReturn ONLY valid JSON matching this schema — no prose, no markdown fences:\n${JSON.stringify(opts.schema)}`
+    : opts.system;
+  const res = await fetch(`${baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify({
+      model,
+      temperature: opts.temperature ?? 0.3,
+      max_tokens: opts.maxTokens ?? 4000,
+      messages: [{ role: "system", content: system }, { role: "user", content: opts.user }],
+    }),
+  });
+  if (!res.ok) throw new Error(`Scouter AI request failed: ${res.status} ${(await res.text()).slice(0, 300)}`);
+  const data = await res.json();
+  const text = data?.choices?.[0]?.message?.content ?? "";
+  return (opts.schema ? extractScoutJson(text) : text) as T;
+}
 
 // ── Route definitions ────────────────────────────────────────────────────────
 
@@ -289,25 +334,94 @@ export const listArticles = query({
   },
 });
 
+// ── Article stats (read-light) ───────────────────────────────────────────────
+// A running tally kept in appConfig, so the stats panel reads ~100 bytes rather
+// than scanning 19k rows (~17 MB) every time an article changes. Maintained
+// incrementally by _saveArticle and the archive jobs; recomputeArticleStats
+// rebuilds it from the table if it ever drifts.
+const ARTICLE_STATS_KEY = "scoutArticleStats";
+type ArticleCounts = { total: number; active: number; emerging: number; regulatory: number; global: number };
+const ZERO_COUNTS: ArticleCounts = { total: 0, active: 0, emerging: 0, regulatory: 0, global: 0 };
+
+function routeCountKey(route: string): "emerging" | "regulatory" | "global" | null {
+  if (route === "emerging_tech") return "emerging";
+  if (route === "nigerian_regulatory") return "regulatory";
+  if (route === "global") return "global";
+  return null;
+}
+function parseCounts(row: { value: string } | null): ArticleCounts {
+  if (!row) return { ...ZERO_COUNTS };
+  try { return { ...ZERO_COUNTS, ...JSON.parse(row.value) }; } catch { return { ...ZERO_COUNTS }; }
+}
+async function statsRow(ctx: any) {
+  return ctx.db.query("appConfig").withIndex("by_key", (q: any) => q.eq("key", ARTICLE_STATS_KEY)).first();
+}
+async function saveCounts(ctx: any, counts: ArticleCounts, row: any) {
+  for (const k of Object.keys(counts) as (keyof ArticleCounts)[]) if (counts[k] < 0) counts[k] = 0;
+  const value = JSON.stringify(counts);
+  if (row) await ctx.db.patch(row._id, { value });
+  else await ctx.db.insert("appConfig", { key: ARTICLE_STATS_KEY, value });
+}
+/** Adjust the tally for one article: activeDelta applies to active + its route,
+ *  totalDelta to the all-time total. */
+async function bumpArticleCounts(ctx: any, route: string, activeDelta: number, totalDelta: number) {
+  const row = await statsRow(ctx);
+  const counts = parseCounts(row);
+  counts.total += totalDelta;
+  counts.active += activeDelta;
+  const rk = routeCountKey(route);
+  if (rk) counts[rk] += activeDelta;
+  await saveCounts(ctx, counts, row);
+}
+
 export const articleStats = query({
   args: {},
   handler: async (ctx) => {
     await requirePermission(ctx, "scouter.view");
-    const all = await ctx.db.query("scoutArticles").take(5000);
-    const now = Date.now();
-    const h24 = now - 24 * 60 * 60 * 1000;
-    const recent = all.filter((a) => a.scrapedAt >= h24);
-    const emergingCount = all.filter((a) => a.route === "emerging_tech" && a.status === "active").length;
-    const regulatoryCount = all.filter((a) => a.route === "nigerian_regulatory" && a.status === "active").length;
-    const globalCount = all.filter((a) => a.route === "global" && a.status === "active").length;
+    const counts = parseCounts(await statsRow(ctx));
+    const h24 = Date.now() - 24 * 60 * 60 * 1000;
+    // Only the last day's active rows — a small, indexed read, not a full scan.
+    const recent = await ctx.db.query("scoutArticles")
+      .withIndex("by_status_scraped", (q) => q.eq("status", "active").gte("scrapedAt", h24))
+      .collect();
     return {
-      total: all.length,
-      active: all.filter((a) => a.status === "active").length,
+      total: counts.total,
+      active: counts.active,
       ingested24h: recent.length,
-      emerging: emergingCount,
-      regulatory: regulatoryCount,
-      global: globalCount,
+      emerging: counts.emerging,
+      regulatory: counts.regulatory,
+      global: counts.global,
     };
+  },
+});
+
+// Rebuild the tally from the table (one scan — init or drift repair only).
+export const _computeArticleCounts = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const all = await ctx.db.query("scoutArticles").take(100000);
+    const counts: ArticleCounts = { ...ZERO_COUNTS };
+    counts.total = all.length;
+    for (const a of all) {
+      if (a.status === "active") {
+        counts.active++;
+        const rk = routeCountKey(a.route);
+        if (rk) counts[rk]++;
+      }
+    }
+    return counts;
+  },
+});
+export const _saveArticleCounts = internalMutation({
+  args: { counts: v.object({ total: v.number(), active: v.number(), emerging: v.number(), regulatory: v.number(), global: v.number() }) },
+  handler: async (ctx, { counts }) => { await saveCounts(ctx, counts, await statsRow(ctx)); },
+});
+export const recomputeArticleStats = internalAction({
+  args: {},
+  handler: async (ctx): Promise<ArticleCounts> => {
+    const counts = await ctx.runQuery(internal.scouter._computeArticleCounts, {});
+    await ctx.runMutation(internal.scouter._saveArticleCounts, { counts });
+    return counts;
   },
 });
 
@@ -423,23 +537,44 @@ export const archiveArticle = mutation({
   args: { id: v.id("scoutArticles") },
   handler: async (ctx, { id }) => {
     await requirePermission(ctx, "scouter.manage");
-    await ctx.db.patch(id, { status: "archived" });
+    const a = await ctx.db.get(id);
+    if (a && a.status === "active") {
+      await ctx.db.patch(id, { status: "archived" });
+      await bumpArticleCounts(ctx, a.route, -1, 0);
+    }
   },
 });
+
+// Archive active articles past the cutoff. Reads only those (indexed range),
+// not every active article, and adjusts the tally in one write.
+async function archiveActiveBefore(ctx: any, cutoff: number): Promise<number> {
+  const old = await ctx.db.query("scoutArticles")
+    .withIndex("by_status_scraped", (q: any) => q.eq("status", "active").lt("scrapedAt", cutoff))
+    .take(4000);
+  const d = { emerging: 0, regulatory: 0, global: 0 };
+  for (const a of old) {
+    await ctx.db.patch(a._id, { status: "archived" });
+    const rk = routeCountKey(a.route);
+    if (rk) d[rk]++;
+  }
+  if (old.length) {
+    const row = await statsRow(ctx);
+    const counts = parseCounts(row);
+    counts.active -= old.length;
+    counts.emerging -= d.emerging;
+    counts.regulatory -= d.regulatory;
+    counts.global -= d.global;
+    await saveCounts(ctx, counts, row);
+  }
+  return old.length;
+}
 
 export const archiveOldArticles = mutation({
   args: { olderThanDays: v.number() },
   handler: async (ctx, { olderThanDays }) => {
     await requirePermission(ctx, "scouter.manage");
     const cutoff = Date.now() - olderThanDays * 24 * 60 * 60 * 1000;
-    const old = await ctx.db.query("scoutArticles")
-      .withIndex("by_status", (q) => q.eq("status", "active"))
-      .collect();
-    let archived = 0;
-    for (const a of old) {
-      if (a.scrapedAt < cutoff) { await ctx.db.patch(a._id, { status: "archived" }); archived++; }
-    }
-    return { archived };
+    return { archived: await archiveActiveBefore(ctx, cutoff) };
   },
 });
 
@@ -585,7 +720,11 @@ export const _updateRun = internalMutation({
 });
 export const _saveArticle = internalMutation({
   args: { article: v.any() },
-  handler: async (ctx, { article }) => ctx.db.insert("scoutArticles", article),
+  handler: async (ctx, { article }) => {
+    const id = await ctx.db.insert("scoutArticles", article);
+    await bumpArticleCounts(ctx, article.route ?? "", article.status === "active" ? 1 : 0, 1);
+    return id;
+  },
 });
 export const _saveIdea = internalMutation({
   args: { idea: v.any() },
@@ -646,22 +785,25 @@ export const executeScout = internalAction({
           if (content.length < 100) continue;
 
           const route: Route = src.route ?? inferRoute(src.category);
-          const apiKey = process.env.ANTHROPIC_KEY;
 
-          if (apiKey) {
-            const client = new Anthropic({ apiKey });
-            const resp = await client.beta.messages.create({
-              model: RESEARCH_MODEL, max_tokens: 4000,
-              thinking: { type: "adaptive" },
-              output_config: { format: { type: "json_schema", schema: ARTICLE_EXTRACT_SCHEMA } } as any,
-              system: `Extract distinct articles/signals from this scraped web page. For each article found, provide title, the article's URL (use the source URL if unknown), a 2-3 sentence summary highlighting investment/innovation relevance for Africa/Nigeria, the most relevant sector from: ${SECTORS.join(", ")}, and 1-3 short tags. Only include articles with investment, technology, or policy relevance. Skip navigation, ads, and boilerplate.`,
-              messages: [{ role: "user", content: `Source: ${src.name} (${src.url})\nRoute: ${route}\n\n${content}` }],
-            } as any);
+          // Read and interpret the scraped page into scored article signals.
+          // Falls back to saving the raw page if the AI is unavailable.
+          let articles: any[] = [];
+          if (scoutApiKey()) {
+            try {
+              const parsed = await callScoutAI<{ articles?: any[] }>({
+                system: `Extract distinct articles/signals from this scraped web page. For each article found, provide title, the article's URL (use the source URL if unknown), a 2-3 sentence summary highlighting investment/innovation relevance for Africa/Nigeria, the most relevant sector from: ${SECTORS.join(", ")}, and 1-3 short tags. Only include articles with investment, technology, or policy relevance. Skip navigation, ads, and boilerplate.`,
+                user: `Source: ${src.name} (${src.url})\nRoute: ${route}\n\n${content}`,
+                schema: ARTICLE_EXTRACT_SCHEMA,
+                maxTokens: 4000,
+              });
+              articles = parsed.articles ?? [];
+            } catch {
+              articles = [];
+            }
+          }
 
-            const text = (resp.content || []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
-            const parsed = JSON.parse(text);
-            const articles = parsed.articles ?? [];
-
+          if (articles.length) {
             for (const art of articles.slice(0, 10)) {
               await ctx.runMutation(internal.scouter._saveArticle, {
                 article: {
@@ -749,18 +891,15 @@ export const executeScreen = internalAction({
 
       const system = `You are a venture scout for Trium Limited, a Nigerian venture studio. Review scraped articles/signals and develop the most promising ones into full venture opportunity submissions. Each idea needs ALL 10 fields filled substantively. The valueDrivers field should contain 1-5 items from: ${VALUE_DRIVERS.join(", ")}. The category must be one of: ${SECTORS.join(", ")}. Find 3-8 distinct, viable ideas. For each idea, cite the source URLs.`;
 
-      const hasEnoughSignals = articleContext.length > 500;
-
-      const result = await webResearch({
+      const output = await callScoutAI<{ ideas?: any[] }>({
         system,
-        prompt: `Recent signals from curated sources:\n\n${articleContext}\n\n---\n\n${searchPrompt}`,
+        user: `Recent signals from curated sources:\n\n${articleContext}\n\n---\n\n${searchPrompt}`,
         schema: IDEA_SCHEMA,
-        maxSearches: hasEnoughSignals ? 0 : 10,
-        effort: "high",
         maxTokens: 24000,
+        temperature: 0.5,
       });
 
-      const ideas = (result.output as any).ideas ?? [];
+      const ideas = output.ideas ?? [];
       let saved = 0;
 
       for (const raw of ideas) {
@@ -776,7 +915,7 @@ export const executeScreen = internalAction({
           goToMarket: truncate(raw.goToMarket, 2000),
           valueDrivers: (raw.valueDrivers ?? []).filter((v: string) => VALUE_DRIVERS.includes(v)).slice(0, 5),
           monetization: truncate(raw.monetization, 2000),
-          sourceUrls: (raw.sourceUrls ?? []).concat(result.sources.map((s) => s.url)).slice(0, 15),
+          sourceUrls: (raw.sourceUrls ?? []).slice(0, 15),
           prelimStatus: "pending" as const,
           queueStatus: "scouter_queue" as const,
           createdAt: Date.now(),
@@ -879,18 +1018,18 @@ async function checkDuplicate(
   const candidates = existing.map((e) => ({ ...e, sim: jaccard(ideaTokens, tokenize(`${e.name} ${e.description}`)) }))
     .filter((c) => c.sim > 0.15).sort((a, b) => b.sim - a.sim).slice(0, 5);
   if (!candidates.length) return { verdict: "NEW", score: 0, matchedIdea: "", reason: "No similar ideas found." };
-  const apiKey = process.env.ANTHROPIC_KEY;
-  if (!apiKey) return { verdict: "NEW", score: candidates[0].sim, matchedIdea: candidates[0].name, reason: "No API key for LLM dedupe." };
-  const client = new Anthropic({ apiKey });
-  const response = await client.beta.messages.create({
-    model: RESEARCH_MODEL, max_tokens: 2000,
-    thinking: { type: "adaptive" },
-    output_config: { format: { type: "json_schema", schema: DEDUPE_SCHEMA } } as any,
-    system: "Compare the new idea against candidates. Verdict: EXACT_DUPLICATE, NEAR_SIMILAR, or NEW.",
-    messages: [{ role: "user", content: `New: "${idea.ideaName}" — ${idea.description}\n\nExisting:\n${candidates.map((c) => `- "${c.name}" (${(c.sim * 100).toFixed(0)}%) — ${c.description}`).join("\n")}` }],
-  } as any);
-  const text = (response.content || []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
-  try { return JSON.parse(text); } catch { return { verdict: "NEW", score: candidates[0].sim, matchedIdea: candidates[0].name, reason: "Parse error." }; }
+  if (!scoutApiKey()) return { verdict: "NEW", score: candidates[0].sim, matchedIdea: candidates[0].name, reason: "No API key for LLM dedupe." };
+  try {
+    return await callScoutAI({
+      system: "Compare the new idea against candidates. Verdict: EXACT_DUPLICATE, NEAR_SIMILAR, or NEW.",
+      user: `New: "${idea.ideaName}" — ${idea.description}\n\nExisting:\n${candidates.map((c) => `- "${c.name}" (${(c.sim * 100).toFixed(0)}%) — ${c.description}`).join("\n")}`,
+      schema: DEDUPE_SCHEMA,
+      maxTokens: 2000,
+      temperature: 0.1,
+    });
+  } catch {
+    return { verdict: "NEW", score: candidates[0].sim, matchedIdea: candidates[0].name, reason: "Dedupe check unavailable." };
+  }
 }
 
 // ── Autonomous pipeline (called by cron, no auth needed) ────────────────────
@@ -919,14 +1058,7 @@ export const autonomousArchive = internalMutation({
   args: {},
   handler: async (ctx) => {
     const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
-    const old = await ctx.db.query("scoutArticles")
-      .withIndex("by_status", (q) => q.eq("status", "active"))
-      .collect();
-    let archived = 0;
-    for (const a of old) {
-      if (a.scrapedAt < cutoff) { await ctx.db.patch(a._id, { status: "archived" }); archived++; }
-    }
-    return { archived };
+    return { archived: await archiveActiveBefore(ctx, cutoff) };
   },
 });
 
@@ -1332,6 +1464,7 @@ export const seedArticlesFromReva = internalMutation({
         scrapedAt: a.processedAt || Date.now(),
         publishedAt: a.publishedDate ? Date.parse(a.publishedDate) || undefined : undefined,
       });
+      await bumpArticleCounts(ctx, route, a.isArchived ? 0 : 1, 1);
       inserted++;
     }
     return inserted;
@@ -1448,18 +1581,9 @@ export const seedFromReva = action({
 async function prelimAssess(
   idea: { ideaName: string; description: string; problem: string; solution: string; targetCustomer: string; goToMarket: string; monetization: string; category: string },
 ): Promise<{ score: number; grade: string; result: string; rationale: string; criteria: Array<{ key: string; score: number; reason: string }> }> {
-  const apiKey = process.env.ANTHROPIC_KEY;
-  if (!apiKey) throw new Error("ANTHROPIC_KEY not set");
+  if (!scoutApiKey()) throw new Error("Scouter AI is not configured (NVIDIA_web_scrape_API is not set).");
   const criteriaText = TRIUM_CRITERIA.criteria.map((c) => `${c.label} (${c.weight}%): Score 0-${c.weight}`).join("\n");
   const system = `${TRIUM_CRITERIA.system_persona}\n\nScore this idea on each criterion (sum to 100). Grading: ${TRIUM_CRITERIA.grading_scale.map((g) => `${g.grade}: ${g.min}-${g.max} → ${g.result}`).join("; ")}.\n\nCriteria:\n${criteriaText}`;
   const prompt = `Assess:\nName: ${idea.ideaName}\nCategory: ${idea.category}\nDescription: ${idea.description}\nProblem: ${idea.problem}\nSolution: ${idea.solution}\nTarget Customer: ${idea.targetCustomer}\nGo-to-Market: ${idea.goToMarket}\nMonetization: ${idea.monetization}`;
-  const client = new Anthropic({ apiKey });
-  const response = await client.beta.messages.create({
-    model: RESEARCH_MODEL, max_tokens: 4000,
-    thinking: { type: "adaptive" },
-    output_config: { effort: "high", format: { type: "json_schema", schema: PRELIM_SCHEMA } } as any,
-    system, messages: [{ role: "user", content: prompt }],
-  } as any);
-  const text = (response.content || []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
-  return JSON.parse(text);
+  return await callScoutAI({ system, user: prompt, schema: PRELIM_SCHEMA, maxTokens: 4000, temperature: 0.2 });
 }

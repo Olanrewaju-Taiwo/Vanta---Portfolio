@@ -9,7 +9,7 @@
  * BR-2: packs are download only. Nothing here sends.
  */
 import React, { useEffect, useMemo, useState } from "react";
-import { useAction, useMutation, useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../../convex/_generated/api";
 import { toastError, toastSuccess, friendlyError } from "../../toast.js";
@@ -18,6 +18,7 @@ import { exportPackPptx } from "../../utils/packPptx.js";
 import PackEditor from "../reports/PackEditor.jsx";
 import ApprovalSlot, { approvalPanelAvailable } from "../reports/ApprovalSlot.jsx";
 import SlidePreview from "./SlidePreview.jsx";
+import ReportComposer from "./ReportComposer.jsx";
 import {
   Button, Disclosure, Empty, Icon, MoreMenu, ReportStatus, Toolbar, hubCard, eyebrow,
   periodLabel, reportStatus, useApprovalStep,
@@ -51,17 +52,17 @@ function CommentaryCard({ pack, index, slide, active, onFocus, editable }) {
 
 export default function PackTab({ type, period, canManage, canExport }) {
   const navigate = useNavigate();
-  const gate = useQuery(api.reportPacks.gateStatus, { period });
   const packs = useQuery(api.reportPacks.list, { type });
-  const generate = useAction(api.reportPacks.generate);
   const finalize = useMutation(api.reportPacks.finalize);
   const markExported = useMutation(api.reportPacks.markExported);
   const remove = useMutation(api.reportPacks.remove);
+  const createFromDraft = useMutation(api.reportPacks.createPackFromDraft);
 
   const [pickedId, setPickedId] = useState(null);
   const [customize, setCustomize] = useState(false);
   const [fullEditor, setFullEditor] = useState(false);
   const [showVersions, setShowVersions] = useState(false);
+  const [composing, setComposing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [slide, setSlide] = useState(0);
 
@@ -77,15 +78,6 @@ export default function PackTab({ type, period, canManage, canExport }) {
   const step = useApprovalStep({ subjectType: type, subjectId: current?._id, title: current?.title, approval, canManage });
   const signedOff = approval && ["approved", "scheduled", "sent"].includes(approval.status);
 
-  const run = async () => {
-    setBusy(true);
-    try {
-      const r = await generate({ type, period });
-      setPickedId(r.id);
-      toastSuccess(`${LABEL[type]} generated`, r.narrative ? undefined : "Narrative not generated; write it in Customize.");
-    } catch (err) { toastError("Could not generate", friendlyError(err)); }
-    finally { setBusy(false); }
-  };
   const download = async () => {
     if (!pack) return;
     setBusy(true);
@@ -102,29 +94,35 @@ export default function PackTab({ type, period, canManage, canExport }) {
     try { await remove({ id: current._id }); setPickedId(null); } catch (err) { toastError("Could not delete", friendlyError(err)); }
   };
 
+  const handleCompose = async (draft) => {
+    const sections = draft.sections ?? [];
+    if (!sections.length) { toastError("Nothing to save", "The draft has no sections."); return; }
+    setBusy(true);
+    try {
+      const r = await createFromDraft({ type, period, title: `${LABEL[type]} — ${periodLabel(period)}`, sections });
+      setPickedId(r.id);
+      setComposing(false);
+      toastSuccess(`${LABEL[type]} drafted from repository`);
+    } catch (err) { toastError("Could not save draft", friendlyError(err)); }
+    finally { setBusy(false); }
+  };
+
   if (fullEditor && current) {
     return <PackEditor id={current._id} onBack={() => setFullEditor(false)} canManage={canManage} canExport={canExport} backLabel={LABEL[type]} />;
   }
 
-  const gateBlocked = gate && !gate.ok;
-  const gateDetail = gateBlocked && (
-    <Disclosure icon="rule" label="Numbers not reviewed" hint={gate.unvalidated?.length ? `${gate.unvalidated.length} unvalidated` : undefined} testId="pack-gate">
-      <div style={{ display: "grid", gap: 10, paddingTop: 8 }}>
-        <div style={{ fontSize: 13, color: "var(--textMuted)" }}>{gate.message}</div>
-        {gate.unvalidated?.length > 0 && (
-          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: "var(--text)", maxHeight: 160, overflow: "auto" }}>
-            {gate.unvalidated.slice(0, 40).map((u, k) => <li key={k}>{u.venture}: {u.metric} <span style={{ color: "var(--textMuted)" }}>({u.status})</span></li>)}
-          </ul>
-        )}
-        <div><Button icon="database" onClick={() => navigate("/numbers?tab=figures")}>Review numbers</Button></div>
+  if (composing) {
+    return (
+      <div style={{ display: "grid", gap: 14 }}>
+        <ReportComposer reportType={type} onDraft={handleCompose} onClose={() => setComposing(false)} />
       </div>
-    </Disclosure>
-  );
+    );
+  }
 
   const versions = (packs ?? []).slice(0, 24);
   const menu = (
     <MoreMenu items={[
-      { icon: "auto_awesome", label: current ? "Generate new version" : "Generate", onClick: run, hidden: !canManage, disabled: busy || gateBlocked },
+      { icon: "auto_awesome", label: "Compose new version", onClick: () => setComposing(true), hidden: !canManage || !current },
       { icon: "edit_document", label: "Full editor (ratings, comments)", onClick: () => setFullEditor(true), hidden: !current },
       { icon: "history", label: showVersions ? "Hide versions" : "Versions", onClick: () => setShowVersions((v) => !v), hidden: !versions.length },
       { icon: "verified", label: "Mark final", onClick: doFinalize, hidden: !canManage || !current || current.status === "final", disabled: !signedOff },
@@ -144,6 +142,7 @@ export default function PackTab({ type, period, canManage, canExport }) {
           {current && <span style={{ fontSize: 12.5, color: "var(--textMuted)" }}>{current.slideCount} slides · v{current.templateVersion ?? "—"}</span>}
         </>}
         right={<>
+          {canManage && <Button kind="primary" icon="auto_awesome" onClick={() => setComposing(true)}>Compose</Button>}
           {current && canManage && current.status !== "final" && (
             <Button icon={customize ? "close" : "edit_note"} onClick={() => setCustomize((c) => !c)} aria-pressed={customize}>
               {customize ? "Done" : "Customize"}
@@ -154,8 +153,6 @@ export default function PackTab({ type, period, canManage, canExport }) {
           {menu}
         </>}
       />
-
-      {gateDetail}
 
       {showVersions && (
         <div style={{ ...hubCard, overflow: "hidden" }} data-testid="pack-versions">
@@ -174,7 +171,8 @@ export default function PackTab({ type, period, canManage, canExport }) {
         <div style={{ ...hubCard, padding: 40, textAlign: "center", color: "var(--textMuted)" }}>Loading…</div>
       ) : !current ? (
         <Empty icon={type === "board" ? "co_present" : "summarize"} text={`No ${LABEL[type]} for ${periodLabel(period)}`}
-          action={canManage ? <Button kind="primary" icon="auto_awesome" onClick={run} disabled={busy || gateBlocked}>{busy ? "Generating…" : "Generate"}</Button> : null} />
+          hint="Compose one from the files, documents and links you gathered in the repository."
+          action={canManage ? <Button kind="primary" icon="auto_awesome" onClick={() => setComposing(true)}>Compose from repository</Button> : null} />
       ) : pack === undefined ? (
         <div style={{ ...hubCard, padding: 40, textAlign: "center", color: "var(--textMuted)" }}>Loading preview…</div>
       ) : pack && (

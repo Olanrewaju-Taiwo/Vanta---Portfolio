@@ -5,8 +5,9 @@
  * write, then edit the draft it returns. Nothing is pulled from Vanta's
  * portfolio data — the sources are whatever the user curated in Files.
  */
-import React, { useState } from "react";
-import { useQuery, useAction } from "convex/react";
+import React, { useState, useRef } from "react";
+import { useQuery, useAction, useMutation } from "convex/react";
+import { useNavigate } from "react-router-dom";
 import { api } from "../../../convex/_generated/api";
 import { toastError, toastSuccess, friendlyError } from "../../toast.js";
 import { hubCard, eyebrow, Icon } from "./ui.jsx";
@@ -24,7 +25,12 @@ const btn = (variant = "ghost") => ({
 const field = {
   width: "100%", padding: "10px 12px", borderRadius: 8, border: "1px solid var(--cardBorder)",
   background: "var(--inputBg)", color: "var(--text)", fontFamily: "inherit", fontSize: 14,
-  boxSizing: "border-box", resize: "vertical",
+  lineHeight: 1.5, boxSizing: "border-box", resize: "vertical", display: "block", verticalAlign: "top",
+  // Promote to its own compositing layer. Under the app-wide html{zoom:0.9}
+  // (index.html) Chromium mispositions the text caret inside a textarea that
+  // sits under a transformed/animated ancestor — the caret renders above the
+  // box. Its own layer makes the caret compute against the field itself.
+  transform: "translateZ(0)",
 };
 const stepDot = (active, done) => ({
   display: "inline-flex", alignItems: "center", justifyContent: "center", width: 24, height: 24, borderRadius: "50%",
@@ -37,11 +43,17 @@ const stepDot = (active, done) => ({
 export default function ReportComposer({ reportType = "newsletter", onDraft, onClose }) {
   const folders = useQuery(api.fileRepo.folders);
   const draftAction = useAction(api.lpProfiles.generateReportContent);
+  const uploadUrl = useMutation(api.fileRepo.generateUploadUrl);
+  const addFile = useMutation(api.fileRepo.addFile);
+  const createFolder = useMutation(api.fileRepo.createFolder);
+  const navigate = useNavigate();
+  const fileRef = useRef(null);
 
   const [folderId, setFolderId] = useState(null);
   const [selected, setSelected] = useState({});      // itemId -> item
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [draft, setDraft] = useState(null);          // { sections: [...] }
 
   const items = useQuery(api.fileRepo.items, folderId ? { folderId } : "skip");
@@ -53,6 +65,39 @@ export default function ReportComposer({ reportType = "newsletter", onDraft, onC
     if (next[item._id]) delete next[item._id]; else next[item._id] = item;
     return next;
   });
+
+  // Upload straight into the repository without leaving the composer. New files
+  // land in the selected folder (or a "Report uploads" data room) and are added
+  // to the chosen sources immediately — and show up in Files too.
+  const ensureFolderId = async () => {
+    if (folderId) return folderId;
+    const existing = (folders ?? []).find((f) => !f.parentId && f.name === "Report uploads");
+    if (existing) return existing._id;
+    return await createFolder({ name: "Report uploads" });
+  };
+  const onUpload = async (files) => {
+    setUploading(true);
+    try {
+      const target = await ensureFolderId();
+      const added = [];
+      for (const file of files) {
+        const url = await uploadUrl();
+        const res = await fetch(url, { method: "POST", headers: { "Content-Type": file.type }, body: file });
+        const { storageId } = await res.json();
+        const id = await addFile({ folderId: target, fileId: storageId, name: file.name, fileType: file.type, fileSize: file.size });
+        added.push({ _id: id, kind: "file", name: file.name, fileType: file.type });
+      }
+      setSelected((prev) => { const next = { ...prev }; for (const it of added) next[it._id] = it; return next; });
+      if (!folderId) setFolderId(target);
+      toastSuccess(files.length > 1 ? `${files.length} files uploaded` : "File uploaded", "Saved to Files and added as a source.");
+    } catch (e) { toastError("Upload failed", friendlyError(e)); }
+    finally { setUploading(false); }
+  };
+  const UploadBtn = () => (
+    <button type="button" style={btn("ghost")} disabled={uploading} onClick={() => fileRef.current?.click()}>
+      <Icon name="upload" size={16} /> {uploading ? "Uploading…" : "Upload files"}
+    </button>
+  );
 
   const generate = async () => {
     if (!prompt.trim()) { toastError("Tell the AI what to write"); return; }
@@ -97,12 +142,26 @@ export default function ReportComposer({ reportType = "newsletter", onDraft, onC
         <div style={{ padding: 20, display: "grid", gap: 20 }}>
           {/* source picker */}
           <div>
-            <div style={{ ...eyebrow, marginBottom: 8 }}>1 · Pick source material from the repository</div>
+            <input ref={fileRef} type="file" multiple style={{ display: "none" }}
+              onChange={(e) => { if (e.target.files.length) onUpload([...e.target.files]); e.target.value = ""; }} />
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+              <span style={eyebrow}>1 · Pick source material</span>
+              <span style={{ flex: 1 }} />
+              <button type="button" onClick={() => navigate("/files")} style={{ background: "none", border: "none", cursor: "pointer", fontFamily: "inherit",
+                fontSize: 13, color: "var(--brand, #8b5cf6)", display: "inline-flex", alignItems: "center", gap: 4, padding: 0 }}>
+                <Icon name="folder_open" size={16} /> Open Files
+              </button>
+              <UploadBtn />
+            </div>
             {folders === undefined ? (
               <div style={{ color: "var(--textMuted)", fontSize: 13 }}>Loading repository…</div>
             ) : roots.length === 0 ? (
               <div style={{ ...hubCard, padding: 20, fontSize: 13, color: "var(--textMuted)" }}>
-                No folders in the repository yet. Add source material under <strong>Files</strong> first, then come back to compose from it.
+                Nothing in the repository yet. Upload files right here — they're saved to{" "}
+                <button type="button" onClick={() => navigate("/files")} style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
+                  fontFamily: "inherit", fontSize: 13, color: "var(--brand, #8b5cf6)", textDecoration: "underline" }}>Files</button>{" "}
+                and added as sources — or open Files to add documents and links first.
+                <div style={{ marginTop: 12 }}><UploadBtn /></div>
               </div>
             ) : (
               <div style={{ display: "flex", gap: 14, alignItems: "flex-start" }}>

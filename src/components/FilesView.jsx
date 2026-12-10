@@ -1,43 +1,39 @@
 /**
- * FilesView.jsx — the file repository.
+ * FilesView.jsx — the file repository, as a data-room workspace.
  *
- * A curated document store the user builds by hand: nested folders holding
- * uploaded files, in-app documents and links. This is the source material
- * reports are composed from. A secondary "All Vanta files" tab surfaces the
- * auto-aggregated files already scattered across the app, read-only.
+ * Left rail: data rooms (top-level folders) and the Home / Recent / All files /
+ * Starred views. Main area: a breadcrumbed table of the current folder's
+ * sub-folders and items. Items are uploaded files, in-app documents or links —
+ * the curated source material reports are composed from.
  */
 import React, { useState, useMemo, useRef } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { toastError, toastSuccess, friendlyError } from "../toast.js";
 import { confirmDialog } from "./ui/DialogHost.jsx";
-import { hubCard, th, td, num, eyebrow, Icon } from "./reporting/ui.jsx";
+import { Icon } from "./reporting/ui.jsx";
 
-// ── shared bits ───────────────────────────────────────────────────────────────
+// ── palette & style ────────────────────────────────────────────────────────────
 
+const ROOM_COLORS = ["#8b5cf6", "#ec4899", "#f59e0b", "#3b82f6", "#10b981", "#ef4444", "#06b6d4", "#a855f7"];
+const card = { background: "var(--card)", border: "1px solid var(--cardBorder)", borderRadius: 10 };
 const btn = (variant = "ghost") => ({
-  display: "inline-flex", alignItems: "center", gap: 6, height: 34, padding: "0 12px",
-  borderRadius: 6, fontFamily: "inherit", fontSize: 13, fontWeight: 600, cursor: "pointer",
-  whiteSpace: "nowrap",
-  border: variant === "primary" ? "1px solid var(--text)" : "1px solid var(--cardBorder)",
-  background: variant === "primary" ? "var(--text)" : "var(--card)",
-  color: variant === "primary" ? "var(--bg)" : "var(--text)",
+  display: "inline-flex", alignItems: "center", gap: 6, height: 38, padding: "0 14px",
+  borderRadius: 8, fontFamily: "inherit", fontSize: 13.5, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap",
+  border: variant === "primary" ? "none" : "1px solid var(--cardBorder)",
+  background: variant === "primary" ? "linear-gradient(135deg,#8b5cf6,#d946ef)" : "var(--card)",
+  color: variant === "primary" ? "#fff" : "var(--text)",
 });
 const field = {
-  height: 34, padding: "0 10px", borderRadius: 6, border: "1px solid var(--cardBorder)",
-  background: "var(--inputBg)", color: "var(--text)", fontFamily: "inherit", fontSize: 13.5,
-  outline: "none", boxSizing: "border-box",
+  height: 40, padding: "0 12px", borderRadius: 8, border: "1px solid var(--cardBorder)",
+  background: "var(--inputBg)", color: "var(--text)", fontFamily: "inherit", fontSize: 14, outline: "none", boxSizing: "border-box",
 };
+const colH = { textAlign: "left", padding: "10px 12px", fontSize: 12, fontWeight: 600, color: "var(--textMuted)", textTransform: "none", borderBottom: "1px solid var(--cardBorder)" };
+const colC = { padding: "12px", fontSize: 13.5, color: "var(--text)", borderBottom: "1px solid var(--cardBorder)", verticalAlign: "middle" };
 
-function formatSize(bytes) {
-  if (!bytes) return "";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 function formatDate(ts) {
   if (!ts) return "—";
-  return new Date(ts).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return new Date(ts).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 function fileIcon(mimeType) {
   if (!mimeType) return "insert_drive_file";
@@ -45,417 +41,402 @@ function fileIcon(mimeType) {
   if (mimeType.includes("pdf")) return "picture_as_pdf";
   if (mimeType.includes("spreadsheet") || mimeType.includes("excel") || mimeType.includes("csv")) return "table_chart";
   if (mimeType.includes("presentation") || mimeType.includes("powerpoint")) return "slideshow";
-  if (mimeType.includes("document") || mimeType.includes("word") || mimeType.includes("text")) return "article";
-  if (mimeType.includes("zip") || mimeType.includes("compressed")) return "folder_zip";
+  if (mimeType.includes("document") || mimeType.includes("word")) return "description";
   return "insert_drive_file";
 }
-const KIND_ICON = { file: "insert_drive_file", document: "article", link: "link" };
-
-// ── folder tree ───────────────────────────────────────────────────────────────
-
-function FolderNode({ folder, childrenOf, depth, selectedId, expanded, onToggle, onSelect }) {
-  const kids = childrenOf.get(String(folder._id)) ?? [];
-  const isOpen = expanded.has(String(folder._id));
-  const active = selectedId === folder._id;
-  return (
-    <>
-      <div
-        onClick={() => onSelect(folder._id)}
-        style={{
-          display: "flex", alignItems: "center", gap: 6, padding: "7px 10px",
-          paddingLeft: 10 + depth * 16, cursor: "pointer", fontSize: 13.5,
-          color: "var(--text)", fontWeight: active ? 600 : 400,
-          background: active ? "var(--inputBg)" : "transparent",
-          borderLeft: `3px solid ${active ? "var(--accent, var(--text))" : "transparent"}`,
-        }}
-      >
-        <span
-          onClick={(e) => { e.stopPropagation(); if (kids.length) onToggle(folder._id); }}
-          style={{ width: 16, display: "inline-flex", justifyContent: "center", color: "var(--textMuted)" }}
-        >
-          {kids.length > 0 && <Icon name={isOpen ? "expand_more" : "chevron_right"} size={16} />}
-        </span>
-        <Icon name={isOpen && kids.length ? "folder_open" : "folder"} size={17} style={{ color: "var(--textMuted)" }} />
-        <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{folder.name}</span>
-        <span style={{ fontSize: 11.5, color: "var(--textMuted)", ...num }}>{folder.itemCount || ""}</span>
-      </div>
-      {isOpen && kids.map((k) => (
-        <FolderNode key={k._id} folder={k} childrenOf={childrenOf} depth={depth + 1}
-          selectedId={selectedId} expanded={expanded} onToggle={onToggle} onSelect={onSelect} />
-      ))}
-    </>
-  );
+function typeLabel(item) {
+  if (item.kind === "link") return "Link";
+  if (item.kind === "document") return "Document";
+  const m = item.fileType || "";
+  if (m.includes("pdf")) return "PDF";
+  if (m.includes("spreadsheet") || m.includes("excel") || m.includes("csv")) return "Sheet";
+  if (m.includes("presentation") || m.includes("powerpoint")) return "Slides";
+  if (m.includes("word") || m.includes("document")) return "Doc";
+  if (m.startsWith("image/")) return "Image";
+  return "File";
 }
 
-// ── repository ────────────────────────────────────────────────────────────────
+// ── component ──────────────────────────────────────────────────────────────────
 
-function Repository({ canManage }) {
+export default function FilesView({ canManage = true }) {
   const folders = useQuery(api.fileRepo.folders);
+  const allItems = useQuery(api.fileRepo.allItems);
+
   const createFolder = useMutation(api.fileRepo.createFolder);
   const renameFolder = useMutation(api.fileRepo.renameFolder);
   const deleteFolder = useMutation(api.fileRepo.deleteFolder);
+  const toggleFolderStar = useMutation(api.fileRepo.toggleFolderStar);
+  const toggleItemStar = useMutation(api.fileRepo.toggleItemStar);
 
-  const [selectedId, setSelectedId] = useState(null);
+  const [view, setView] = useState("home");        // home | recent | all | starred | folder
+  const [folderId, setFolderId] = useState(null);
   const [expanded, setExpanded] = useState(new Set());
-  const [newFolder, setNewFolder] = useState(null); // { parentId } | null
-  const [folderName, setFolderName] = useState("");
+  const [search, setSearch] = useState("");
+  const [sortDesc, setSortDesc] = useState(true);
 
-  const childrenOf = useMemo(() => {
-    const map = new Map();
-    for (const f of folders ?? []) {
-      const key = String(f.parentId ?? "root");
-      if (!map.has(key)) map.set(key, []);
-      map.get(key).push(f);
-    }
-    return map;
-  }, [folders]);
+  const foldersList = folders ?? [];
+  const childFolders = (pid) => foldersList.filter((f) => String(f.parentId ?? "root") === String(pid ?? "root"))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const childCount = (id) => childFolders(id).length + (foldersList.find((f) => f._id === id)?.itemCount ?? 0);
+  const current = folderId ? foldersList.find((f) => f._id === folderId) : null;
 
-  const roots = childrenOf.get("root") ?? [];
-  const selected = (folders ?? []).find((f) => f._id === selectedId) ?? null;
+  const openFolder = (id) => { setFolderId(id); setView("folder"); };
+  const breadcrumb = useMemo(() => {
+    const chain = []; let cur = current; let g = 0;
+    while (cur && g++ < 20) { chain.unshift(cur); cur = cur.parentId ? foldersList.find((f) => f._id === cur.parentId) : null; }
+    return chain;
+  }, [current, foldersList]);
 
-  const toggle = (id) => setExpanded((prev) => {
-    const next = new Set(prev);
-    next.has(String(id)) ? next.delete(String(id)) : next.add(String(id));
-    return next;
+  const toggleExpand = (id) => setExpanded((p) => {
+    const n = new Set(p); n.has(String(id)) ? n.delete(String(id)) : n.add(String(id)); return n;
   });
 
-  const submitFolder = async () => {
-    const name = folderName.trim();
-    if (!name) return;
-    try {
-      const id = await createFolder({ name, parentId: newFolder.parentId ?? undefined });
-      if (newFolder.parentId) setExpanded((p) => new Set(p).add(String(newFolder.parentId)));
-      setSelectedId(id);
-      setFolderName(""); setNewFolder(null);
-      toastSuccess("Folder created");
-    } catch (err) { toastError("Could not create folder", friendlyError(err)); }
-  };
+  // ── rows for the current view ────────────────────────────────────────────────
+  const folderItems = useQuery(api.fileRepo.items, view === "folder" && folderId ? { folderId } : "skip");
 
-  const doRename = async () => {
-    const name = window.prompt("Rename folder", selected.name);
-    if (name && name.trim() && name.trim() !== selected.name) {
-      try { await renameFolder({ id: selected._id, name: name.trim() }); toastSuccess("Renamed"); }
-      catch (err) { toastError("Could not rename", friendlyError(err)); }
+  const rows = useMemo(() => {
+    let fRows = [], iRows = [];
+    if (view === "home") fRows = childFolders(null);
+    else if (view === "folder") { fRows = childFolders(folderId); iRows = folderItems ?? []; }
+    else if (view === "all") iRows = allItems ?? [];
+    else if (view === "recent") iRows = (allItems ?? []).slice(0, 50);
+    else if (view === "starred") { fRows = foldersList.filter((f) => f.starred); iRows = (allItems ?? []).filter((i) => i.starred); }
+    if (search) {
+      const q = search.toLowerCase();
+      fRows = fRows.filter((f) => f.name.toLowerCase().includes(q));
+      iRows = iRows.filter((i) => i.name.toLowerCase().includes(q) || (i.path || "").toLowerCase().includes(q));
+    }
+    const dir = sortDesc ? -1 : 1;
+    fRows = [...fRows].sort((a, b) => dir * ((b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt)));
+    return { fRows, iRows };
+  }, [view, folderId, folderItems, allItems, foldersList, search, sortDesc]);
+
+  const starFolder = (id) => toggleFolderStar({ id }).catch((e) => toastError("Could not star", friendlyError(e)));
+  const starItem = (id) => toggleItemStar({ id }).catch((e) => toastError("Could not star", friendlyError(e)));
+
+  const newRoom = async () => {
+    const name = window.prompt("New data room name");
+    if (!name || !name.trim()) return;
+    const color = ROOM_COLORS[foldersList.filter((f) => !f.parentId).length % ROOM_COLORS.length];
+    try { const id = await createFolder({ name: name.trim(), color }); openFolder(id); setExpanded((p) => new Set(p).add(String(id))); toastSuccess("Data room created"); }
+    catch (e) { toastError("Could not create", friendlyError(e)); }
+  };
+  const newFolder = async () => {
+    const name = window.prompt(current ? `New folder in "${current.name}"` : "New folder name");
+    if (!name || !name.trim()) return;
+    try { const id = await createFolder({ name: name.trim(), parentId: folderId ?? undefined }); if (folderId) setExpanded((p) => new Set(p).add(String(folderId))); openFolder(id); toastSuccess("Folder created"); }
+    catch (e) { toastError("Could not create", friendlyError(e)); }
+  };
+  const doDeleteFolder = async (f) => {
+    if (await confirmDialog({ title: "Delete folder", message: `Delete "${f.name}" and everything inside it? This cannot be undone.`, confirmLabel: "Delete", tone: "danger" })) {
+      try { await deleteFolder({ id: f._id }); if (folderId === f._id) { setFolderId(null); setView("home"); } toastSuccess("Deleted"); }
+      catch (e) { toastError("Could not delete", friendlyError(e)); }
     }
   };
-  const doDelete = async () => {
-    if (await confirmDialog({ title: "Delete folder", message: `Delete "${selected.name}" and everything inside it? This cannot be undone.`, confirmLabel: "Delete", tone: "danger" })) {
-      try { await deleteFolder({ id: selected._id }); setSelectedId(null); toastSuccess("Folder deleted"); }
-      catch (err) { toastError("Could not delete", friendlyError(err)); }
+  const doRenameFolder = async (f) => {
+    const name = window.prompt("Rename folder", f.name);
+    if (name && name.trim() && name.trim() !== f.name) {
+      try { await renameFolder({ id: f._id, name: name.trim() }); toastSuccess("Renamed"); }
+      catch (e) { toastError("Could not rename", friendlyError(e)); }
     }
   };
 
-  if (folders === undefined) return <div style={{ padding: 32, color: "var(--textMuted)" }}>Loading…</div>;
+  const navItem = (key, icon, label) => (
+    <button type="button" onClick={() => { setView(key); setFolderId(null); }}
+      style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", padding: "10px 14px", borderRadius: 8, border: "none",
+        background: view === key ? "var(--inputBg)" : "transparent", cursor: "pointer", fontFamily: "inherit",
+        fontSize: 14, fontWeight: view === key ? 700 : 500, color: view === key ? "var(--text)" : "var(--textMuted)" }}>
+      <Icon name={icon} size={20} /> {label}
+    </button>
+  );
+
+  const FolderTree = ({ f, depth }) => {
+    const kids = childFolders(f._id);
+    const open = expanded.has(String(f._id));
+    return (
+      <>
+        <div onClick={() => openFolder(f._id)} style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 8px", paddingLeft: 10 + depth * 14, cursor: "pointer",
+          borderRadius: 6, background: folderId === f._id ? "var(--inputBg)" : "transparent", fontSize: 13.5, color: "var(--text)", fontWeight: folderId === f._id ? 600 : 400 }}>
+          <span onClick={(e) => { e.stopPropagation(); if (kids.length) toggleExpand(f._id); }} style={{ width: 16, display: "inline-flex", justifyContent: "center", color: "var(--textMuted)" }}>
+            {kids.length > 0 && <Icon name={open ? "expand_more" : "chevron_right"} size={16} />}
+          </span>
+          <Icon name={open && kids.length ? "folder_open" : "folder"} size={17} style={{ color: f.color || "var(--textMuted)" }} fill />
+          <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.name}</span>
+        </div>
+        {open && kids.map((k) => <FolderTree key={k._id} f={k} depth={depth + 1} />)}
+      </>
+    );
+  };
+
+  if (folders === undefined) return <div style={{ padding: 40, color: "var(--textMuted)" }}>Loading…</div>;
+  const roots = childFolders(null);
+  const starredNav = foldersList.filter((f) => f.starred);
 
   return (
-    <div style={{ display: "flex", gap: 20, alignItems: "flex-start" }}>
-      {/* folder tree */}
-      <nav style={{ ...hubCard, padding: "10px 0", width: 260, flexShrink: 0, alignSelf: "stretch" }}>
-        <div style={{ display: "flex", alignItems: "center", padding: "4px 14px 10px" }}>
-          <span style={eyebrow}>Folders</span>
-          <span style={{ flex: 1 }} />
+    <div style={{ display: "flex", gap: 0, height: "calc(100vh - 140px)", minHeight: 520 }}>
+      {/* ── left rail ─────────────────────────────────────────── */}
+      <aside style={{ width: 256, flexShrink: 0, display: "flex", flexDirection: "column", gap: 14, paddingRight: 18, borderRight: "1px solid var(--cardBorder)", overflow: "auto" }}>
+        {canManage && (
+          <button type="button" onClick={newRoom} style={{ ...btn("primary"), height: 44, justifyContent: "center", fontSize: 14 }}>
+            <Icon name="add" size={20} /> New Data Room
+          </button>
+        )}
+        <div style={{ display: "grid", gap: 2 }}>
+          {navItem("home", "home", "Home")}
+          {navItem("recent", "history", "Recent")}
+          {navItem("all", "description", "All files")}
+        </div>
+
+        <div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 14px", fontSize: 12, fontWeight: 700, color: "var(--textMuted)" }}>
+            <Icon name="star" size={15} style={{ color: "#f59e0b" }} fill /> STARRED
+          </div>
+          {starredNav.length === 0
+            ? <div style={{ padding: "2px 14px 6px", fontSize: 12.5, color: "var(--textDim)", fontStyle: "italic" }}>No starred items yet</div>
+            : starredNav.map((f) => (
+              <div key={f._id} onClick={() => openFolder(f._id)} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 14px", cursor: "pointer", fontSize: 13.5, color: "var(--text)" }}>
+                <Icon name="folder" size={16} style={{ color: f.color || "var(--textMuted)" }} fill /> {f.name}
+              </div>
+            ))}
+        </div>
+
+        <div style={{ flex: 1 }}>
+          <div style={{ padding: "4px 14px", fontSize: 12, fontWeight: 700, color: "var(--textMuted)" }}>DATA ROOMS</div>
+          {roots.length === 0
+            ? <div style={{ padding: "2px 14px", fontSize: 12.5, color: "var(--textDim)" }}>None yet</div>
+            : roots.map((f) => <FolderTree key={f._id} f={f} depth={0} />)}
+        </div>
+      </aside>
+
+      {/* ── main ──────────────────────────────────────────────── */}
+      <section style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", paddingLeft: 18 }}>
+        {/* header */}
+        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}>
+            <button type="button" onClick={() => { setView("home"); setFolderId(null); }} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--textMuted)", display: "inline-flex" }}><Icon name="home" size={22} /></button>
+            {view === "folder" ? breadcrumb.map((f, i) => (
+              <React.Fragment key={f._id}>
+                <Icon name="chevron_right" size={16} style={{ color: "var(--textMuted)" }} />
+                <button type="button" onClick={() => openFolder(f._id)} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 20, fontWeight: 700,
+                  color: i === breadcrumb.length - 1 ? "var(--text)" : "var(--textMuted)", fontFamily: "inherit", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.name}</button>
+              </React.Fragment>
+            )) : <span style={{ fontSize: 22, fontWeight: 700, color: "var(--text)", textTransform: "capitalize" }}>{view === "all" ? "All files" : view}</span>}
+          </div>
           {canManage && (
-            <button type="button" title="New top-level folder" onClick={() => { setNewFolder({ parentId: null }); setFolderName(""); }}
-              style={{ ...btn("ghost"), height: 26, padding: "0 8px", fontSize: 12 }}>
-              <Icon name="create_new_folder" size={16} />
-            </button>
+            <div style={{ display: "flex", gap: 10 }}>
+              <button type="button" style={btn("ghost")} onClick={newFolder}><Icon name="create_new_folder" size={18} /> New folder</button>
+              <UploadButton folderId={folderId} onNeedFolder={() => toastError("Open a folder first", "Choose or create a folder to upload into.")} />
+            </div>
           )}
         </div>
-        {newFolder && newFolder.parentId == null && (
-          <div style={{ display: "flex", gap: 6, padding: "0 12px 10px" }}>
-            <input autoFocus style={{ ...field, flex: 1 }} placeholder="Folder name" value={folderName}
-              onChange={(e) => setFolderName(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") submitFolder(); if (e.key === "Escape") setNewFolder(null); }} />
-            <button type="button" style={{ ...btn("primary"), height: 34, padding: "0 10px" }} onClick={submitFolder}><Icon name="check" size={16} /></button>
-          </div>
-        )}
-        {roots.length === 0 && !newFolder && (
-          <div style={{ padding: "8px 16px 16px", fontSize: 12.5, color: "var(--textMuted)" }}>
-            No folders yet. Create one to start gathering source material.
-          </div>
-        )}
-        {roots.map((f) => (
-          <FolderNode key={f._id} folder={f} childrenOf={childrenOf} depth={0}
-            selectedId={selectedId} expanded={expanded} onToggle={toggle} onSelect={setSelectedId} />
-        ))}
-      </nav>
 
-      {/* folder contents */}
-      <div style={{ flex: 1, minWidth: 0 }}>
-        {!selected ? (
-          <div style={{ ...hubCard, padding: "64px 32px", textAlign: "center", color: "var(--textMuted)" }}>
-            <Icon name="folder_open" size={40} style={{ opacity: 0.5 }} />
-            <div style={{ marginTop: 12, fontSize: 14 }}>Select a folder, or create one, to add files, documents and links.</div>
+        {/* search + filters */}
+        <div style={{ display: "flex", gap: 12, marginBottom: 14 }}>
+          <div style={{ position: "relative", flex: 1 }}>
+            <Icon name="search" size={18} style={{ position: "absolute", left: 12, top: 11, color: "var(--textMuted)" }} />
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search…" style={{ ...field, width: "100%", paddingLeft: 38 }} />
           </div>
-        ) : (
-          <FolderContents
-            folder={selected} canManage={canManage}
-            onNewSubfolder={() => { setNewFolder({ parentId: selected._id }); setFolderName(""); }}
-            onRename={doRename} onDelete={doDelete}
-            subfolderInput={newFolder && String(newFolder.parentId) === String(selected._id) ? (
-              <div style={{ display: "flex", gap: 6, marginBottom: 14 }}>
-                <input autoFocus style={{ ...field, flex: 1, maxWidth: 280 }} placeholder="Subfolder name" value={folderName}
-                  onChange={(e) => setFolderName(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter") submitFolder(); if (e.key === "Escape") setNewFolder(null); }} />
-                <button type="button" style={btn("primary")} onClick={submitFolder}><Icon name="check" size={16} /> Add</button>
-                <button type="button" style={btn("ghost")} onClick={() => setNewFolder(null)}>Cancel</button>
-              </div>
-            ) : null}
-          />
-        )}
-      </div>
+          <button type="button" onClick={() => setSortDesc((v) => !v)} style={{ ...btn("ghost"), height: 40 }}>
+            <Icon name="swap_vert" size={18} /> Modified {sortDesc ? "↓" : "↑"}
+          </button>
+        </div>
+
+        {/* table */}
+        <div style={{ ...card, overflow: "auto", flex: 1 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead>
+              <tr>
+                <th style={{ ...colH, paddingLeft: 16 }}>Name</th>
+                <th style={colH}>Type</th>
+                <th style={{ ...colH, width: 70, textAlign: "right" }}>Items</th>
+                <th style={{ ...colH, width: 70, textAlign: "right" }}>Views</th>
+                <th style={{ ...colH, width: 120 }}>Modified</th>
+                <th style={{ ...colH, width: 44 }} />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.fRows.length === 0 && rows.iRows.length === 0 && (
+                <tr><td colSpan={6} style={{ ...colC, textAlign: "center", color: "var(--textMuted)", padding: 48, borderBottom: "none" }}>
+                  {search ? "Nothing matches your search." : view === "home" ? (canManage ? "No data rooms yet — create one to start." : "No data rooms.") : "Empty."}
+                </td></tr>
+              )}
+              {rows.fRows.map((f) => (
+                <FolderRow key={f._id} f={f} count={childCount(f._id)} canManage={canManage}
+                  onOpen={() => openFolder(f._id)} onStar={() => starFolder(f._id)} onRename={() => doRenameFolder(f)} onDelete={() => doDeleteFolder(f)} />
+              ))}
+              {rows.iRows.map((it) => (
+                <ItemRow key={it._id} it={it} canManage={canManage} showPath={view !== "folder"} onStar={() => starItem(it._id)} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div style={{ marginTop: 10, fontSize: 12, color: "var(--textMuted)" }}>
+          {rows.fRows.length} folder{rows.fRows.length !== 1 ? "s" : ""} · {rows.iRows.length} item{rows.iRows.length !== 1 ? "s" : ""}
+        </div>
+
+        {view === "folder" && folderId && canManage && <FolderActions folderId={folderId} />}
+      </section>
     </div>
   );
 }
 
-// ── one folder's contents ─────────────────────────────────────────────────────
+// ── rows ───────────────────────────────────────────────────────────────────────
 
-function FolderContents({ folder, canManage, onNewSubfolder, onRename, onDelete, subfolderInput }) {
-  const items = useQuery(api.fileRepo.items, { folderId: folder._id });
+function Row({ children }) {
+  return <tr onMouseEnter={(e) => { e.currentTarget.style.background = "var(--inputBg)"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>{children}</tr>;
+}
+
+function FolderRow({ f, count, canManage, onOpen, onStar, onRename, onDelete }) {
+  const [menu, setMenu] = useState(false);
+  return (
+    <Row>
+      <td style={{ ...colC, paddingLeft: 16, cursor: "pointer" }} onClick={onOpen}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <Icon name="folder" size={22} style={{ color: f.color || "#8b5cf6" }} fill />
+          <span style={{ fontWeight: 600 }}>{f.name}</span>
+        </div>
+      </td>
+      <td style={colC}>Folder</td>
+      <td style={{ ...colC, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{count || "—"}</td>
+      <td style={{ ...colC, textAlign: "right", color: "var(--textMuted)" }}>—</td>
+      <td style={{ ...colC, color: "var(--textMuted)" }}>{formatDate(f.updatedAt ?? f.createdAt)}</td>
+      <td style={{ ...colC, textAlign: "center", position: "relative" }}>
+        <span style={{ display: "inline-flex", gap: 2 }}>
+          <IconBtn name="star" fill={!!f.starred} color={f.starred ? "#f59e0b" : "var(--textMuted)"} title="Star" onClick={onStar} disabled={!canManage} />
+          {canManage && <IconBtn name="more_vert" color="var(--textMuted)" title="More" onClick={() => setMenu((v) => !v)} />}
+        </span>
+        {menu && (
+          <div onMouseLeave={() => setMenu(false)} style={{ position: "absolute", right: 8, top: 36, zIndex: 20, ...cardMenu }}>
+            <MenuItem icon="drive_file_rename_outline" label="Rename" onClick={() => { setMenu(false); onRename(); }} />
+            <MenuItem icon="delete" label="Delete" danger onClick={() => { setMenu(false); onDelete(); }} />
+          </div>
+        )}
+      </td>
+    </Row>
+  );
+}
+
+function ItemRow({ it, canManage, showPath, onStar }) {
+  const href = it.kind === "link" ? it.url : it.fileUrl;
+  return (
+    <Row>
+      <td style={{ ...colC, paddingLeft: 16 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <Icon name={it.kind === "file" ? fileIcon(it.fileType) : it.kind === "link" ? "link" : "description"} size={20} style={{ color: "var(--textMuted)" }} />
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{it.name}</div>
+            {showPath && it.path && <div style={{ fontSize: 12, color: "var(--textMuted)" }}>{it.path}</div>}
+          </div>
+        </div>
+      </td>
+      <td style={colC}>{typeLabel(it)}</td>
+      <td style={{ ...colC, textAlign: "right", color: "var(--textMuted)" }}>—</td>
+      <td style={{ ...colC, textAlign: "right", color: "var(--textMuted)" }}>{it.kind === "link" ? "—" : 0}</td>
+      <td style={{ ...colC, color: "var(--textMuted)" }}>{formatDate(it.updatedAt ?? it.createdAt)}</td>
+      <td style={{ ...colC, textAlign: "center" }}>
+        <span style={{ display: "inline-flex", gap: 2 }}>
+          <IconBtn name="star" fill={!!it.starred} color={it.starred ? "#f59e0b" : "var(--textMuted)"} title="Star" onClick={onStar} disabled={!canManage} />
+          {href && <a href={href} target="_blank" rel="noopener noreferrer" title="Open" style={{ color: "var(--textMuted)", display: "inline-flex", padding: 4 }}><Icon name="open_in_new" size={18} /></a>}
+        </span>
+      </td>
+    </Row>
+  );
+}
+
+const cardMenu = { background: "var(--card)", border: "1px solid var(--cardBorder)", borderRadius: 8, boxShadow: "0 8px 24px rgba(0,0,0,.3)", padding: 4, minWidth: 150 };
+function MenuItem({ icon, label, danger, onClick }) {
+  return (
+    <button type="button" onClick={onClick} style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", padding: "8px 10px", border: "none", background: "none",
+      cursor: "pointer", fontFamily: "inherit", fontSize: 13, color: danger ? "var(--danger,#ef4444)" : "var(--text)", borderRadius: 6, textAlign: "left" }}>
+      <Icon name={icon} size={17} /> {label}
+    </button>
+  );
+}
+function IconBtn({ name, color, title, onClick, fill, disabled }) {
+  return (
+    <button type="button" title={title} disabled={disabled} onClick={onClick}
+      style={{ background: "none", border: "none", cursor: disabled ? "default" : "pointer", color, padding: 4, display: "inline-flex", opacity: disabled ? 0.4 : 1 }}>
+      <Icon name={name} size={18} fill={fill} />
+    </button>
+  );
+}
+
+// ── upload + in-folder add actions ─────────────────────────────────────────────
+
+function UploadButton({ folderId, onNeedFolder }) {
   const uploadUrl = useMutation(api.fileRepo.generateUploadUrl);
   const addFile = useMutation(api.fileRepo.addFile);
-  const addLink = useMutation(api.fileRepo.addLink);
-  const removeItem = useMutation(api.fileRepo.removeItem);
-
-  const fileRef = useRef(null);
+  const ref = useRef(null);
   const [busy, setBusy] = useState(false);
-  const [linkForm, setLinkForm] = useState(false);
-  const [linkName, setLinkName] = useState("");
-  const [linkUrl, setLinkUrl] = useState("");
-  const [editing, setEditing] = useState(null); // item being documented, or "new"
-
-  const onUpload = async (files) => {
+  const onPick = async (files) => {
+    if (!folderId) { onNeedFolder(); return; }
     setBusy(true);
     try {
       for (const file of files) {
         const url = await uploadUrl();
         const res = await fetch(url, { method: "POST", headers: { "Content-Type": file.type }, body: file });
         const { storageId } = await res.json();
-        await addFile({ folderId: folder._id, fileId: storageId, name: file.name, fileType: file.type, fileSize: file.size });
+        await addFile({ folderId, fileId: storageId, name: file.name, fileType: file.type, fileSize: file.size });
       }
       toastSuccess(files.length > 1 ? `${files.length} files uploaded` : "File uploaded");
-    } catch (err) { toastError("Upload failed", friendlyError(err)); }
+    } catch (e) { toastError("Upload failed", friendlyError(e)); }
     finally { setBusy(false); }
   };
-
-  const submitLink = async () => {
-    try {
-      await addLink({ folderId: folder._id, name: linkName.trim() || linkUrl.trim(), url: linkUrl.trim(), note: undefined });
-      setLinkForm(false); setLinkName(""); setLinkUrl("");
-      toastSuccess("Link added");
-    } catch (err) { toastError("Could not add link", friendlyError(err)); }
-  };
-
-  const del = async (item) => {
-    if (await confirmDialog({ title: "Delete item", message: `Delete "${item.name}"?`, confirmLabel: "Delete", tone: "danger" })) {
-      try { await removeItem({ id: item._id }); toastSuccess("Deleted"); }
-      catch (err) { toastError("Could not delete", friendlyError(err)); }
-    }
-  };
-
-  if (editing) return <DocumentEditor folderId={folder._id} item={editing === "new" ? null : editing} onClose={() => setEditing(null)} />;
-
   return (
-    <div
-      onDragOver={(e) => { if (canManage) e.preventDefault(); }}
-      onDrop={(e) => { if (canManage && e.dataTransfer.files.length) { e.preventDefault(); onUpload([...e.dataTransfer.files]); } }}
-    >
-      {/* header */}
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
-        <Icon name="folder_open" size={22} style={{ color: "var(--textMuted)" }} />
-        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: "var(--text)" }}>{folder.name}</h2>
-        <span style={{ flex: 1 }} />
-        {canManage && (
-          <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" style={btn("ghost")} onClick={onNewSubfolder}><Icon name="create_new_folder" size={16} /> Subfolder</button>
-            <button type="button" style={btn("ghost")} title="Rename" onClick={onRename}><Icon name="edit" size={16} /></button>
-            <button type="button" style={btn("ghost")} title="Delete folder" onClick={onDelete}><Icon name="delete" size={16} /></button>
-          </div>
-        )}
-      </div>
-      <div style={{ fontSize: 12.5, color: "var(--textMuted)", marginBottom: 16 }}>Created {formatDate(folder.createdAt)}{folder.createdBy ? ` · ${folder.createdBy}` : ""}</div>
-
-      {subfolderInput}
-
-      {/* add toolbar */}
-      {canManage && (
-        <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
-          <input ref={fileRef} type="file" multiple style={{ display: "none" }}
-            onChange={(e) => { if (e.target.files.length) onUpload([...e.target.files]); e.target.value = ""; }} />
-          <button type="button" style={btn("primary")} disabled={busy} onClick={() => fileRef.current?.click()}>
-            <Icon name="upload_file" size={16} /> {busy ? "Uploading…" : "Upload file"}
-          </button>
-          <button type="button" style={btn("ghost")} onClick={() => setEditing("new")}><Icon name="note_add" size={16} /> New document</button>
-          <button type="button" style={btn("ghost")} onClick={() => setLinkForm((v) => !v)}><Icon name="add_link" size={16} /> Add link</button>
-        </div>
-      )}
-
-      {linkForm && (
-        <div style={{ ...hubCard, padding: 14, marginBottom: 16, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <input style={{ ...field, flex: "1 1 180px" }} placeholder="Label (optional)" value={linkName} onChange={(e) => setLinkName(e.target.value)} />
-          <input autoFocus style={{ ...field, flex: "2 1 280px" }} placeholder="https://…" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") submitLink(); }} />
-          <button type="button" style={btn("primary")} disabled={!linkUrl.trim()} onClick={submitLink}>Add</button>
-          <button type="button" style={btn("ghost")} onClick={() => setLinkForm(false)}>Cancel</button>
-        </div>
-      )}
-
-      {/* items */}
-      {items === undefined ? (
-        <div style={{ padding: 24, color: "var(--textMuted)" }}>Loading…</div>
-      ) : items.length === 0 ? (
-        <div style={{ ...hubCard, padding: "48px 32px", textAlign: "center", color: "var(--textMuted)" }}>
-          <Icon name="inventory_2" size={34} style={{ opacity: 0.5 }} />
-          <div style={{ marginTop: 10, fontSize: 13.5 }}>
-            {canManage ? "Empty folder. Upload files, write a document, add a link — or drag files here." : "No items in this folder."}
-          </div>
-        </div>
-      ) : (
-        <div style={{ ...hubCard, overflow: "hidden" }}>
-          {items.map((item, i) => (
-            <div key={item._id} style={{
-              display: "flex", alignItems: "center", gap: 12, padding: "12px 16px",
-              borderTop: i ? "1px solid var(--cardBorder)" : "none",
-            }}>
-              <Icon name={item.kind === "file" ? fileIcon(item.fileType) : KIND_ICON[item.kind]} size={20} style={{ color: "var(--textMuted)", flexShrink: 0 }} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 14, fontWeight: 500, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.name}</div>
-                <div style={{ fontSize: 12, color: "var(--textMuted)" }}>
-                  {item.kind === "file" && `File · ${formatSize(item.fileSize) || "—"}`}
-                  {item.kind === "document" && `Document · ${(item.body || "").length} chars`}
-                  {item.kind === "link" && <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{item.url}</span>}
-                  {" · "}{formatDate(item.updatedAt ?? item.createdAt)}
-                </div>
-              </div>
-              <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
-                {item.kind === "file" && item.fileUrl && (
-                  <a href={item.fileUrl} target="_blank" rel="noopener noreferrer" title="Open" style={{ ...btn("ghost"), textDecoration: "none" }}><Icon name="open_in_new" size={16} /></a>
-                )}
-                {item.kind === "link" && (
-                  <a href={item.url} target="_blank" rel="noopener noreferrer" title="Open link" style={{ ...btn("ghost"), textDecoration: "none" }}><Icon name="open_in_new" size={16} /></a>
-                )}
-                {item.kind === "document" && canManage && (
-                  <button type="button" style={btn("ghost")} title="Edit" onClick={() => setEditing(item)}><Icon name="edit" size={16} /></button>
-                )}
-                {canManage && (
-                  <button type="button" style={btn("ghost")} title="Delete" onClick={() => del(item)}><Icon name="delete" size={16} /></button>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+    <>
+      <input ref={ref} type="file" multiple style={{ display: "none" }} onChange={(e) => { if (e.target.files.length) onPick([...e.target.files]); e.target.value = ""; }} />
+      <button type="button" style={btn("primary")} disabled={busy} onClick={() => (folderId ? ref.current?.click() : onNeedFolder())}>
+        <Icon name="upload" size={18} /> {busy ? "Uploading…" : "Upload"}
+      </button>
+    </>
   );
 }
 
-// ── in-app document editor ────────────────────────────────────────────────────
-
-function DocumentEditor({ folderId, item, onClose }) {
+function FolderActions({ folderId }) {
   const addDocument = useMutation(api.fileRepo.addDocument);
-  const updateItem = useMutation(api.fileRepo.updateItem);
-  const [name, setName] = useState(item?.name ?? "");
-  const [body, setBody] = useState(item?.body ?? "");
-  const [busy, setBusy] = useState(false);
+  const addLink = useMutation(api.fileRepo.addLink);
+  const [mode, setMode] = useState(null); // "doc" | "link"
+  const [name, setName] = useState("");
+  const [body, setBody] = useState("");
+  const [url, setUrl] = useState("");
 
-  const save = async () => {
+  const saveDoc = async () => {
     if (!name.trim()) { toastError("Title required"); return; }
-    setBusy(true);
-    try {
-      if (item) await updateItem({ id: item._id, name, body });
-      else await addDocument({ folderId, name, body });
-      toastSuccess("Document saved");
-      onClose();
-    } catch (err) { toastError("Could not save", friendlyError(err)); }
-    finally { setBusy(false); }
+    try { await addDocument({ folderId, name, body }); setMode(null); setName(""); setBody(""); toastSuccess("Document added"); }
+    catch (e) { toastError("Could not save", friendlyError(e)); }
+  };
+  const saveLink = async () => {
+    try { await addLink({ folderId, name: name.trim() || url.trim(), url: url.trim() }); setMode(null); setName(""); setUrl(""); toastSuccess("Link added"); }
+    catch (e) { toastError("Could not add link", friendlyError(e)); }
   };
 
   return (
-    <div style={{ ...hubCard, padding: 20 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
-        <Icon name="article" size={20} style={{ color: "var(--textMuted)" }} />
-        <span style={{ fontSize: 15, fontWeight: 700, color: "var(--text)" }}>{item ? "Edit document" : "New document"}</span>
-        <span style={{ flex: 1 }} />
-        <button type="button" style={btn("ghost")} onClick={onClose}>Cancel</button>
-        <button type="button" style={btn("primary")} disabled={busy} onClick={save}><Icon name="save" size={16} /> {busy ? "Saving…" : "Save"}</button>
-      </div>
-      <input style={{ ...field, width: "100%", height: 40, fontSize: 15, fontWeight: 600, marginBottom: 12 }}
-        placeholder="Document title" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-      <textarea style={{ width: "100%", minHeight: 360, padding: 14, borderRadius: 8, border: "1px solid var(--cardBorder)",
-        background: "var(--inputBg)", color: "var(--text)", fontFamily: "inherit", fontSize: 14, lineHeight: 1.6, resize: "vertical", boxSizing: "border-box" }}
-        placeholder="Write or paste the source content here — notes, figures, extracts. Reports can be drafted from this." value={body} onChange={(e) => setBody(e.target.value)} />
-    </div>
-  );
-}
-
-// ── read-only Vanta aggregation (secondary tab) ───────────────────────────────
-
-function VantaFiles() {
-  const files = useQuery(api.uploadedFiles.list);
-  const [search, setSearch] = useState("");
-  const filtered = useMemo(() => {
-    let list = files ?? [];
-    if (search) {
-      const q = search.toLowerCase();
-      list = list.filter((f) => (f.fileName || "").toLowerCase().includes(q) || (f.source || "").toLowerCase().includes(q));
-    }
-    return list;
-  }, [files, search]);
-  if (!files) return <div style={{ padding: 32, color: "var(--textMuted)" }}>Loading…</div>;
-  return (
-    <div>
-      <div style={{ marginBottom: 16, position: "relative", maxWidth: 480 }}>
-        <Icon name="search" size={18} style={{ position: "absolute", left: 12, top: 10, color: "var(--textMuted)" }} />
-        <input type="text" placeholder="Search files by name or source…" value={search} onChange={(e) => setSearch(e.target.value)}
-          style={{ width: "100%", height: 38, paddingLeft: 36, paddingRight: 12, border: "1px solid var(--cardBorder)", borderRadius: 6,
-            background: "var(--inputBg)", color: "var(--text)", fontSize: 14, fontFamily: "inherit", outline: "none", boxSizing: "border-box" }} />
-      </div>
-      <div style={{ ...hubCard, overflow: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead><tr><th style={th}>Name</th><th style={th}>Source</th><th style={{ ...th, ...num }}>Size</th><th style={th}>Date</th><th style={{ ...th, width: 48 }} /></tr></thead>
-          <tbody>
-            {filtered.length === 0 ? (
-              <tr><td colSpan={5} style={{ ...td, textAlign: "center", color: "var(--textMuted)", padding: 32 }}>{search ? "No files match." : "No files."}</td></tr>
-            ) : filtered.map((f) => (
-              <tr key={String(f.fileId)}>
-                <td style={{ ...td, fontWeight: 500, maxWidth: 320 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <Icon name={fileIcon(f.fileType)} size={18} style={{ color: "var(--textMuted)", flexShrink: 0 }} />
-                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.fileName}</span>
-                  </div>
-                </td>
-                <td style={{ ...td, fontSize: 13, color: "var(--textMuted)" }}>{f.source}</td>
-                <td style={{ ...td, ...num, fontSize: 13, color: "var(--textMuted)" }}>{formatSize(f.fileSize) || "—"}</td>
-                <td style={{ ...td, fontSize: 13, color: "var(--textMuted)", whiteSpace: "nowrap" }}>{formatDate(f.uploadedAt)}</td>
-                <td style={{ ...td, textAlign: "center" }}>
-                  {f.fileUrl && <a href={f.fileUrl} target="_blank" rel="noopener noreferrer" style={{ color: "var(--text)" }} title="Download"><Icon name="download" size={18} /></a>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div style={{ marginTop: 12, fontSize: 12, color: "var(--textMuted)" }}>{filtered.length} file{filtered.length !== 1 ? "s" : ""} · aggregated from across Vanta, read-only</div>
-    </div>
-  );
-}
-
-// ── shell ─────────────────────────────────────────────────────────────────────
-
-export default function FilesView({ canManage = true }) {
-  const [tab, setTab] = useState("repository");
-  const tabStyle = (key) => ({
-    height: 36, padding: "0 16px", border: "none", borderBottom: `2px solid ${tab === key ? "var(--text)" : "transparent"}`,
-    background: "none", cursor: "pointer", fontFamily: "inherit", fontSize: 14, fontWeight: tab === key ? 600 : 500,
-    color: tab === key ? "var(--text)" : "var(--textMuted)",
-  });
-  return (
-    <div style={{ padding: "0 0 32px" }}>
-      <div style={{ display: "flex", gap: 4, borderBottom: "1px solid var(--cardBorder)", marginBottom: 20 }}>
-        <button type="button" style={tabStyle("repository")} onClick={() => setTab("repository")}>Repository</button>
-        <button type="button" style={tabStyle("vanta")} onClick={() => setTab("vanta")}>All Vanta files</button>
-      </div>
-      {tab === "repository" ? <Repository canManage={canManage} /> : <VantaFiles />}
+    <div style={{ marginTop: 14 }}>
+      {!mode && (
+        <div style={{ display: "flex", gap: 10 }}>
+          <button type="button" style={btn("ghost")} onClick={() => setMode("doc")}><Icon name="note_add" size={18} /> New document</button>
+          <button type="button" style={btn("ghost")} onClick={() => setMode("link")}><Icon name="add_link" size={18} /> Add link</button>
+        </div>
+      )}
+      {mode === "doc" && (
+        <div style={{ ...card, padding: 16, marginTop: 4 }}>
+          <input autoFocus style={{ ...field, width: "100%", fontWeight: 600, marginBottom: 10 }} placeholder="Document title" value={name} onChange={(e) => setName(e.target.value)} />
+          <textarea style={{ width: "100%", minHeight: 160, padding: 12, borderRadius: 8, border: "1px solid var(--cardBorder)", background: "var(--inputBg)", color: "var(--text)",
+            fontFamily: "inherit", fontSize: 14, lineHeight: 1.6, resize: "vertical", boxSizing: "border-box" }} placeholder="Write or paste source content…" value={body} onChange={(e) => setBody(e.target.value)} />
+          <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+            <button type="button" style={btn("primary")} onClick={saveDoc}><Icon name="save" size={16} /> Save</button>
+            <button type="button" style={btn("ghost")} onClick={() => setMode(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {mode === "link" && (
+        <div style={{ ...card, padding: 14, marginTop: 4, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <input style={{ ...field, flex: "1 1 180px" }} placeholder="Label (optional)" value={name} onChange={(e) => setName(e.target.value)} />
+          <input autoFocus style={{ ...field, flex: "2 1 280px" }} placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") saveLink(); }} />
+          <button type="button" style={btn("primary")} disabled={!url.trim()} onClick={saveLink}>Add</button>
+          <button type="button" style={btn("ghost")} onClick={() => setMode(null)}>Cancel</button>
+        </div>
+      )}
     </div>
   );
 }

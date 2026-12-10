@@ -6,14 +6,29 @@
  * the user fills it by hand, then points a report at the folders/items they want.
  * Independent of Vanta's portfolio/company data.
  */
-import { query, mutation } from "./_generated/server";
+import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
 import { requirePermission } from "./authz";
 import { callerEmail } from "./lib_crud";
 
 const READ = "documents.view";
 const WRITE = "documents.manage";
+
+/** The URL the app opens a file at. R2 files go through the /r2file redirect
+ *  (which hands back a short-lived signed URL); legacy Convex files use their
+ *  storage URL. */
+async function fileUrlFor(
+  ctx: { storage: { getUrl: (id: Id<"_storage">) => Promise<string | null> } },
+  row: { _id: Id<"fileItems">; r2Key?: string; fileId?: Id<"_storage"> },
+): Promise<string | null> {
+  if (row.r2Key) {
+    const site = process.env.CONVEX_SITE_URL ?? "";
+    return `${site}/r2file?i=${row._id}`;
+  }
+  return row.fileId ? await ctx.storage.getUrl(row.fileId) : null;
+}
 
 // ── Folders ──────────────────────────────────────────────────────────────────
 
@@ -35,7 +50,7 @@ export const folders = query({
 });
 
 export const createFolder = mutation({
-  args: { name: v.string(), parentId: v.optional(v.id("fileFolders")) },
+  args: { name: v.string(), parentId: v.optional(v.id("fileFolders")), color: v.optional(v.string()) },
   handler: async (ctx, args) => {
     await requirePermission(ctx, WRITE);
     const name = args.name.trim();
@@ -43,9 +58,27 @@ export const createFolder = mutation({
     return await ctx.db.insert("fileFolders", {
       name,
       parentId: args.parentId,
+      color: args.color,
       createdBy: await callerEmail(ctx),
       createdAt: Date.now(),
     });
+  },
+});
+
+export const setFolderColor = mutation({
+  args: { id: v.id("fileFolders"), color: v.string() },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, WRITE);
+    await ctx.db.patch(args.id, { color: args.color, updatedAt: Date.now() });
+  },
+});
+
+export const toggleFolderStar = mutation({
+  args: { id: v.id("fileFolders") },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, WRITE);
+    const f = await ctx.db.get(args.id);
+    await ctx.db.patch(args.id, { starred: !f?.starred });
   },
 });
 
@@ -81,6 +114,7 @@ export const deleteFolder = mutation({
       const items = await ctx.db.query("fileItems").withIndex("by_folder", (q) => q.eq("folderId", folderId)).collect();
       for (const item of items) {
         if (item.fileId) await ctx.storage.delete(item.fileId).catch(() => {});
+        if (item.r2Key) await ctx.scheduler.runAfter(0, internal.r2.deleteObject, { key: item.r2Key });
         await ctx.db.delete(item._id);
       }
       await ctx.db.delete(folderId);
@@ -99,7 +133,45 @@ export const items = query({
       .sort((a, b) => (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt))
       .map(async (r) => ({
         ...r,
-        fileUrl: r.fileId ? await ctx.storage.getUrl(r.fileId) : null,
+        fileUrl: await fileUrlFor(ctx, r),
+      })));
+  },
+});
+
+export const toggleItemStar = mutation({
+  args: { id: v.id("fileItems") },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, WRITE);
+    const item = await ctx.db.get(args.id);
+    await ctx.db.patch(args.id, { starred: !item?.starred });
+  },
+});
+
+/** Every item, flat, with its folder path — for the ALL FILES / RECENT /
+ *  STARRED views. */
+export const allItems = query({
+  args: {},
+  handler: async (ctx) => {
+    await requirePermission(ctx, READ);
+    const folders = await ctx.db.query("fileFolders").collect();
+    const byId = new Map(folders.map((f) => [String(f._id), f]));
+    const pathOf = (folderId) => {
+      const parts = [];
+      let cur = byId.get(String(folderId));
+      let guards = 0;
+      while (cur && guards++ < 20) {
+        parts.unshift(cur.name);
+        cur = cur.parentId ? byId.get(String(cur.parentId)) : undefined;
+      }
+      return parts.join(" / ");
+    };
+    const rows = await ctx.db.query("fileItems").collect();
+    return await Promise.all(rows
+      .sort((a, b) => (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt))
+      .map(async (r) => ({
+        ...r,
+        path: pathOf(r.folderId),
+        fileUrl: await fileUrlFor(ctx, r),
       })));
   },
 });
@@ -122,7 +194,7 @@ export const addFile = mutation({
   },
   handler: async (ctx, args) => {
     await requirePermission(ctx, WRITE);
-    return await ctx.db.insert("fileItems", {
+    const id = await ctx.db.insert("fileItems", {
       folderId: args.folderId,
       kind: "file",
       name: args.name.trim() || "Untitled file",
@@ -132,6 +204,10 @@ export const addFile = mutation({
       createdBy: await callerEmail(ctx),
       createdAt: Date.now(),
     });
+    // Move the file to R2 (reclaiming the Convex copy) and read its text in the
+    // background — migrateItem schedules the text extraction once it's in R2.
+    await ctx.scheduler.runAfter(0, internal.r2.migrateItem, { itemId: id });
+    return id;
   },
 });
 
@@ -193,13 +269,15 @@ export const removeItem = mutation({
     await requirePermission(ctx, WRITE);
     const item = await ctx.db.get(args.id);
     if (item?.fileId) await ctx.storage.delete(item.fileId).catch(() => {});
+    if (item?.r2Key) await ctx.scheduler.runAfter(0, internal.r2.deleteObject, { key: item.r2Key });
     await ctx.db.delete(args.id);
   },
 });
 
 /** Resolve selected items to text the AI can draft from. Documents and links
- *  carry their own text; files contribute name + type only (binary isn't read
- *  here — a link or pasted document is the way to feed content in). */
+ *  carry their own text; uploaded files carry the text extracted from them on
+ *  upload (see fileText.extract). A file with no readable text is marked as
+ *  such so the model knows not to invent its contents. */
 export const sourceText = query({
   args: { itemIds: v.array(v.id("fileItems")) },
   handler: async (ctx, args) => {
@@ -208,10 +286,102 @@ export const sourceText = query({
     for (const id of args.itemIds) {
       const item = await ctx.db.get(id);
       if (!item) continue;
-      if (item.kind === "document") parts.push(`# ${item.name}\n${item.body ?? ""}`);
-      else if (item.kind === "link") parts.push(`# ${item.name} (link)\n${item.url}${item.note ? `\n${item.note}` : ""}`);
-      else parts.push(`# ${item.name} (file: ${item.fileType ?? "unknown type"})`);
+      if (item.kind === "document") {
+        parts.push(`# ${item.name}\n${item.body ?? ""}`);
+      } else if (item.kind === "link") {
+        parts.push(`# ${item.name} (link)\n${item.url}${item.note ? `\n${item.note}` : ""}`);
+      } else if (item.body && item.body.trim()) {
+        parts.push(`# ${item.name}\n${item.body}`);
+      } else {
+        parts.push(`# ${item.name} (file: ${item.fileType ?? "unknown type"}) — no readable text could be extracted from this file; do not invent its contents.`);
+      }
     }
     return parts.join("\n\n---\n\n");
+  },
+});
+
+// ── Text extraction plumbing (used by fileText.extract, a Node action) ─────────
+
+/** One file item's fields the extractor needs. Prefers the R2 copy; falls back
+ *  to the Convex storage URL for files not migrated yet. */
+export const getItemForExtract = internalQuery({
+  args: { id: v.id("fileItems") },
+  handler: async (ctx, args) => {
+    const item = await ctx.db.get(args.id);
+    if (!item || item.kind !== "file") return null;
+    if (!item.r2Key && !item.fileId) return null;
+    const url = item.fileId ? await ctx.storage.getUrl(item.fileId) : null;
+    return { id: item._id, name: item.name, fileType: item.fileType, r2Key: item.r2Key ?? null, url };
+  },
+});
+
+/** Store the text read out of a file. */
+export const setItemBody = internalMutation({
+  args: { id: v.id("fileItems"), body: v.string() },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.id, { body: args.body, updatedAt: Date.now() });
+  },
+});
+
+/** File items that have no extracted text yet — for a one-off backfill. */
+export const fileItemsMissingText = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const rows = await ctx.db.query("fileItems").collect();
+    return rows.filter((r) => r.kind === "file" && (r.r2Key || r.fileId) && !(r.body && r.body.trim())).map((r) => r._id);
+  },
+});
+
+// ── R2 migration plumbing (used by r2.ts actions) ──────────────────────────────
+
+/** A file still in Convex storage that needs moving to R2. */
+export const getItemForMigrate = internalQuery({
+  args: { id: v.id("fileItems") },
+  handler: async (ctx, args) => {
+    const item = await ctx.db.get(args.id);
+    if (!item || item.kind !== "file" || !item.fileId || item.r2Key) return null;
+    const url = await ctx.storage.getUrl(item.fileId);
+    return { id: item._id, name: item.name, fileType: item.fileType, url };
+  },
+});
+
+/** Record the R2 object key for a file. */
+export const setItemR2Key = internalMutation({
+  args: { id: v.id("fileItems"), r2Key: v.string() },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.id, { r2Key: args.r2Key, updatedAt: Date.now() });
+  },
+});
+
+/** Drop the Convex storage copy of a file once it's safely in R2. */
+export const clearConvexBlob = internalMutation({
+  args: { id: v.id("fileItems") },
+  handler: async (ctx, args) => {
+    const item = await ctx.db.get(args.id);
+    if (!item?.r2Key || !item.fileId) return;           // only when the R2 copy exists
+    await ctx.storage.delete(item.fileId).catch(() => {});
+    await ctx.db.patch(args.id, { fileId: undefined });
+  },
+});
+
+/** The R2 key for one item, for the /r2file redirect. Accepts a raw id string. */
+export const r2KeyForItem = internalQuery({
+  args: { id: v.string() },
+  handler: async (ctx, args) => {
+    try {
+      const item = await ctx.db.get(args.id as Id<"fileItems">);
+      return item?.r2Key ?? null;
+    } catch {
+      return null;
+    }
+  },
+});
+
+/** Every file still sitting in Convex storage — for the backfill. */
+export const itemsToMigrate = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const rows = await ctx.db.query("fileItems").collect();
+    return rows.filter((r) => r.kind === "file" && r.fileId && !r.r2Key).map((r) => r._id);
   },
 });
