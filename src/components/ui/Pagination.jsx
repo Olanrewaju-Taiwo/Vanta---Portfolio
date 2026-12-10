@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from "react";
-import { btn } from "../../styles.js";
 
 export const PAGE_SIZE = 10;
 
@@ -25,41 +24,44 @@ export function usePaginatedItems(items, resetKey = "") {
   };
 }
 
+const stepBtn = (disabled) => ({
+  display: "inline-flex", alignItems: "center", justifyContent: "center",
+  height: 30, minWidth: 30, padding: "0 10px", borderRadius: 7,
+  border: "1px solid var(--cardBorder)",
+  background: disabled ? "transparent" : "var(--card)",
+  color: disabled ? "var(--textDim)" : "var(--text)",
+  fontFamily: "inherit", fontSize: 12.5, fontWeight: 600,
+  cursor: disabled ? "default" : "pointer",
+  boxShadow: disabled ? "none" : "var(--cardShadowSm)",
+});
+
 export default function Pagination({ page, pageCount, itemCount, onPageChange }) {
   if (itemCount <= PAGE_SIZE) return null;
 
   const firstItem = page * PAGE_SIZE + 1;
   const lastItem = Math.min((page + 1) * PAGE_SIZE, itemCount);
-  const controlStyle = {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    flexWrap: "wrap",
-    color: "var(--textMuted)",
-    fontSize: 12,
-    padding: "12px 4px 2px",
-  };
 
   return (
-    <nav aria-label="List pages" style={controlStyle}>
-      <span>Showing {firstItem}–{lastItem} of {itemCount}</span>
+    <nav
+      aria-label="List pages"
+      style={{
+        display: "flex", alignItems: "center", justifyContent: "space-between",
+        gap: 12, flexWrap: "wrap",
+        marginTop: 4, paddingTop: 12,
+        borderTop: "1px solid var(--rule)",
+      }}
+    >
+      <span style={{ color: "var(--textMuted)", fontSize: 12.5, fontVariantNumeric: "tabular-nums" }}>
+        Showing <span style={{ color: "var(--text)", fontWeight: 600 }}>{firstItem}–{lastItem}</span> of {itemCount}
+      </span>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <button
-          type="button"
-          style={{ ...btn(false), fontSize: 12, padding: "5px 10px" }}
-          disabled={page === 0}
-          onClick={() => onPageChange(page - 1)}
-        >
+        <button type="button" style={stepBtn(page === 0)} disabled={page === 0} onClick={() => onPageChange(page - 1)}>
           Previous
         </button>
-        <span aria-live="polite">Page {page + 1} of {pageCount}</span>
-        <button
-          type="button"
-          style={{ ...btn(false), fontSize: 12, padding: "5px 10px" }}
-          disabled={page + 1 >= pageCount}
-          onClick={() => onPageChange(page + 1)}
-        >
+        <span aria-live="polite" style={{ color: "var(--textMuted)", fontSize: 12.5, fontVariantNumeric: "tabular-nums", padding: "0 2px" }}>
+          Page <span style={{ color: "var(--text)", fontWeight: 700 }}>{page + 1}</span> of {pageCount}
+        </span>
+        <button type="button" style={stepBtn(page + 1 >= pageCount)} disabled={page + 1 >= pageCount} onClick={() => onPageChange(page + 1)}>
           Next
         </button>
       </div>
