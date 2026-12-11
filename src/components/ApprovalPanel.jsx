@@ -45,6 +45,7 @@ export default function ApprovalPanel({ subjectType, subjectId, title, canEdit =
   const submit = useMutation(api.approvals.submit);
   const decide = useMutation(api.approvals.decide);
   const schedule = useMutation(api.approvals.schedule);
+  const unschedule = useMutation(api.approvals.unschedule);
   const [comment, setComment] = useState("");
   const [sendAt, setSendAt] = useState(defaultSendAt);
   const [busy, setBusy] = useState(false);
@@ -154,6 +155,12 @@ export default function ApprovalPanel({ subjectType, subjectId, title, canEdit =
                 onClick={() => run("Schedule", () => schedule({ approvalId: a._id, sendAt: new Date(sendAt).getTime() }), "Scheduled")}>
                 {a.status === "scheduled" ? "Reschedule" : "Schedule"}
               </button>
+              {a.status === "scheduled" && (
+                <button type="button" style={btn(false)} disabled={busy}
+                  onClick={() => run("Cancel schedule", () => unschedule({ approvalId: a._id }), "Schedule cancelled")}>
+                  Cancel schedule
+                </button>
+              )}
             </>
           )}
         </div>

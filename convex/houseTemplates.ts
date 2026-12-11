@@ -9,7 +9,9 @@
  *   - only drafts can be edited; to change a live template, branch a new
  *     draft from it
  */
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import Anthropic from "@anthropic-ai/sdk";
+import { action, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requirePermission } from "./authz";
@@ -326,5 +328,90 @@ export const promoteCorrection = mutation({
     await ctx.db.patch(draft._id, { examples, updatedAt: Date.now() });
     await ctx.db.patch(rating._id, { promotedAt: Date.now(), promotedToVersion: draft.version });
     return { draftId: draft._id, version: draft.version };
+  },
+});
+
+// ── AI template generation ──────────────────────────────────────────────────
+
+const TEMPLATE_SCHEMA = {
+  type: "object" as const,
+  properties: {
+    name: { type: "string" as const },
+    styleGuide: { type: "string" as const },
+    sections: {
+      type: "array" as const,
+      items: {
+        type: "object" as const,
+        properties: {
+          key: { type: "string" as const },
+          title: { type: "string" as const },
+          instructions: { type: "string" as const },
+          data: { type: "string" as const, enum: ["none", "metrics", "ventures"] },
+        },
+        required: ["key", "title", "instructions", "data"],
+      },
+    },
+  },
+  required: ["name", "styleGuide", "sections"],
+};
+
+export const generateTemplate = action({
+  args: {
+    reportType: reportTypeArg,
+    prompt: v.string(),
+    existingStyleGuide: v.optional(v.string()),
+  },
+  handler: async (_ctx, args): Promise<{
+    name: string;
+    styleGuide: string;
+    sections: Array<{ key: string; title: string; instructions: string; data: string }>;
+  }> => {
+    const apiKey = process.env.ANTHROPIC_KEY;
+    if (!apiKey) throw new Error("ANTHROPIC_KEY is not configured. AI template generation is unavailable.");
+
+    const label = REPORT_TYPE_LABELS[args.reportType] ?? args.reportType;
+    const defaults = DEFAULT_SECTIONS[args.reportType] ?? [];
+
+    const system = [
+      `You generate house-style report templates for Trium Limited, a venture capital firm.`,
+      `The template type is "${label}".`,
+      `Trium's brand: Lato font, size 11. Colours: orange (#E86C00), white, black. Logo is "trium" in dark grey text.`,
+      `The template defines the structure an AI follows to draft a report: a name, a style guide (tone and voice instructions), and ordered sections.`,
+      `Each section has a key (snake_case), title, instructions for the AI writer, and a data type: "none" (narrative only), "metrics" (validated numbers), or "ventures" (initiative status).`,
+      args.existingStyleGuide ? `The current style guide is: ${args.existingStyleGuide}` : `The default style guide is: ${DEFAULT_STYLE_GUIDE}`,
+      `Default sections for this type: ${JSON.stringify(defaults.map((s) => s.title))}`,
+      `Generate a template that follows the user's instructions. Keep sections practical (3–8 sections). Write clear, specific instructions for each section.`,
+    ].join("\n");
+
+    const client = new Anthropic({ apiKey });
+    const response = await client.messages.create({
+      model: "claude-sonnet-4-20250514",
+      max_tokens: 4000,
+      system,
+      messages: [{ role: "user", content: args.prompt }],
+    });
+
+    const text = response.content
+      .filter((b): b is Anthropic.TextBlock => b.type === "text")
+      .map((b) => b.text).join("");
+
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) throw new Error("Could not parse AI response. Please try again with a clearer prompt.");
+
+    try {
+      const parsed = JSON.parse(jsonMatch[0]);
+      return {
+        name: parsed.name ?? `${label} template`,
+        styleGuide: parsed.styleGuide ?? DEFAULT_STYLE_GUIDE,
+        sections: (parsed.sections ?? []).map((s: { key?: string; title?: string; instructions?: string; data?: string }) => ({
+          key: s.key ?? "",
+          title: s.title ?? "",
+          instructions: s.instructions ?? "",
+          data: s.data ?? "none",
+        })),
+      };
+    } catch {
+      throw new Error("Could not parse AI response. Please try again.");
+    }
   },
 });

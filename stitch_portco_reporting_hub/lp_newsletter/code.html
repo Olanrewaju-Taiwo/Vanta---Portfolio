@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LP Newsletter — PortCo Reporting Hub</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "tertiary-container": "#271901",
+            "on-secondary-container": "#586377",
+            "outline-variant": "#c6c6cd",
+            "surface": "#f7f9fb",
+            "on-primary": "#ffffff",
+            "on-background": "#191c1e",
+            "secondary-fixed": "#d8e3fb",
+            "surface-container-lowest": "#ffffff",
+            "on-secondary-fixed": "#111c2d",
+            "tertiary-fixed-dim": "#dec29a",
+            "outline": "#76777d",
+            "surface-variant": "#e0e3e5",
+            "on-error-container": "#93000a",
+            "on-surface": "#191c1e",
+            "on-primary-container": "#7c839b",
+            "on-tertiary-fixed-variant": "#574425",
+            "error-container": "#ffdad6",
+            "error": "#ba1a1a",
+            "on-primary-fixed": "#131b2e",
+            "primary-fixed-dim": "#bec6e0",
+            "on-tertiary": "#ffffff",
+            "secondary-fixed-dim": "#bcc7de",
+            "inverse-primary": "#bec6e0",
+            "on-error": "#ffffff",
+            "on-primary-fixed-variant": "#3f465c",
+            "surface-container": "#eceef0",
+            "surface-container-low": "#f2f4f6",
+            "tertiary": "#000000",
+            "surface-bright": "#f7f9fb",
+            "primary-fixed": "#dae2fd",
+            "on-tertiary-container": "#98805d",
+            "inverse-surface": "#2d3133",
+            "inverse-on-surface": "#eff1f3",
+            "secondary": "#545f73",
+            "surface-container-high": "#e6e8ea",
+            "surface-container-highest": "#e0e3e5",
+            "on-surface-variant": "#45464d",
+            "tertiary-fixed": "#fcdeb5",
+            "primary-container": "#131b2e",
+            "on-secondary-fixed-variant": "#3c475a",
+            "surface-dim": "#d8dadc",
+            "primary": "#000000",
+            "background": "#f7f9fb",
+            "on-secondary": "#ffffff",
+            "on-tertiary-fixed": "#271901",
+            "secondary-container": "#d5e0f8",
+            "surface-tint": "#565e74"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem",
+            "space-md": "1rem",
+            "space-sm": "0.5rem",
+            "margin": "1.5rem",
+            "gutter": "1rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "headline-lg": ["Inter"],
+            "title-md": ["Inter"],
+            "display-lg-mobile": ["Inter"],
+            "label-lg": ["Inter"],
+            "body-sm": ["Inter"],
+            "body-lg": ["Inter"],
+            "headline-md": ["Inter"],
+            "label-md": ["Inter"],
+            "headline-sm": ["Inter"],
+            "body-md": ["Inter"],
+            "display-lg": ["Inter"],
+            "label-sm": ["Inter"]
+          },
+          "fontSize": {
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "title-md": ["15px", { "lineHeight": "22px", "fontWeight": "500" }],
+            "display-lg-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "label-lg": ["13px", { "lineHeight": "18px", "fontWeight": "500" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "display-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.025em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "600" }]
+          }
+        }
+      }
+    };
+  </script>
+<style>
+    body {
+      font-family: 'Inter', sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      user-select: none;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface min-h-screen">
+<!-- Persistent Left Sidebar (SideNavBar) -->
+<aside class="fixed left-0 top-0 h-screen w-60 bg-surface-container-lowest dark:bg-inverse-surface border-r border-outline-variant dark:border-outline z-30 hidden md:block" id="sidebar">
+<div class="flex flex-col justify-between h-full px-space-md py-space-lg">
+<div>
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-2 mb-8">
+<div class="w-8 h-8 rounded-lg bg-primary-container text-on-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[18px]">account_balance</span>
+</div>
+<div class="min-w-0">
+<div class="text-headline-sm font-headline-sm text-on-surface dark:text-inverse-on-surface truncate">PortCo Reporting Hub</div>
+<div class="text-label-md font-label-md text-on-surface-variant">Fund Operations</div>
+</div>
+</div>
+<!-- Navigation Links -->
+<nav aria-label="Primary Navigation" class="space-y-1">
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a aria-current="page" class="flex items-center gap-3 px-3 py-2 rounded-lg text-label-lg font-label-lg bg-surface-container-low text-primary dark:text-inverse-primary font-bold hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">assessment</span>
+<span>Reports</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">groups</span>
+<span>LP Management</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">database</span>
+<span>Data Repository</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">calendar_today</span>
+<span>Calendar</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">settings</span>
+<span>Settings</span>
+</a>
+</nav>
+</div>
+<!-- Bottom User Profile -->
+<div class="pt-4 border-t border-outline-variant">
+<div class="flex items-center gap-3 px-2 py-1.5">
+<div class="w-8 h-8 rounded-full bg-secondary-container text-on-secondary-fixed flex items-center justify-center text-label-md font-label-md font-semibold shrink-0">
+            ER
+          </div>
+<div class="min-w-0">
+<div class="text-label-lg font-label-lg text-on-surface truncate">Elena Rostova</div>
+<div class="text-label-md font-label-md text-on-surface-variant truncate">Fund Controller</div>
+</div>
+</div>
+</div>
+</div>
+</aside>
+<!-- Main Shell Wrapper -->
+<div class="md:pl-60 flex flex-col min-h-screen">
+<!-- TopNavBar -->
+<header class="sticky top-0 z-20 bg-surface-container-lowest dark:bg-inverse-surface border-b border-outline-variant dark:border-outline">
+<div class="flex justify-between items-center w-full px-space-md md:px-space-lg h-16">
+<div class="flex items-center gap-3">
+<button aria-label="Open navigation" class="md:hidden p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-low" id="mobile-menu-btn" type="button">
+<span class="material-symbols-outlined text-[22px]">menu</span>
+</button>
+<h1 class="text-headline-md font-headline-md text-on-surface dark:text-inverse-on-surface">LP Newsletter</h1>
+<!-- Status Badge: Gray "Draft" -->
+<span class="inline-flex items-center h-[22px] px-2.5 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant text-label-md font-label-md">
+            Draft
+          </span>
+</div>
+<div class="flex items-center gap-3">
+<span class="hidden sm:inline-flex items-center text-label-md font-label-md text-on-surface-variant px-2.5 py-1 rounded bg-surface-container-low border border-outline-variant">
+            Q3 2024 Cycle
+          </span>
+<button class="inline-flex items-center gap-2 h-9 px-space-md rounded-lg bg-primary text-on-primary text-label-lg font-label-lg hover:bg-primary-container transition-colors duration-150" id="submit-approval-btn" type="button">
+<span class="material-symbols-outlined text-[18px]">send</span>
+<span>Submit for Approval</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Workspace Content -->
+<main class="flex-1 p-space-md md:p-space-lg max-w-[1440px] w-full mx-auto space-y-space-lg">
+<!-- Top Scheduling Info Banner -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-space-md py-3 rounded-xl bg-surface-container-lowest border border-outline-variant">
+<div class="flex items-center gap-2.5 text-body-sm font-body-sm text-on-surface">
+<span class="material-symbols-outlined text-[18px] text-secondary shrink-0">autorenew</span>
+<span>Auto-generates on the 5th of each month at 8:00 AM EST • Next run: <strong class="font-semibold text-on-surface">Nov 5, 2024</strong></span>
+</div>
+<div class="flex items-center gap-2 text-label-md font-label-md text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px]">check_circle</span>
+<span>4 of 4 PortCos synced</span>
+</div>
+</div>
+<!-- Two-Column Layout: Left Portfolio Company Selector + Main One-Pager Preview -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-space-lg items-start">
+<!-- Left Column: Portfolio Company Selector List -->
+<section aria-label="Portfolio Companies" class="lg:col-span-4 xl:col-span-3 bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+<div class="px-space-md py-3 border-b border-outline-variant bg-surface-container-low flex items-center justify-between">
+<span class="text-label-sm font-label-sm uppercase text-on-surface-variant">Portfolio Companies</span>
+<span class="text-label-md font-label-md text-on-surface-variant tabular-nums">4</span>
+</div>
+<div class="divide-y divide-outline-variant" id="company-list">
+<!-- Apex Cloud (Active) -->
+<button class="company-item w-full text-left px-space-md py-3.5 bg-surface-container-low border-l-2 border-primary transition-colors duration-150 flex items-center justify-between gap-2" data-company="apex" type="button">
+<div class="min-w-0">
+<div class="text-title-md font-title-md text-on-surface truncate">Apex Cloud</div>
+<div class="text-label-md font-label-md text-on-surface-variant truncate">Enterprise Infrastructure • Series B</div>
+</div>
+<span class="inline-flex items-center h-[20px] px-2 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant text-label-sm font-label-sm shrink-0">Draft</span>
+</button>
+<!-- NovaBio -->
+<button class="company-item w-full text-left px-space-md py-3.5 hover:bg-surface-container-low border-l-2 border-transparent transition-colors duration-150 flex items-center justify-between gap-2" data-company="novabio" type="button">
+<div class="min-w-0">
+<div class="text-title-md font-title-md text-on-surface truncate">NovaBio</div>
+<div class="text-label-md font-label-md text-on-surface-variant truncate">Computational Biology • Series A</div>
+</div>
+<span class="inline-flex items-center h-[20px] px-2 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant text-label-sm font-label-sm shrink-0">Draft</span>
+</button>
+<!-- FinLedger -->
+<button class="company-item w-full text-left px-space-md py-3.5 hover:bg-surface-container-low border-l-2 border-transparent transition-colors duration-150 flex items-center justify-between gap-2" data-company="finledger" type="button">
+<div class="min-w-0">
+<div class="text-title-md font-title-md text-on-surface truncate">FinLedger</div>
+<div class="text-label-md font-label-md text-on-surface-variant truncate">Treasury &amp; Payments • Series B</div>
+</div>
+<span class="inline-flex items-center h-[20px] px-2 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant text-label-sm font-label-sm shrink-0">Draft</span>
+</button>
+<!-- GridAI -->
+<button class="company-item w-full text-left px-space-md py-3.5 hover:bg-surface-container-low border-l-2 border-transparent transition-colors duration-150 flex items-center justify-between gap-2" data-company="gridai" type="button">
+<div class="min-w-0">
+<div class="text-title-md font-title-md text-on-surface truncate">GridAI</div>
+<div class="text-label-md font-label-md text-on-surface-variant truncate">Energy Optimization • Seed</div>
+</div>
+<span class="inline-flex items-center h-[20px] px-2 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant text-label-sm font-label-sm shrink-0">Draft</span>
+</button>
+</div>
+</section>
+<!-- Main Area: Standardized One-Pager Newsletter Preview -->
+<section aria-label="Newsletter One-Pager Preview" class="lg:col-span-8 xl:col-span-9 bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+<!-- One-Pager Header -->
+<div class="px-space-lg py-space-lg border-b border-outline-variant flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+<div>
+<div class="text-label-sm font-label-sm uppercase text-on-surface-variant mb-1">Standardized LP One-Pager</div>
+<h2 class="text-headline-lg font-headline-lg text-on-surface" id="preview-title">Apex Cloud — October 2024 Update</h2>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-1" id="preview-subtitle">Enterprise Infrastructure • Series B • Fund II Ownership: 14.2%</p>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<button class="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant text-label-md font-label-md text-on-surface hover:bg-surface-container-low transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]">download</span>
+<span>Export PDF</span>
+</button>
+</div>
+</div>
+<!-- One-Pager Body -->
+<div class="p-space-lg space-y-space-lg">
+<!-- Section 1: Headline Metric -->
+<div class="p-space-md rounded-xl bg-surface-container-low border border-outline-variant">
+<div class="text-label-sm font-label-sm uppercase text-on-surface-variant mb-3">Headline Metric</div>
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-space-md">
+<div>
+<div class="text-label-md font-label-md text-on-surface-variant">Annual Recurring Revenue</div>
+<div class="text-headline-lg font-headline-lg text-on-surface tabular-nums mt-0.5" id="metric-primary">$14.2M ARR</div>
+</div>
+<div>
+<div class="text-label-md font-label-md text-on-surface-variant">QoQ Growth</div>
+<div class="text-headline-lg font-headline-lg text-on-surface tabular-nums mt-0.5" id="metric-growth">+18.4%</div>
+</div>
+<div>
+<div class="text-label-md font-label-md text-on-surface-variant">Net Dollar Retention</div>
+<div class="text-headline-lg font-headline-lg text-on-surface tabular-nums mt-0.5" id="metric-ndr">128%</div>
+</div>
+</div>
+</div>
+<!-- Section 2: Key Milestone -->
+<div class="space-y-2">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-secondary">flag</span>
+<h3 class="text-headline-sm font-headline-sm text-on-surface">Key Milestone</h3>
+</div>
+<p class="text-body-md font-body-md text-on-surface-variant leading-relaxed" id="section-milestone">
+                Closed a $1.4M multi-year enterprise contract with a Fortune 500 financial services institution, expanding total enterprise logos to 42. Gross margin improved 210 bps to 79.4% following infrastructure unit-cost optimizations.
+              </p>
+</div>
+<hr class="border-outline-variant"/>
+<!-- Section 3: Product Update -->
+<div class="space-y-2">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-secondary">deployed_code</span>
+<h3 class="text-headline-sm font-headline-sm text-on-surface">Product Update</h3>
+</div>
+<p class="text-body-md font-body-md text-on-surface-variant leading-relaxed" id="section-product">
+                Launched Apex Zero-Trust Mesh v2.4 with automated SOC 2 Type II compliance telemetry and native multi-region failover. Early adoption across 18 existing accounts has driven a 24% increase in weekly active seats.
+              </p>
+</div>
+<hr class="border-outline-variant"/>
+<!-- Section 4: Ask / Intros Needed -->
+<div class="space-y-2">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-secondary">handshake</span>
+<h3 class="text-headline-sm font-headline-sm text-on-surface">Ask / Intros Needed</h3>
+</div>
+<p class="text-body-md font-body-md text-on-surface-variant leading-relaxed" id="section-ask">
+                Seeking warm introductions to CISOs and VP of Infrastructure leaders at mid-market healthcare and fintech enterprises (500–2,500 employees) as the team builds Q1 2025 pipeline.
+              </p>
+</div>
+<hr class="border-outline-variant"/>
+<!-- Minimal Editable Field: Partner Note -->
+<div class="space-y-2">
+<div class="flex items-center justify-between">
+<label class="text-label-lg font-label-lg text-on-surface" for="partner-note">Partner Note</label>
+<span class="text-label-md font-label-md text-on-surface-variant" id="note-status">Saved</span>
+</div>
+<textarea class="w-full rounded-lg bg-surface-container-lowest border border-outline-variant px-3 py-2 text-body-md font-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-2 focus:ring-outline-variant focus:outline-none transition-colors duration-150" id="partner-note" placeholder="Add a brief partner perspective for LPs..." rows="3">Apex Cloud continues to execute ahead of plan on enterprise expansion. Their disciplined burn multiple (0.8x) positions them well ahead of a Series C in H2 2025.</textarea>
+<p class="text-label-md font-label-md text-on-surface-variant">Included verbatim at the bottom of this company's LP one-pager.</p>
+</div>
+</div>
+</section>
+</div>
+</main>
+</div>
+<!-- Minimal Vanilla JS for Company Switching & Partner Note -->
+<script>
+    const companyData = {
+      apex: {
+        title: "Apex Cloud — October 2024 Update",
+        subtitle: "Enterprise Infrastructure • Series B • Fund II Ownership: 14.2%",
+        metricPrimary: "$14.2M ARR",
+        metricGrowth: "+18.4%",
+        metricNdr: "128%",
+        milestone: "Closed a $1.4M multi-year enterprise contract with a Fortune 500 financial services institution, expanding total enterprise logos to 42. Gross margin improved 210 bps to 79.4% following infrastructure unit-cost optimizations.",
+        product: "Launched Apex Zero-Trust Mesh v2.4 with automated SOC 2 Type II compliance telemetry and native multi-region failover. Early adoption across 18 existing accounts has driven a 24% increase in weekly active seats.",
+        ask: "Seeking warm introductions to CISOs and VP of Infrastructure leaders at mid-market healthcare and fintech enterprises (500–2,500 employees) as the team builds Q1 2025 pipeline.",
+        note: "Apex Cloud continues to execute ahead of plan on enterprise expansion. Their disciplined burn multiple (0.8x) positions them well ahead of a Series C in H2 2025."
+      },
+      novabio: {
+        title: "NovaBio — October 2024 Update",
+        subtitle: "Computational Biology • Series A • Fund II Ownership: 18.5%",
+        metricPrimary: "3 IND Filings",
+        metricGrowth: "+100% YoY",
+        metricNdr: "24 Mo Runway",
+        milestone: "Completed Phase 1a safety dosing for lead oncology candidate NB-204 with zero dose-limiting toxicities observed across 18 patients. Secured $4.5M non-dilutive grant.",
+        product: "Upgraded generative protein folding pipeline to v3.1, reducing wet-lab validation cycle times by 32% and improving binding affinity predictions.",
+        ask: "Looking for introductions to BD leads at top-10 global pharma companies interested in co-development partnerships for autoimmune targets.",
+        note: "Strong clinical execution this quarter. Management is preparing data readout for Q1 2025."
+      },
+      finledger: {
+        title: "FinLedger — October 2024 Update",
+        subtitle: "Treasury & Payments • Series B • Fund II Ownership: 11.8%",
+        metricPrimary: "$9.8M ARR",
+        metricGrowth: "+14.2%",
+        metricNdr: "121%",
+        milestone: "Surpassed $2.1B in annualized payment volume processed across 190 mid-market CFO teams. Achieved cash-flow breakeven in September.",
+        product: "Released automated multi-entity FX hedging and real-time ERP reconciliation for NetSuite and SAP.",
+        ask: "Warm intros to Controllers and VPs of Finance at multi-national SaaS companies with $20M–$150M in revenue.",
+        note: "Reaching breakeven ahead of schedule gives FinLedger significant strategic optionality."
+      },
+      gridai: {
+        title: "GridAI — October 2024 Update",
+        subtitle: "Energy Optimization • Seed • Fund II Ownership: 16.0%",
+        metricPrimary: "$2.4M ARR",
+        metricGrowth: "+29.0%",
+        metricNdr: "135%",
+        milestone: "Signed pilot-to-production expansion with two regional utility operators covering 1.8 GW of distributed battery storage.",
+        product: "Deployed real-time congestion forecasting model v1.8, improving dispatch accuracy by 14% during peak load events.",
+        ask: "Introductions to Heads of Grid Operations at regulated utilities in ERCOT and CAISO.",
+        note: "Early traction in utility-scale storage is exceeding initial underwriting assumptions."
+      }
+    };
+
+    const items = document.querySelectorAll('.company-item');
+    const noteInput = document.getElementById('partner-note');
+    const noteStatus = document.getElementById('note-status');
+    let activeKey = 'apex';
+
+    items.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.company;
+        if (!companyData[key]) return;
+        activeKey = key;
+
+        // Update active styling
+        items.forEach(el => {
+          el.classList.remove('bg-surface-container-low', 'border-primary');
+          el.classList.add('border-transparent');
+        });
+        btn.classList.add('bg-surface-container-low', 'border-primary');
+        btn.classList.remove('border-transparent');
+
+        // Update preview content
+        const d = companyData[key];
+        document.getElementById('preview-title').textContent = d.title;
+        document.getElementById('preview-subtitle').textContent = d.subtitle;
+        document.getElementById('metric-primary').textContent = d.metricPrimary;
+        document.getElementById('metric-growth').textContent = d.metricGrowth;
+        document.getElementById('metric-ndr').textContent = d.metricNdr;
+        document.getElementById('section-milestone').textContent = d.milestone;
+        document.getElementById('section-product').textContent = d.product;
+        document.getElementById('section-ask').textContent = d.ask;
+        noteInput.value = d.note;
+        noteStatus.textContent = 'Saved';
+      });
+    });
+
+    let saveTimer;
+    noteInput.addEventListener('input', () => {
+      noteStatus.textContent = 'Saving...';
+      companyData[activeKey].note = noteInput.value;
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        noteStatus.textContent = 'Saved';
+      }, 400);
+    });
+  </script>
+</body></html>

@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Settings — PortCo Reporting Hub</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "tertiary-container": "#271901",
+            "on-secondary-container": "#586377",
+            "outline-variant": "#c6c6cd",
+            "surface": "#f7f9fb",
+            "on-primary": "#ffffff",
+            "on-background": "#191c1e",
+            "secondary-fixed": "#d8e3fb",
+            "surface-container-lowest": "#ffffff",
+            "on-secondary-fixed": "#111c2d",
+            "tertiary-fixed-dim": "#dec29a",
+            "outline": "#76777d",
+            "surface-variant": "#e0e3e5",
+            "on-error-container": "#93000a",
+            "on-surface": "#191c1e",
+            "on-primary-container": "#7c839b",
+            "on-tertiary-fixed-variant": "#574425",
+            "error-container": "#ffdad6",
+            "error": "#ba1a1a",
+            "on-primary-fixed": "#131b2e",
+            "primary-fixed-dim": "#bec6e0",
+            "on-tertiary": "#ffffff",
+            "secondary-fixed-dim": "#bcc7de",
+            "inverse-primary": "#bec6e0",
+            "on-error": "#ffffff",
+            "on-primary-fixed-variant": "#3f465c",
+            "surface-container": "#eceef0",
+            "surface-container-low": "#f2f4f6",
+            "tertiary": "#000000",
+            "surface-bright": "#f7f9fb",
+            "primary-fixed": "#dae2fd",
+            "on-tertiary-container": "#98805d",
+            "inverse-surface": "#2d3133",
+            "inverse-on-surface": "#eff1f3",
+            "secondary": "#545f73",
+            "surface-container-high": "#e6e8ea",
+            "surface-container-highest": "#e0e3e5",
+            "on-surface-variant": "#45464d",
+            "tertiary-fixed": "#fcdeb5",
+            "primary-container": "#131b2e",
+            "on-secondary-fixed-variant": "#3c475a",
+            "surface-dim": "#d8dadc",
+            "primary": "#000000",
+            "background": "#f7f9fb",
+            "on-secondary": "#ffffff",
+            "on-tertiary-fixed": "#271901",
+            "secondary-container": "#d5e0f8",
+            "surface-tint": "#565e74"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem",
+            "space-md": "1rem",
+            "space-sm": "0.5rem",
+            "margin": "1.5rem",
+            "gutter": "1rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "headline-lg": ["Inter"],
+            "title-md": ["Inter"],
+            "display-lg-mobile": ["Inter"],
+            "label-lg": ["Inter"],
+            "body-sm": ["Inter"],
+            "body-lg": ["Inter"],
+            "headline-md": ["Inter"],
+            "label-md": ["Inter"],
+            "headline-sm": ["Inter"],
+            "body-md": ["Inter"],
+            "display-lg": ["Inter"],
+            "label-sm": ["Inter"]
+          },
+          "fontSize": {
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "title-md": ["15px", { "lineHeight": "22px", "fontWeight": "500" }],
+            "display-lg-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "label-lg": ["13px", { "lineHeight": "18px", "fontWeight": "500" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "display-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.025em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .material-symbols-outlined {
+      font-size: 20px;
+      line-height: 1;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background min-h-screen">
+<!-- Persistent Left Sidebar (Desktop) -->
+<aside class="fixed left-0 top-0 h-screen w-60 bg-surface-container-lowest dark:bg-inverse-surface border-r border-outline-variant dark:border-outline z-30 hidden md:block" id="sidebar">
+<div class="flex flex-col justify-between h-full px-space-md py-space-lg">
+<div>
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-space-sm mb-space-xl">
+<div class="w-8 h-8 rounded-lg bg-primary-container text-on-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[18px]">account_balance</span>
+</div>
+<div class="min-w-0">
+<div class="text-headline-sm font-headline-sm text-on-surface dark:text-inverse-on-surface truncate">PortCo Reporting Hub</div>
+<div class="text-label-md font-label-md text-on-surface-variant truncate">Fund Operations</div>
+</div>
+</div>
+<!-- Navigation Links -->
+<nav aria-label="Main Navigation" class="space-y-1">
+<a class="flex items-center gap-3 px-space-sm py-2 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-space-sm py-2 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">assessment</span>
+<span>Reports</span>
+</a>
+<a class="flex items-center gap-3 px-space-sm py-2 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">groups</span>
+<span>LP Management</span>
+</a>
+<a class="flex items-center gap-3 px-space-sm py-2 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">database</span>
+<span>Data Repository</span>
+</a>
+<a class="flex items-center gap-3 px-space-sm py-2 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">calendar_today</span>
+<span>Calendar</span>
+</a>
+<a aria-current="page" class="flex items-center gap-3 px-space-sm py-2 rounded-lg text-label-lg font-label-lg bg-surface-container-low text-primary dark:text-inverse-primary font-bold transition-colors duration-150" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">settings</span>
+<span>Settings</span>
+</a>
+</nav>
+</div>
+<!-- User Profile Footer -->
+<div class="pt-space-md border-t border-outline-variant flex items-center gap-3 px-space-sm">
+<div class="w-8 h-8 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center text-label-md font-label-md font-semibold shrink-0">
+          EV
+        </div>
+<div class="min-w-0">
+<div class="text-label-lg font-label-lg text-on-surface truncate">Elena Vance</div>
+<div class="text-label-md font-label-md text-on-surface-variant truncate">Managing Partner</div>
+</div>
+</div>
+</div>
+</aside>
+<!-- Main Workspace Wrapper -->
+<div class="md:pl-60 flex flex-col min-h-screen">
+<!-- Top Navigation Bar -->
+<header class="sticky top-0 z-20 bg-surface-container-lowest dark:bg-inverse-surface border-b border-outline-variant dark:border-outline">
+<div class="flex justify-between items-center w-full px-space-lg h-16">
+<div class="flex items-center gap-3">
+<button aria-label="Open navigation" class="md:hidden p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-low" id="mobile-menu-btn" type="button">
+<span class="material-symbols-outlined">menu</span>
+</button>
+<h1 class="text-headline-md font-headline-md text-on-surface dark:text-inverse-on-surface">Settings</h1>
+</div>
+<div class="flex items-center gap-4">
+<span class="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full bg-surface-container-low border border-outline-variant text-label-md font-label-md text-on-surface-variant">
+            Q3 2024 Cycle
+          </span>
+<button class="h-9 px-space-md rounded-lg bg-primary text-on-primary text-label-lg font-label-lg hover:bg-primary-container transition-colors duration-150 inline-flex items-center gap-2" id="save-changes-btn" type="button">
+<span class="material-symbols-outlined text-[18px]">check</span>
+<span>Save Changes</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 p-space-md md:p-space-lg">
+<div class="max-w-5xl mx-auto space-y-space-lg">
+<!-- Card 1: AI & Model Configuration -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+<div class="px-space-lg py-space-md border-b border-outline-variant flex items-center justify-between">
+<div>
+<h2 class="text-headline-sm font-headline-sm text-on-surface">AI &amp; Model Configuration</h2>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-0.5">Manage the underlying financial synthesis model and monthly generation quota.</p>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant">memory</span>
+</div>
+<div class="p-space-lg grid grid-cols-1 md:grid-cols-3 gap-space-lg">
+<!-- Model Version -->
+<div class="p-space-md rounded-lg bg-surface-container-low border border-outline-variant">
+<div class="text-label-md font-label-md text-on-surface-variant mb-1">Model Version</div>
+<div class="flex items-center justify-between">
+<span class="text-headline-sm font-headline-sm text-on-surface tabular-nums">PortCo-GPT v2.4</span>
+<span class="px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container text-label-sm font-label-sm">Production</span>
+</div>
+</div>
+<!-- Training Status -->
+<div class="p-space-md rounded-lg bg-surface-container-low border border-outline-variant">
+<div class="text-label-md font-label-md text-on-surface-variant mb-1">Training Status</div>
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-secondary shrink-0"></span>
+<span class="text-body-md font-body-md font-medium text-on-surface">Healthy</span>
+</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant mt-1">Last trained Oct 7, 2024</div>
+</div>
+<!-- Subscription / Usage Meter -->
+<div class="p-space-md rounded-lg bg-surface-container-low border border-outline-variant">
+<div class="flex items-center justify-between mb-1">
+<span class="text-label-md font-label-md text-on-surface-variant">Monthly Usage</span>
+<span class="text-label-md font-label-md text-on-surface tabular-nums">142 / 500</span>
+</div>
+<div class="w-full h-2 bg-surface-container-highest rounded-full overflow-hidden mt-2 mb-2">
+<div class="h-full bg-primary rounded-full" style="width: 28.4%;"></div>
+</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant">142 / 500 monthly report generations used</div>
+</div>
+</div>
+</section>
+<!-- Card 2: User Roles & Approval Permissions -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+<div class="px-space-lg py-space-md border-b border-outline-variant flex items-center justify-between">
+<div>
+<h2 class="text-headline-sm font-headline-sm text-on-surface">User Roles &amp; Approval Permissions</h2>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-0.5">Control sign-off authority for external LP distributions and template governance.</p>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant">admin_panel_settings</span>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface border-b border-outline-variant">
+<th class="py-3 px-space-lg text-label-sm font-label-sm uppercase text-on-surface-variant">Team Member</th>
+<th class="py-3 px-space-md text-label-sm font-label-sm uppercase text-on-surface-variant">Role</th>
+<th class="py-3 px-space-md text-label-sm font-label-sm uppercase text-on-surface-variant text-center">Can Approve External Sends</th>
+<th class="py-3 px-space-lg text-label-sm font-label-sm uppercase text-on-surface-variant text-center">Can Edit LP Templates</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant">
+<!-- Row 1: Managing Partner -->
+<tr class="hover:bg-surface-container-low transition-colors duration-150">
+<td class="py-3.5 px-space-lg">
+<div class="text-body-md font-body-md font-medium text-on-surface">Elena Vance</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant">elena.vance@horizoncap.vc</div>
+</td>
+<td class="py-3.5 px-space-md">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed border border-primary-fixed-dim text-label-md font-label-md">
+                      Managing Partner
+                    </span>
+</td>
+<td class="py-3.5 px-space-md text-center">
+<button aria-checked="true" class="toggle-switch relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-primary transition-colors duration-150 focus:outline-none" role="switch" type="button">
+<span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-on-primary transition duration-150 translate-x-4"></span>
+</button>
+</td>
+<td class="py-3.5 px-space-lg text-center">
+<button aria-checked="true" class="toggle-switch relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-primary transition-colors duration-150 focus:outline-none" role="switch" type="button">
+<span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-on-primary transition duration-150 translate-x-4"></span>
+</button>
+</td>
+</tr>
+<!-- Row 2: Principal -->
+<tr class="hover:bg-surface-container-low transition-colors duration-150">
+<td class="py-3.5 px-space-lg">
+<div class="text-body-md font-body-md font-medium text-on-surface">Marcus Thorne</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant">m.thorne@horizoncap.vc</div>
+</td>
+<td class="py-3.5 px-space-md">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container border border-secondary-fixed-dim text-label-md font-label-md">
+                      Principal
+                    </span>
+</td>
+<td class="py-3.5 px-space-md text-center">
+<button aria-checked="true" class="toggle-switch relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-primary transition-colors duration-150 focus:outline-none" role="switch" type="button">
+<span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-on-primary transition duration-150 translate-x-4"></span>
+</button>
+</td>
+<td class="py-3.5 px-space-lg text-center">
+<button aria-checked="true" class="toggle-switch relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-primary transition-colors duration-150 focus:outline-none" role="switch" type="button">
+<span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-on-primary transition duration-150 translate-x-4"></span>
+</button>
+</td>
+</tr>
+<!-- Row 3: VP Finance -->
+<tr class="hover:bg-surface-container-low transition-colors duration-150">
+<td class="py-3.5 px-space-lg">
+<div class="text-body-md font-body-md font-medium text-on-surface">Sarah Jenkins</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant">s.jenkins@horizoncap.vc</div>
+</td>
+<td class="py-3.5 px-space-md">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed border border-tertiary-fixed-dim text-label-md font-label-md">
+                      VP Finance
+                    </span>
+</td>
+<td class="py-3.5 px-space-md text-center">
+<button aria-checked="true" class="toggle-switch relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-primary transition-colors duration-150 focus:outline-none" role="switch" type="button">
+<span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-on-primary transition duration-150 translate-x-4"></span>
+</button>
+</td>
+<td class="py-3.5 px-space-lg text-center">
+<button aria-checked="false" class="toggle-switch relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-surface-container-highest transition-colors duration-150 focus:outline-none" role="switch" type="button">
+<span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-on-primary transition duration-150 translate-x-0"></span>
+</button>
+</td>
+</tr>
+<!-- Row 4: Analyst -->
+<tr class="hover:bg-surface-container-low transition-colors duration-150">
+<td class="py-3.5 px-space-lg">
+<div class="text-body-md font-body-md font-medium text-on-surface">David Chen</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant">d.chen@horizoncap.vc</div>
+</td>
+<td class="py-3.5 px-space-md">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant text-label-md font-label-md">
+                      Analyst
+                    </span>
+</td>
+<td class="py-3.5 px-space-md text-center">
+<button aria-checked="false" class="toggle-switch relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-surface-container-highest transition-colors duration-150 focus:outline-none" role="switch" type="button">
+<span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-on-primary transition duration-150 translate-x-0"></span>
+</button>
+</td>
+<td class="py-3.5 px-space-lg text-center">
+<button aria-checked="false" class="toggle-switch relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-surface-container-highest transition-colors duration-150 focus:outline-none" role="switch" type="button">
+<span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-on-primary transition duration-150 translate-x-0"></span>
+</button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<!-- Card 3: Notification & Reminder Preferences -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+<div class="px-space-lg py-space-md border-b border-outline-variant flex items-center justify-between">
+<div>
+<h2 class="text-headline-sm font-headline-sm text-on-surface">Notification &amp; Reminder Preferences</h2>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-0.5">Configure automated alerts for report readiness, data sync issues, and cycle deadlines.</p>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant">notifications_active</span>
+</div>
+<div class="divide-y divide-outline-variant">
+<!-- Toggle 1 -->
+<div class="px-space-lg py-space-md flex items-center justify-between gap-4">
+<div>
+<div class="text-body-md font-body-md font-medium text-on-surface">Send 'Report Ready for Approval' email</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant">Notify designated approvers immediately when a portfolio company package passes automated checks.</div>
+</div>
+<button aria-checked="true" class="toggle-switch relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-primary transition-colors duration-150 focus:outline-none" role="switch" type="button">
+<span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-on-primary transition duration-150 translate-x-4"></span>
+</button>
+</div>
+<!-- Toggle 2 -->
+<div class="px-space-lg py-space-md flex items-center justify-between gap-4">
+<div>
+<div class="text-body-md font-body-md font-medium text-on-surface">Slack alerts on Data Repository sync errors</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant">Post real-time webhook alerts to #fund-ops-alerts if an ERP or cap table connector fails.</div>
+</div>
+<button aria-checked="true" class="toggle-switch relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-primary transition-colors duration-150 focus:outline-none" role="switch" type="button">
+<span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-on-primary transition duration-150 translate-x-4"></span>
+</button>
+</div>
+<!-- Dropdown: Reminder Lead Time -->
+<div class="px-space-lg py-space-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+<div>
+<div class="text-body-md font-body-md font-medium text-on-surface">Reminder lead time</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant">Send automated follow-up reminders to pending portfolio companies before the quarterly close.</div>
+</div>
+<div class="sm:w-64 shrink-0">
+<select class="w-full h-9 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant text-body-md font-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-outline-variant focus:outline-none" id="reminder-lead-time">
+<option value="12">12 hours before deadline</option>
+<option selected="" value="24">24 hours before deadline</option>
+<option value="48">48 hours before deadline</option>
+<option value="72">72 hours before deadline</option>
+</select>
+</div>
+</div>
+</div>
+</section>
+</div>
+</main>
+</div>
+<!-- Toast Notification -->
+<div class="fixed bottom-6 right-6 z-50 hidden items-center gap-2.5 px-4 py-3 rounded-lg bg-primary-container text-on-primary text-body-sm font-body-sm shadow-lg border border-outline" id="save-toast">
+<span class="material-symbols-outlined text-[18px]">check_circle</span>
+<span>Settings saved for Q3 2024 Cycle</span>
+</div>
+<script>
+    // Interactive Toggle Switches
+    document.querySelectorAll('.toggle-switch').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const isChecked = btn.getAttribute('aria-checked') === 'true';
+        const nextState = !isChecked;
+        btn.setAttribute('aria-checked', String(nextState));
+        const knob = btn.querySelector('span');
+        if (nextState) {
+          btn.classList.remove('bg-surface-container-highest');
+          btn.classList.add('bg-primary');
+          knob.classList.remove('translate-x-0');
+          knob.classList.add('translate-x-4');
+        } else {
+          btn.classList.remove('bg-primary');
+          btn.classList.add('bg-surface-container-highest');
+          knob.classList.remove('translate-x-4');
+          knob.classList.add('translate-x-0');
+        }
+      });
+    });
+
+    // Save Changes Toast
+    const saveBtn = document.getElementById('save-changes-btn');
+    const toast = document.getElementById('save-toast');
+    saveBtn.addEventListener('click', () => {
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 3000);
+    });
+
+    // Mobile Sidebar Toggle
+    const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+    const sidebar = document.getElementById('sidebar');
+    mobileMenuBtn.addEventListener('click', () => {
+      sidebar.classList.toggle('hidden');
+    });
+  </script>
+</body></html>

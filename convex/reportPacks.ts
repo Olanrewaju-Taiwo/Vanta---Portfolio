@@ -26,7 +26,7 @@ import { requirePermission } from "./authz";
 import { callerEmail, emitEvent } from "./lib_crud";
 // Core workstream contract (convex/metricValues.ts, convex/approvals.ts).
 import { periodReviewStatus } from "./metricValues";
-import { assertApproved, reopenForEdit } from "./approvals";
+import { assertApproved, canApproverView, canSeeReportRow, reopenForEdit, reportActor } from "./approvals";
 import { activeTemplate } from "./houseTemplates";
 import { examplesForSection } from "./houseTemplatesLib";
 import {
@@ -85,15 +85,23 @@ export const gateStatus = query({
 export const list = query({
   args: { type: v.optional(packTypeArg) },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "reports.view");
-    const rows = await ctx.db.query("reportPacks").withIndex("by_period").order("desc").take(200);
-    return rows
-      .filter((r) => !args.type || r.type === args.type)
-      .map((r) => ({
+    const member = await requirePermission(ctx, "reports.view");
+    const me = await callerEmail(ctx);
+    const actor = reportActor(member, me);
+    const rows = (await ctx.db.query("reportPacks").withIndex("by_period").order("desc").take(200))
+      .filter((r) => !args.type || r.type === args.type);
+    // Per-user: owner or invited collaborator, plus an approver once submitted.
+    const out = [];
+    for (const r of rows) {
+      const visible = canSeeReportRow(r, me)
+        || await canApproverView(ctx, r.type === "board" ? "board" : "mpr", String(r._id), actor);
+      if (visible) out.push({
         _id: r._id, type: r.type, period: r.period, title: r.title, status: r.status,
         templateVersion: r.templateVersion, createdBy: r.createdBy, createdAt: r.createdAt,
         updatedAt: r.updatedAt, lastExportedAt: r.lastExportedAt, slideCount: r.slides.length,
-      }));
+      });
+    }
+    return out;
   },
 });
 
@@ -149,9 +157,88 @@ export const insertPack = internalMutation({
       createdBy: by,
       createdAt: now,
       updatedAt: now,
+      owner: by,
+      collaborators: [],
     });
     await emitEvent(ctx, { type: "pack.generated", entity: "reportPacks", entityId: id, entityName: args.title });
     return id;
+  },
+});
+
+/** Create a draft pack from a repository-composed draft. Unlike generate(),
+ *  this is not built from reviewed portfolio numbers, so no numbers gate. */
+export const createPackFromDraft = mutation({
+  args: {
+    type: packTypeArg,
+    period: v.string(),
+    title: v.optional(v.string()),
+    sections: v.array(v.object({ title: v.optional(v.string()), body: v.optional(v.string()), commentary: v.optional(v.string()) })),
+  },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.manage");
+    const by = await callerEmail(ctx);
+    const now = Date.now();
+    let templateId: Id<"houseTemplates"> | undefined;
+    let templateVersion = 0;
+    try {
+      const { id, template } = await activeTemplate(ctx, args.type);
+      templateId = id ?? undefined;
+      templateVersion = (template as { version?: number })?.version ?? 0;
+    } catch { /* fall back to no template */ }
+    const slides = args.sections.map((s, i) => ({
+      key: (s.title || `section-${i + 1}`).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || `section-${i + 1}`,
+      title: s.title || `Section ${i + 1}`,
+      body: s.body || "",
+      ...(s.commentary ? { commentary: s.commentary } : {}),
+      metrics: [],
+    }));
+    const id = await ctx.db.insert("reportPacks", {
+      type: args.type,
+      period: args.period,
+      title: args.title || `${args.type === "board" ? "Board pack" : "MPR"} — composed`,
+      templateId,
+      templateVersion,
+      slides,
+      status: "draft",
+      createdBy: by,
+      createdAt: now,
+      updatedAt: now,
+      owner: by,
+      collaborators: [],
+    });
+    await emitEvent(ctx, { type: "pack.generated", entity: "reportPacks", entityId: id, entityName: args.title ?? "Composed pack" });
+    return { id };
+  },
+});
+
+/** Invite a collaborator to a pack. Owner (or createdBy on legacy rows), or an
+ *  existing collaborator, may invite. */
+export const addPackCollaborator = mutation({
+  args: { id: v.id("reportPacks"), email: v.string() },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.view");
+    const me = await callerEmail(ctx);
+    const p = await ctx.db.get(args.id);
+    if (!p) throw new Error("Pack not found.");
+    if (!canSeeReportRow(p, me)) throw new Error("Only the owner or a collaborator can invite others.");
+    const email = args.email.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("Enter a valid email address.");
+    if (email === (p.owner ?? p.createdBy ?? "").toLowerCase()) throw new Error("That person already owns this pack.");
+    const set = new Set([...(p.collaborators ?? []), email]);
+    await ctx.db.patch(args.id, { collaborators: [...set], updatedAt: Date.now() });
+  },
+});
+
+export const removePackCollaborator = mutation({
+  args: { id: v.id("reportPacks"), email: v.string() },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.view");
+    const me = await callerEmail(ctx);
+    const p = await ctx.db.get(args.id);
+    if (!p) throw new Error("Pack not found.");
+    if (!canSeeReportRow(p, me)) throw new Error("Only the owner or a collaborator can change the team.");
+    const email = args.email.trim().toLowerCase();
+    await ctx.db.patch(args.id, { collaborators: (p.collaborators ?? []).filter((e) => e !== email), updatedAt: Date.now() });
   },
 });
 
@@ -244,6 +331,43 @@ export const updateSlide = mutation({
     await ctx.db.patch(args.id, { slides, updatedAt: Date.now() });
     // Content changed after sign-off: send the approval back to draft for re-review.
     await reopenForEdit(ctx, pack.type as "mpr" | "board", String(args.id), "Slide edited");
+  },
+});
+
+// ── AI chat (edit the pack's sections) ────────────────────────────────────────
+// The action that drives these lives in lpProfiles, where the report-AI helper
+// sits; these just read and write the pack so the pack rules stay in one place.
+
+export const _getPackForChat = internalQuery({
+  args: { id: v.id("reportPacks") },
+  handler: async (ctx, args) => {
+    const p = await ctx.db.get(args.id);
+    if (!p) throw new Error("Pack not found.");
+    return {
+      type: p.type, title: p.title, status: p.status,
+      slides: (p.slides ?? []).map((s) => ({ title: s.title, body: s.body, commentary: s.commentary ?? "" })),
+    };
+  },
+});
+
+export const _applyPackChat = internalMutation({
+  args: {
+    id: v.id("reportPacks"),
+    sections: v.array(v.object({ title: v.optional(v.string()), body: v.optional(v.string()), commentary: v.optional(v.string()) })),
+  },
+  handler: async (ctx, args) => {
+    const pack = await ctx.db.get(args.id);
+    if (!pack) throw new Error("Pack not found.");
+    if (pack.status === "final") throw new Error("This pack is final and can no longer be edited.");
+    const slides = args.sections.map((s, i) => ({
+      key: (s.title || `section-${i + 1}`).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || `section-${i + 1}`,
+      title: s.title || `Section ${i + 1}`,
+      body: s.body || "",
+      ...(s.commentary ? { commentary: s.commentary } : {}),
+      metrics: [],
+    }));
+    await ctx.db.patch(args.id, { slides, updatedAt: Date.now() });
+    await reopenForEdit(ctx, pack.type as "mpr" | "board", String(args.id), "Pack edited with AI");
   },
 });
 

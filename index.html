@@ -48,33 +48,38 @@
          of those renders in light chrome regardless of theme. */
       color-scheme: light;
 
-      /* Base surfaces */
-      --bg:#F6F5F2;
-      --bgSub:#EFEDE8;
+      /* Base surfaces — cool slate. The page is a cool near-white so the pure
+         white cards read as raised content surfaces rather than blending into
+         a warm ground. */
+      --bg:#F9FAFB;
+      --bgSub:#EEF1F5;
       --card:#FFFFFF;
       --sidebar:#141310;
 
-      /* Soft ambient shadows — single diffused drop, no neomorphic pop */
-      --cardShadow:0 10px 30px -10px rgba(28,27,25,0.10);
-      --cardShadowSm:0 4px 16px -6px rgba(28,27,25,0.08);
-      --cardShadowHover:0 18px 40px -12px rgba(28,27,25,0.16);
-      --cardShadowPress:inset 0 1px 3px rgba(28,27,25,0.08);
-      /* Separation is carried by surface and shadow, not by drawn lines. The
-         few places that genuinely need a rule (table rows, dividers) still
-         reference this token, so it stays defined but nearly invisible —
-         removing it outright would collapse those into unreadable blocks. */
-      --cardBorder:rgba(28,27,25,0.055);
+      /* Soft ambient shadows — cool-tinted, single diffused drop. Weight is
+         reserved for hover and overlays; resting cards lean on surface. */
+      --cardShadow:0 10px 30px -12px rgba(15,23,42,0.10);
+      --cardShadowSm:0 4px 16px -8px rgba(15,23,42,0.08);
+      --cardShadowHover:0 18px 40px -14px rgba(15,23,42,0.18);
+      --cardShadowPress:inset 0 1px 3px rgba(15,23,42,0.08);
+      /* Hairlines are cool and a touch more present than before: the old border
+         was nearly invisible, which left tables and paginated rows reading as
+         one block. This is still a hairline, just one you can actually see. */
+      --cardBorder:rgba(17,24,39,0.09);
+      /* A stronger rule for the lines that structure data: table row dividers,
+         header underlines, column separators. */
+      --rule:rgba(17,24,39,0.14);
 
       /* Glass — quiet frosted panels */
       --glassBg:rgba(255,255,255,0.85);
-      --glassNavBg:rgba(246,245,242,0.92);
+      --glassNavBg:rgba(249,250,251,0.92);
       --glassCardBg:rgba(255,255,255,0.72);
-      --glassBorder:rgba(28,27,25,0.06);
+      --glassBorder:rgba(17,24,39,0.08);
 
-      /* Text */
-      --text:#1D1B18;
-      --textMuted:#605E5B;
-      --textDim:#8C8985;
+      /* Text — cool neutrals */
+      --text:#111827;
+      --textMuted:#6B7280;
+      --textDim:#9AA2AF;
 
       /* ── ACCENT vs BRAND ──────────────────────────────────────────────
          --brand is the orange, and it is reserved: the wordmark, the loading
@@ -95,9 +100,9 @@
       --brand:#F97316;
       --brandDark:#C2410C;
 
-      --accent:#1D1B18;
+      --accent:#111827;
       --accentDark:#000000;
-      --accentBg:rgba(28,27,25,0.05);
+      --accentBg:rgba(17,24,39,0.05);
       --accentBorder:transparent;
       --accentGlow:none;
       --accentGlowLg:none;
@@ -120,10 +125,11 @@
       --success:#167859;  --successBg:rgba(22,120,89,0.10);   --successBorder:rgba(22,120,89,0.26);
       --warning:#965F13;  --warningBg:rgba(150,95,19,0.11);   --warningBorder:rgba(150,95,19,0.26);
 
-      /* Inputs */
-      --inputBg:#FFFFFF;
-      --inputBorder:transparent;
-      --scrollbar:#DDD9D3;
+      /* Inputs — a subtle cool inset so fields read as interactive wells on a
+         white card, rather than vanishing into it. */
+      --inputBg:#F3F5F8;
+      --inputBorder:rgba(17,24,39,0.08);
+      --scrollbar:#CBD2DB;
 
       /* Sidebar */
       --sidebarFg:#F5F0EA;
@@ -203,6 +209,14 @@
     input,select,textarea,button{
       font-family:'Lato',sans-serif;
       font-size:15px;
+    }
+
+    /* UI density. Sizes across the app are fixed px in inline styles, which
+       read large on a laptop, so the whole interface is scaled as one: type,
+       spacing and controls shrink together and keep their proportions.
+       Phones keep 1:1 — their layout is already sized for the screen. */
+    @media (min-width: 900px){
+      html{ zoom:0.9 }
     }
 
     /* Material Symbols works by ligature: the element contains the literal

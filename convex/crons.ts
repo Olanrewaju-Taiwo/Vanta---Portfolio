@@ -13,11 +13,12 @@ crons.daily("reporting calendar reminders", { hourUTC: 6, minuteUTC: 0 }, intern
 // Every send re-checks the approval first (reportSend.prepareSend → assertApproved).
 crons.interval("send due scheduled reports", { minutes: 15 }, internal.reportSend.sendDueScheduled, {});
 
-// ── Scouter: continuous 24/7 autonomous web intelligence ───────────────────
-// Every 4 hours: scrape all three route groups (emerging_tech, nigerian_regulatory, global)
-crons.interval("scouter: scrape all routes", { hours: 4 }, internal.scouter.autonomousScrape, {});
-// Every 6 hours: screen recent articles into venture ideas, assess, notify
-crons.interval("scouter: screen & assess ideas", { hours: 6 }, internal.scouter.autonomousScreen, {});
+// ── Scouter: autonomous web intelligence ───────────────────────────────────
+// Every 12 hours: scrape all three route groups (emerging_tech, nigerian_regulatory, global).
+// Twice-daily keeps database I/O and AI cost down; raise the cadence if needed.
+crons.interval("scouter: scrape all routes", { hours: 12 }, internal.scouter.autonomousScrape, {});
+// Every 12 hours: screen recent articles into venture ideas, assess, notify.
+crons.interval("scouter: screen & assess ideas", { hours: 12 }, internal.scouter.autonomousScreen, {});
 // Daily at 02:00 UTC (03:00 Lagos): archive articles older than 30 days
 crons.daily("scouter: archive old articles", { hourUTC: 2, minuteUTC: 0 }, internal.scouter.autonomousArchive, {});
 

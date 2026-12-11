@@ -220,7 +220,7 @@ export default function Home({
     { id: "assess",      icon: "fact_check",  label: "Assessment",      desc: "Score and evaluate pending ideas",                        color: O,         badge: pendingAssess },
     { id: "financials",  icon: "account_balance_wallet", label: "Financials", desc: `${totalDeployed ? fmt(totalDeployed) : "—"} deployed to date`, color: "#F97316", badge: 0 },
     { id: "mpr",         icon: "grid_view",   label: "Single View",     desc: "Boardroom presentation mode",                             color: "#F97316", badge: 0 },
-    { id: "lpreports",   icon: "lab_profile", label: "LP Reports",      desc: "Build and send investor reports",                          color: O,         badge: 0, special: true },
+    { id: "reporting",   icon: "summarize",   label: "Reporting",       desc: "MPR, Board, LP reports and newsletter",                          color: O,         badge: 0, special: true },
     { id: "investors",   icon: "groups",      label: "Investors",       desc: `${(investors || []).length} LPs and contacts`,            color: "#F97316", badge: 0 },
     { id: "intake",      icon: "add_circle",  label: "Idea Intake",     desc: "Submit a new venture idea",                               color: O,         badge: 0 },
     { id: "services",    icon: "handshake",   label: "Services",        desc: `${(services || []).length} client engagements`,           color: "#F97316", badge: 0 },

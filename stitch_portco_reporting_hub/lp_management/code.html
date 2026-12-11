@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LP Management — PortCo Reporting Hub</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "tertiary-container": "#271901",
+            "on-secondary-container": "#586377",
+            "outline-variant": "#c6c6cd",
+            "surface": "#f7f9fb",
+            "on-primary": "#ffffff",
+            "on-background": "#191c1e",
+            "secondary-fixed": "#d8e3fb",
+            "surface-container-lowest": "#ffffff",
+            "on-secondary-fixed": "#111c2d",
+            "tertiary-fixed-dim": "#dec29a",
+            "outline": "#76777d",
+            "surface-variant": "#e0e3e5",
+            "on-error-container": "#93000a",
+            "on-surface": "#191c1e",
+            "on-primary-container": "#7c839b",
+            "on-tertiary-fixed-variant": "#574425",
+            "error-container": "#ffdad6",
+            "error": "#ba1a1a",
+            "on-primary-fixed": "#131b2e",
+            "primary-fixed-dim": "#bec6e0",
+            "on-tertiary": "#ffffff",
+            "secondary-fixed-dim": "#bcc7de",
+            "inverse-primary": "#bec6e0",
+            "on-error": "#ffffff",
+            "on-primary-fixed-variant": "#3f465c",
+            "surface-container": "#eceef0",
+            "surface-container-low": "#f2f4f6",
+            "tertiary": "#000000",
+            "surface-bright": "#f7f9fb",
+            "primary-fixed": "#dae2fd",
+            "on-tertiary-container": "#98805d",
+            "inverse-surface": "#2d3133",
+            "inverse-on-surface": "#eff1f3",
+            "secondary": "#545f73",
+            "surface-container-high": "#e6e8ea",
+            "surface-container-highest": "#e0e3e5",
+            "on-surface-variant": "#45464d",
+            "tertiary-fixed": "#fcdeb5",
+            "primary-container": "#131b2e",
+            "on-secondary-fixed-variant": "#3c475a",
+            "surface-dim": "#d8dadc",
+            "primary": "#000000",
+            "background": "#f7f9fb",
+            "on-secondary": "#ffffff",
+            "on-tertiary-fixed": "#271901",
+            "secondary-container": "#d5e0f8",
+            "surface-tint": "#565e74"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem",
+            "space-md": "1rem",
+            "space-sm": "0.5rem",
+            "margin": "1.5rem",
+            "gutter": "1rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "headline-lg": ["Inter"],
+            "title-md": ["Inter"],
+            "display-lg-mobile": ["Inter"],
+            "label-lg": ["Inter"],
+            "body-sm": ["Inter"],
+            "body-lg": ["Inter"],
+            "headline-md": ["Inter"],
+            "label-md": ["Inter"],
+            "headline-sm": ["Inter"],
+            "body-md": ["Inter"],
+            "display-lg": ["Inter"],
+            "label-sm": ["Inter"]
+          },
+          "fontSize": {
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "title-md": ["15px", { "lineHeight": "22px", "fontWeight": "500" }],
+            "display-lg-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "label-lg": ["13px", { "lineHeight": "18px", "fontWeight": "500" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "display-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.025em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      font-size: 20px;
+      line-height: 1;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface antialiased min-h-screen">
+<!-- Persistent Left Sidebar (SideNavBar) -->
+<aside class="fixed left-0 top-0 h-screen w-60 bg-surface-container-lowest border-r border-outline-variant z-30 hidden lg:block">
+<div class="flex flex-col justify-between h-full px-space-md py-space-lg">
+<!-- Top Brand & Navigation -->
+<div>
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-2 mb-space-xl">
+<div class="w-8 h-8 rounded-lg bg-primary-container text-on-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-on-primary" style="font-size: 18px;">account_balance</span>
+</div>
+<div class="min-w-0">
+<div class="font-headline-sm text-headline-sm text-on-surface truncate">PortCo Reporting Hub</div>
+<div class="font-label-md text-label-md text-on-surface-variant">Fund Operations</div>
+</div>
+</div>
+<!-- Nav Items -->
+<nav aria-label="Main Navigation" class="space-y-1">
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">assessment</span>
+<span>Reports</span>
+</a>
+<a aria-current="page" class="flex items-center gap-3 px-3 py-2 rounded-lg font-label-lg text-label-lg bg-surface-container-low text-primary font-bold transition-colors duration-150" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1, 'wght' 500;">groups</span>
+<span>LP Management</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">database</span>
+<span>Data Repository</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">calendar_today</span>
+<span>Calendar</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">settings</span>
+<span>Settings</span>
+</a>
+</nav>
+</div>
+<!-- Bottom User Profile -->
+<div class="pt-space-md border-t border-outline-variant/60">
+<div class="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-surface-container-low transition-colors duration-150 cursor-pointer">
+<img alt="User profile avatar" class="w-8 h-8 rounded-full object-cover border border-outline-variant shrink-0" data-alt="Professional corporate headshot of a senior fund controller in a modern minimalist office, soft natural daylight, neutral slate and crisp white tones, high-precision editorial portrait style." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCOYR6Nb7CW9ziN2dl82akGoBjoAvQ7mGxyhHfApSh-Gm7fIYHwAIe5qido_CvKATX2Mkn6SHW1-KV-pwzfxTR_aEUukI1MJ861DXrCjgvYUp8bL84FlwoUJPAwDKuO3M51Q8zDd4vN2Wl_sH1pNRTytcNda731bQm3aM8VjCFOPauOkXG9tptNonFQ9wkHhbVAloYSUB4gzmy1lgRe_krvCLgg6eHa2xnvBj05Jg"/>
+<div class="min-w-0 flex-1">
+<div class="font-label-lg text-label-lg text-on-surface truncate">Elena Vance</div>
+<div class="font-label-md text-label-md text-on-surface-variant truncate">Fund Controller</div>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant" style="font-size: 18px;">unfold_more</span>
+</div>
+</div>
+</div>
+</aside>
+<!-- Main Workspace -->
+<div class="lg:pl-60 flex flex-col min-h-screen">
+<!-- TopNavBar -->
+<header class="sticky top-0 z-20 bg-surface-container-lowest/95 backdrop-blur-sm">
+<div class="flex justify-between items-center w-full px-space-lg h-16">
+<div class="flex items-center gap-4">
+<button aria-label="Open navigation" class="lg:hidden p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-low" id="mobileMenuBtn">
+<span class="material-symbols-outlined">menu</span>
+</button>
+<h1 class="font-headline-md text-headline-md text-on-surface font-bold tracking-tight">LP Management</h1>
+<span class="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full font-label-md text-label-md bg-surface-container-low text-on-surface-variant border border-outline-variant">
+            Q3 2024 Cycle
+          </span>
+</div>
+<div class="flex items-center gap-3">
+<button class="inline-flex items-center gap-1.5 h-9 px-space-md rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-primary transition-colors duration-150" onclick="openAddModal()">
+<span class="material-symbols-outlined" style="font-size: 18px;">add</span>
+<span>+ Add LP</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 px-space-lg py-space-lg max-w-[1440px] w-full mx-auto space-y-space-lg">
+<!-- Inline Summary Strip (KPIs & Delivery Preferences) -->
+<section aria-label="LP Directory Summary" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-space-md">
+<!-- Card 1: Total Active LPs -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-md flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface-variant">Total Active LPs</span>
+<span class="material-symbols-outlined text-on-surface-variant" style="font-size: 18px;">groups</span>
+</div>
+<div class="mt-2 flex items-baseline gap-2.5">
+<span class="font-headline-lg text-headline-lg text-on-surface tabular-nums">24</span>
+<span class="inline-flex items-center px-2 py-0.5 rounded-full font-label-md text-label-md bg-secondary-fixed text-on-secondary-fixed">
+              100% Verified
+            </span>
+</div>
+<p class="mt-1 font-body-sm text-body-sm text-on-surface-variant">Across 4 investor classifications</p>
+</div>
+<!-- Card 2: LP Report Subscribers -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-md flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface-variant">LP Report Subscribers</span>
+<span class="material-symbols-outlined text-on-surface-variant" style="font-size: 18px;">description</span>
+</div>
+<div class="mt-2 flex items-baseline gap-2.5">
+<span class="font-headline-lg text-headline-lg text-on-surface tabular-nums">24</span>
+<span class="font-label-md text-label-md text-on-surface-variant tabular-nums">Quarterly (20) · Monthly (4)</span>
+</div>
+<p class="mt-1 font-body-sm text-body-sm text-on-surface-variant">Full Financials &amp; Cap Table access</p>
+</div>
+<!-- Card 3: LP Newsletter -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-md flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface-variant">LP Newsletter</span>
+<span class="material-symbols-outlined text-on-surface-variant" style="font-size: 18px;">mail</span>
+</div>
+<div class="mt-2 flex items-baseline gap-2.5">
+<span class="font-headline-lg text-headline-lg text-on-surface tabular-nums">19</span>
+<span class="font-label-md text-label-md text-on-surface-variant tabular-nums">79% opt-in rate</span>
+</div>
+<p class="mt-1 font-body-sm text-body-sm text-on-surface-variant">PortCo Deep Dives &amp; ESG highlights</p>
+</div>
+<!-- Card 4: Delivery Preferences -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-md flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface-variant">Delivery Preferences</span>
+<span class="material-symbols-outlined text-on-surface-variant" style="font-size: 18px;">send</span>
+</div>
+<div class="mt-2 flex items-center gap-2 flex-wrap">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-label-md text-label-md bg-surface-container-low text-on-surface border border-outline-variant">
+              Portal + Email (18)
+            </span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-label-md text-label-md bg-surface-container-low text-on-surface-variant border border-outline-variant">
+              Portal Only (6)
+            </span>
+</div>
+<p class="mt-1.5 font-body-sm text-body-sm text-on-surface-variant">Next batch: Oct 15, 2024</p>
+</div>
+</section>
+<!-- Filter & Search Toolbar -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-md flex flex-col md:flex-row md:items-center justify-between gap-space-md">
+<!-- Search Input -->
+<div class="relative w-full md:w-80">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant pointer-events-none" style="font-size: 18px;">search</span>
+<input class="w-full h-9 pl-9 pr-3 rounded-lg bg-surface-container-lowest border border-outline-variant font-body-sm text-body-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-2 focus:ring-surface-container-high transition-colors" id="searchInput" placeholder="Search LP name, contact, or email..." type="text"/>
+</div>
+<!-- Group Filter Pills -->
+<div aria-label="Filter by LP group" class="flex items-center gap-1.5 flex-wrap" role="group">
+<button class="filter-btn h-8 px-3 rounded-lg font-label-md text-label-md bg-primary-container text-on-primary transition-colors duration-150" data-filter="All">
+            All <span class="ml-1 opacity-75 tabular-nums">24</span>
+</button>
+<button class="filter-btn h-8 px-3 rounded-lg font-label-md text-label-md bg-surface-container-low text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors duration-150" data-filter="Institutional">
+            Institutional <span class="ml-1 opacity-75 tabular-nums">9</span>
+</button>
+<button class="filter-btn h-8 px-3 rounded-lg font-label-md text-label-md bg-surface-container-low text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors duration-150" data-filter="Family Office">
+            Family Office <span class="ml-1 opacity-75 tabular-nums">6</span>
+</button>
+<button class="filter-btn h-8 px-3 rounded-lg font-label-md text-label-md bg-surface-container-low text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors duration-150" data-filter="Endowment">
+            Endowment <span class="ml-1 opacity-75 tabular-nums">5</span>
+</button>
+<button class="filter-btn h-8 px-3 rounded-lg font-label-md text-label-md bg-surface-container-low text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors duration-150" data-filter="Strategic">
+            Strategic <span class="ml-1 opacity-75 tabular-nums">4</span>
+</button>
+</div>
+</section>
+<!-- Data-Dense LP Directory Table -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface border-b border-outline-variant">
+<th class="py-3 px-4 font-label-sm text-label-sm uppercase text-on-surface-variant whitespace-nowrap">LP Name &amp; Primary Contact</th>
+<th class="py-3 px-4 font-label-sm text-label-sm uppercase text-on-surface-variant whitespace-nowrap">Group</th>
+<th class="py-3 px-4 font-label-sm text-label-sm uppercase text-on-surface-variant whitespace-nowrap">Subscribed Report Types</th>
+<th class="py-3 px-4 font-label-sm text-label-sm uppercase text-on-surface-variant whitespace-nowrap">Included Sections</th>
+<th class="py-3 px-4 font-label-sm text-label-sm uppercase text-on-surface-variant whitespace-nowrap">Cadence</th>
+<th class="py-3 px-4 font-label-sm text-label-sm uppercase text-on-surface-variant text-right whitespace-nowrap">Actions</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/70" id="lpTableBody">
+<!-- Rows injected by JS -->
+</tbody>
+</table>
+</div>
+<!-- Table Footer -->
+<div class="px-4 py-3 bg-surface border-t border-outline-variant flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+<div class="font-body-sm text-body-sm text-on-surface-variant tabular-nums" id="tableCountLabel">
+            Showing 8 of 24 active LPs
+          </div>
+<div class="flex items-center gap-2">
+<button class="h-8 px-3 rounded-lg border border-outline-variant bg-surface-container-lowest font-label-md text-label-md text-on-surface-variant hover:bg-surface-container-low transition-colors">
+              Previous
+            </button>
+<button class="h-8 px-3 rounded-lg border border-outline-variant bg-surface-container-lowest font-label-md text-label-md text-on-surface hover:bg-surface-container-low transition-colors">
+              Next
+            </button>
+</div>
+</div>
+</section>
+</main>
+</div>
+<!-- Edit Preferences Slide-Over Drawer -->
+<div class="fixed inset-0 bg-primary-container/20 backdrop-blur-[1px] z-40 hidden transition-opacity" id="drawerBackdrop" onclick="closeDrawer()"></div>
+<aside class="fixed top-0 right-0 h-screen w-full max-w-[480px] bg-surface-container-lowest border-l border-outline-variant z-50 transform translate-x-full transition-transform duration-200 flex flex-col shadow-xl" id="preferencesDrawer">
+<!-- Sticky Header -->
+<div class="px-space-lg py-space-md border-b border-outline-variant flex items-center justify-between shrink-0">
+<div>
+<div class="flex items-center gap-2">
+<h2 class="font-headline-sm text-headline-sm text-on-surface" id="drawerLpName">LP Name</h2>
+<span class="inline-flex items-center px-2 py-0.5 rounded-full font-label-md text-label-md bg-secondary-container text-on-secondary-container" id="drawerGroupBadge">Group</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5" id="drawerContact">contact@lp.com</p>
+</div>
+<button aria-label="Close drawer" class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-low transition-colors" onclick="closeDrawer()">
+<span class="material-symbols-outlined">close</span>
+</button>
+</div>
+<!-- Scrollable Body -->
+<div class="flex-1 overflow-y-auto p-space-lg space-y-space-lg">
+<!-- Report Types -->
+<div>
+<h3 class="font-label-lg text-label-lg text-on-surface mb-2">Subscribed Report Types</h3>
+<div class="space-y-2">
+<label class="flex items-center justify-between p-3 rounded-lg border border-outline-variant hover:bg-surface-container-low cursor-pointer transition-colors">
+<div class="flex items-center gap-3">
+<input class="w-4 h-4 rounded border-outline-variant text-primary-container focus:ring-0" id="prefLpReport" type="checkbox"/>
+<div>
+<div class="font-label-lg text-label-lg text-on-surface">LP Report</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">Formal quarterly financial &amp; capital account statement</div>
+</div>
+</div>
+</label>
+<label class="flex items-center justify-between p-3 rounded-lg border border-outline-variant hover:bg-surface-container-low cursor-pointer transition-colors">
+<div class="flex items-center gap-3">
+<input class="w-4 h-4 rounded border-outline-variant text-primary-container focus:ring-0" id="prefLpNewsletter" type="checkbox"/>
+<div>
+<div class="font-label-lg text-label-lg text-on-surface">LP Newsletter</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">Portfolio company milestones, exits &amp; market commentary</div>
+</div>
+</div>
+</label>
+</div>
+</div>
+<!-- Included Sections -->
+<div>
+<h3 class="font-label-lg text-label-lg text-on-surface mb-2">Included Sections</h3>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+<label class="flex items-center gap-2.5 p-2.5 rounded-lg border border-outline-variant hover:bg-surface-container-low cursor-pointer">
+<input class="sec-checkbox w-4 h-4 rounded border-outline-variant text-primary-container focus:ring-0" type="checkbox" value="Full Financials"/>
+<span class="font-body-sm text-body-sm text-on-surface">Full Financials</span>
+</label>
+<label class="flex items-center gap-2.5 p-2.5 rounded-lg border border-outline-variant hover:bg-surface-container-low cursor-pointer">
+<input class="sec-checkbox w-4 h-4 rounded border-outline-variant text-primary-container focus:ring-0" type="checkbox" value="PortCo Deep Dives"/>
+<span class="font-body-sm text-body-sm text-on-surface">PortCo Deep Dives</span>
+</label>
+<label class="flex items-center gap-2.5 p-2.5 rounded-lg border border-outline-variant hover:bg-surface-container-low cursor-pointer">
+<input class="sec-checkbox w-4 h-4 rounded border-outline-variant text-primary-container focus:ring-0" type="checkbox" value="ESG"/>
+<span class="font-body-sm text-body-sm text-on-surface">ESG</span>
+</label>
+<label class="flex items-center gap-2.5 p-2.5 rounded-lg border border-outline-variant hover:bg-surface-container-low cursor-pointer">
+<input class="sec-checkbox w-4 h-4 rounded border-outline-variant text-primary-container focus:ring-0" type="checkbox" value="Cap Table"/>
+<span class="font-body-sm text-body-sm text-on-surface">Cap Table</span>
+</label>
+</div>
+</div>
+<!-- Cadence -->
+<div>
+<h3 class="font-label-lg text-label-lg text-on-surface mb-2">Delivery Cadence</h3>
+<div class="grid grid-cols-2 gap-2">
+<label class="flex items-center gap-2.5 p-3 rounded-lg border border-outline-variant hover:bg-surface-container-low cursor-pointer">
+<input class="w-4 h-4 border-outline-variant text-primary-container focus:ring-0" name="cadence" type="radio" value="Quarterly"/>
+<span class="font-label-lg text-label-lg text-on-surface">Quarterly</span>
+</label>
+<label class="flex items-center gap-2.5 p-3 rounded-lg border border-outline-variant hover:bg-surface-container-low cursor-pointer">
+<input class="w-4 h-4 border-outline-variant text-primary-container focus:ring-0" name="cadence" type="radio" value="Monthly"/>
+<span class="font-label-lg text-label-lg text-on-surface">Monthly</span>
+</label>
+</div>
+</div>
+</div>
+<!-- Sticky Footer -->
+<div class="px-space-lg py-space-md border-t border-outline-variant bg-surface flex items-center justify-end gap-2 shrink-0">
+<button class="h-9 px-space-md rounded-lg border border-outline-variant bg-surface-container-lowest font-label-lg text-label-lg text-on-surface hover:bg-surface-container-low transition-colors" onclick="closeDrawer()">
+        Cancel
+      </button>
+<button class="h-9 px-space-md rounded-lg bg-primary-container font-label-lg text-label-lg text-on-primary hover:bg-primary transition-colors" onclick="savePreferences()">
+        Save Preferences
+      </button>
+</div>
+</aside>
+<script>
+    const lpData = [
+      {
+        id: 1,
+        name: "CalPERS Private Equity",
+        contactName: "Marcus Vance",
+        email: "m.vance@calpers.ca.gov",
+        group: "Institutional",
+        reports: ["LP Report", "LP Newsletter"],
+        sections: ["Full Financials", "PortCo Deep Dives", "ESG", "Cap Table"],
+        cadence: "Quarterly"
+      },
+      {
+        id: 2,
+        name: "Meridian Family Office",
+        contactName: "Claire Sterling",
+        email: "csterling@meridianfo.com",
+        group: "Family Office",
+        reports: ["LP Report", "LP Newsletter"],
+        sections: ["Full Financials", "PortCo Deep Dives"],
+        cadence: "Quarterly"
+      },
+      {
+        id: 3,
+        name: "Stanford Management Co.",
+        contactName: "Dr. Alan Brooks",
+        email: "abrooks@smc.stanford.edu",
+        group: "Endowment",
+        reports: ["LP Report"],
+        sections: ["Full Financials", "ESG", "Cap Table"],
+        cadence: "Quarterly"
+      },
+      {
+        id: 4,
+        name: "Apex Strategic Ventures",
+        contactName: "Sophia Chen",
+        email: "schen@apexstrategic.io",
+        group: "Strategic",
+        reports: ["LP Report", "LP Newsletter"],
+        sections: ["PortCo Deep Dives", "Cap Table"],
+        cadence: "Monthly"
+      },
+      {
+        id: 5,
+        name: "Nordic Sovereign Wealth",
+        contactName: "Henrik Lindqvist",
+        email: "hlindqvist@nbim.no",
+        group: "Institutional",
+        reports: ["LP Report", "LP Newsletter"],
+        sections: ["Full Financials", "ESG"],
+        cadence: "Quarterly"
+      },
+      {
+        id: 6,
+        name: "Kestrel Capital Partners",
+        contactName: "David Thorne",
+        email: "dthorne@kestrelfo.com",
+        group: "Family Office",
+        reports: ["LP Report"],
+        sections: ["Full Financials", "PortCo Deep Dives"],
+        cadence: "Monthly"
+      },
+      {
+        id: 7,
+        name: "Yale Investments Office",
+        contactName: "Rachel Kim",
+        email: "rachel.kim@yale.edu",
+        group: "Endowment",
+        reports: ["LP Report", "LP Newsletter"],
+        sections: ["Full Financials", "PortCo Deep Dives", "ESG"],
+        cadence: "Quarterly"
+      },
+      {
+        id: 8,
+        name: "Horizon Industrial Corp",
+        contactName: "Thomas Gallagher",
+        email: "tgallagher@horizonind.com",
+        group: "Strategic",
+        reports: ["LP Report", "LP Newsletter"],
+        sections: ["PortCo Deep Dives", "ESG"],
+        cadence: "Quarterly"
+      }
+    ];
+
+    let activeFilter = "All";
+    let searchQuery = "";
+    let editingLpId = null;
+
+    const groupBadgeStyles = {
+      "Institutional": "bg-secondary-container text-on-secondary-container",
+      "Family Office": "bg-surface-container-high text-on-surface",
+      "Endowment": "bg-tertiary-fixed text-on-tertiary-fixed-variant",
+      "Strategic": "bg-primary-fixed text-on-primary-fixed-variant"
+    };
+
+    function renderTable() {
+      const tbody = document.getElementById("lpTableBody");
+      const filtered = lpData.filter(lp => {
+        const matchesGroup = activeFilter === "All" || lp.group === activeFilter;
+        const q = searchQuery.toLowerCase();
+        const matchesSearch = !q ||
+          lp.name.toLowerCase().includes(q) ||
+          lp.contactName.toLowerCase().includes(q) ||
+          lp.email.toLowerCase().includes(q);
+        return matchesGroup && matchesSearch;
+      });
+
+      tbody.innerHTML = filtered.map(lp => `
+        <tr class="hover:bg-surface-container-low transition-colors duration-150">
+          <td class="py-3 px-4">
+            <div class="font-label-lg text-label-lg text-on-surface">${lp.name}</div>
+            <div class="font-body-sm text-body-sm text-on-surface-variant">${lp.contactName} · ${lp.email}</div>
+          </td>
+          <td class="py-3 px-4 whitespace-nowrap">
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full font-label-md text-label-md ${groupBadgeStyles[lp.group] || 'bg-surface-container text-on-surface'}">
+              ${lp.group}
+            </span>
+          </td>
+          <td class="py-3 px-4">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              ${lp.reports.map(r => `
+                <span class="inline-flex items-center px-2 py-0.5 rounded-lg font-label-md text-label-md bg-surface-container-low text-on-surface border border-outline-variant">
+                  ${r}
+                </span>
+              `).join("")}
+            </div>
+          </td>
+          <td class="py-3 px-4">
+            <div class="flex items-center gap-1.5 flex-wrap max-w-xs">
+              ${lp.sections.map(s => `
+                <span class="inline-flex items-center px-2 py-0.5 rounded-lg font-label-md text-label-md bg-surface text-on-surface-variant border border-outline-variant/70">
+                  ${s}
+                </span>
+              `).join("")}
+            </div>
+          </td>
+          <td class="py-3 px-4 whitespace-nowrap">
+            <span class="inline-flex items-center gap-1.5 font-body-sm text-body-sm text-on-surface tabular-nums">
+              <span class="w-1.5 h-1.5 rounded-full ${lp.cadence === 'Monthly' ? 'bg-primary-container' : 'bg-outline'}"></span>
+              ${lp.cadence}
+            </span>
+          </td>
+          <td class="py-3 px-4 text-right whitespace-nowrap">
+            <button onclick="openDrawer(${lp.id})" class="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg font-label-md text-label-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors">
+              <span class="material-symbols-outlined" style="font-size: 16px;">tune</span>
+              <span>Edit Preferences</span>
+            </button>
+          </td>
+        </tr>
+      `).join("");
+
+      document.getElementById("tableCountLabel").textContent = `Showing ${filtered.length} of 24 active LPs`;
+    }
+
+    // Filter buttons
+    document.querySelectorAll(".filter-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeFilter = btn.dataset.filter;
+        document.querySelectorAll(".filter-btn").forEach(b => {
+          b.className = "filter-btn h-8 px-3 rounded-lg font-label-md text-label-md bg-surface-container-low text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors duration-150";
+        });
+        btn.className = "filter-btn h-8 px-3 rounded-lg font-label-md text-label-md bg-primary-container text-on-primary transition-colors duration-150";
+        renderTable();
+      });
+    });
+
+    // Search input
+    document.getElementById("searchInput").addEventListener("input", (e) => {
+      searchQuery = e.target.value;
+      renderTable();
+    });
+
+    // Drawer logic
+    function openDrawer(id) {
+      const lp = lpData.find(item => item.id === id);
+      if (!lp) return;
+      editingLpId = id;
+
+      document.getElementById("drawerLpName").textContent = lp.name;
+      document.getElementById("drawerGroupBadge").textContent = lp.group;
+      document.getElementById("drawerGroupBadge").className = `inline-flex items-center px-2 py-0.5 rounded-full font-label-md text-label-md ${groupBadgeStyles[lp.group]}`;
+      document.getElementById("drawerContact").textContent = `${lp.contactName} · ${lp.email}`;
+
+      document.getElementById("prefLpReport").checked = lp.reports.includes("LP Report");
+      document.getElementById("prefLpNewsletter").checked = lp.reports.includes("LP Newsletter");
+
+      document.querySelectorAll(".sec-checkbox").forEach(cb => {
+        cb.checked = lp.sections.includes(cb.value);
+      });
+
+      document.querySelectorAll('input[name="cadence"]').forEach(r => {
+        r.checked = r.value === lp.cadence;
+      });
+
+      document.getElementById("drawerBackdrop").classList.remove("hidden");
+      document.getElementById("preferencesDrawer").classList.remove("translate-x-full");
+    }
+
+    function closeDrawer() {
+      document.getElementById("drawerBackdrop").classList.add("hidden");
+      document.getElementById("preferencesDrawer").classList.add("translate-x-full");
+      editingLpId = null;
+    }
+
+    function savePreferences() {
+      const lp = lpData.find(item => item.id === editingLpId);
+      if (!lp) return;
+
+      const reports = [];
+      if (document.getElementById("prefLpReport").checked) reports.push("LP Report");
+      if (document.getElementById("prefLpNewsletter").checked) reports.push("LP Newsletter");
+      lp.reports = reports;
+
+      const sections = [];
+      document.querySelectorAll(".sec-checkbox").forEach(cb => {
+        if (cb.checked) sections.push(cb.value);
+      });
+      lp.sections = sections;
+
+      const selectedCadence = document.querySelector('input[name="cadence"]:checked');
+      if (selectedCadence) lp.cadence = selectedCadence.value;
+
+      renderTable();
+      closeDrawer();
+    }
+
+    function openAddModal() {
+      // Opens drawer with first LP as quick-preview or could be extended for new LP creation
+      openDrawer(1);
+    }
+
+    renderTable();
+  </script>
+</body></html>

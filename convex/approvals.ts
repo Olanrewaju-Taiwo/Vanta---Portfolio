@@ -35,6 +35,7 @@ import {
   scheduleTransition,
   sentTransition,
   submitTransition,
+  unscheduleTransition,
 } from "./approvalsLib";
 import { membersWithPermission, notifyPeople } from "./reportingNotify";
 
@@ -214,6 +215,20 @@ export const schedule = mutation({
   },
 });
 
+/** Cancel a scheduled send: back to approved, so it can be rescheduled or sent now. */
+export const unschedule = mutation({
+  args: { approvalId: v.id("approvals") },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, "reports.manage");
+    const a = await load(ctx, args.approvalId);
+    const me = norm(await callerEmail(ctx));
+    const patch = unscheduleTransition(a, { by: me, now: Date.now() });
+    await ctx.db.patch(a._id, patch);
+    await event(ctx, { ...a, ...patch }, "unscheduled");
+    return patch.status;
+  },
+});
+
 /** Called by the send path once the item has actually gone out. */
 export const markSent = internalMutation({
   args: { approvalId: v.id("approvals"), by: v.optional(v.string()) },
@@ -334,6 +349,44 @@ export async function assertApproved(ctx: QueryCtx | MutationCtx, subjectType: S
     throw new Error(`Not approved: this ${SUBJECT_LABEL[subjectType] ?? subjectType} is ${a.status.replace("_", " ")}.`);
   }
   return a;
+}
+
+/**
+ * May this actor view a report they do not own, because they are one of its
+ * approvers? True only once the report has been submitted for approval at least
+ * once (so drafts stay private to the creator), and only for someone named in
+ * the review chain — or anyone with reports.manage when the step is open to any
+ * approver. Visibility survives a later reopen-to-draft so an approver can keep
+ * following a report they have already started reviewing.
+ */
+export async function canApproverView(
+  ctx: QueryCtx | MutationCtx,
+  subjectType: SubjectType,
+  subjectId: string,
+  actor: { email: string; isSuperAdmin: boolean; canManage: boolean },
+): Promise<boolean> {
+  const a = await findForSubject(ctx, subjectType, subjectId);
+  if (!a || !a.submittedBy) return false;
+  const me = norm(actor.email);
+  return a.steps.some((s) =>
+    s.approverEmail === ANY_APPROVER ? (actor.canManage || actor.isSuperAdmin) : norm(s.approverEmail) === me,
+  );
+}
+
+/** A report row is the caller's to see if they own it (owner, or createdBy on
+ *  legacy rows), were invited as a collaborator, or it predates ownership. */
+export function canSeeReportRow(
+  r: { owner?: string; createdBy?: string; collaborators?: string[] },
+  me: string,
+): boolean {
+  const ownerEmail = r.owner ?? r.createdBy;
+  if (!ownerEmail) return true; // legacy row with no owner: stays team-visible
+  return ownerEmail === me || (r.collaborators ?? []).includes(me);
+}
+
+/** The actor shape canApproverView expects, from a membership row. */
+export function reportActor(member: Doc<"userRoles"> | null, me: string) {
+  return { email: me, isSuperAdmin: member?.role === "superAdmin", canManage: memberHasPermission(member, "reports.manage") };
 }
 
 /**

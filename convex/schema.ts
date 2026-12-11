@@ -1615,6 +1615,9 @@ export default defineSchema({
     finalizedAt:     v.optional(v.number()),
     finalizedBy:     v.optional(v.string()),
     lastExportedAt:  v.optional(v.number()),
+    /** Owner + invited collaborators. Legacy rows fall back to createdBy. */
+    owner:           v.optional(v.string()),
+    collaborators:   v.optional(v.array(v.string())),
   })
     .index("by_period", ["period"])
     .index("by_type_period", ["type", "period"]),
@@ -1646,26 +1649,78 @@ export default defineSchema({
     updatedAt:  v.optional(v.number()),
     sentAt:     v.optional(v.number()),
     sentCount:  v.optional(v.number()),
+    /** Owner + invited collaborators. Legacy rows fall back to createdBy. */
+    owner:         v.optional(v.string()),
+    collaborators: v.optional(v.array(v.string())),
   })
     .index("by_period", ["period"])
     .index("by_profile_period", ["profileId", "period"]),
 
-  /** One-page monthly newsletter per portfolio company. Content: lpReportsLib.NewsletterContent. */
+  /** Newsletter per portfolio company or custom topic. Content: lpReportsLib.NewsletterContent. */
   newsletters: defineTable({
-    ventureId:  v.id("portfolio"),
+    ventureId:  v.optional(v.id("portfolio")),
     period:     v.string(),
+    title:      v.optional(v.string()),
     content:    v.any(),
     recipients: v.array(v.string()),
     status:     v.string(),                // draft | sent
+    /** The user who owns this report. Others see it only if invited. */
+    owner:         v.optional(v.string()),
+    /** Emails invited to view and edit this report alongside the owner. */
+    collaborators: v.optional(v.array(v.string())),
     createdBy:  v.optional(v.string()),
     createdAt:  v.number(),
     updatedAt:  v.optional(v.number()),
     sentAt:     v.optional(v.number()),
     sentCount:  v.optional(v.number()),
+    /** A record of every time this newsletter was sent: when, to whom, how many. */
+    sendLog:    v.optional(v.array(v.object({
+      sentAt:     v.number(),
+      recipients: v.array(v.string()),
+      count:      v.number(),
+    }))),
   })
     .index("by_period", ["period"])
     .index("by_venture_period", ["ventureId", "period"]),
   // ── END PHASE 2 REPORTS TABLES ─────────────────────────────────────────────
+
+  // ── FILE REPOSITORY ─────────────────────────────────────────────────────────
+  // A curated document store the user builds by hand: nested folders holding
+  // uploaded files, in-app documents and links. The source material reports are
+  // composed from — independent of Vanta's portfolio/company data.
+
+  /** A folder in the repository. parentId absent = a top-level data room. */
+  fileFolders: defineTable({
+    name:      v.string(),
+    parentId:  v.optional(v.id("fileFolders")),
+    color:     v.optional(v.string()),   // accent for the folder icon
+    starred:   v.optional(v.boolean()),
+    createdBy: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.optional(v.number()),
+  }).index("by_parent", ["parentId"]),
+
+  /** One item inside a folder: an uploaded file, a written document, or a link. */
+  fileItems: defineTable({
+    folderId:  v.id("fileFolders"),
+    kind:      v.string(),               // file | document | link
+    name:      v.string(),
+    starred:   v.optional(v.boolean()),
+    // file
+    fileId:    v.optional(v.id("_storage")),   // Convex storage (legacy / in-transit)
+    r2Key:     v.optional(v.string()),         // Cloudflare R2 object key (once migrated)
+    fileType:  v.optional(v.string()),
+    fileSize:  v.optional(v.number()),
+    // document (written in-app)
+    body:      v.optional(v.string()),
+    // link
+    url:       v.optional(v.string()),
+    note:      v.optional(v.string()),
+    createdBy: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.optional(v.number()),
+  }).index("by_folder", ["folderId"]),
+  // ── END FILE REPOSITORY ─────────────────────────────────────────────────────
 
   // ── SCOUTER TABLES (Reva Intelligence port: scouting, ideas, queue) ───────
 
@@ -1721,6 +1776,9 @@ export default defineSchema({
     .index("by_route", ["route"])
     .index("by_route_status", ["route", "status"])
     .index("by_status", ["status"])
+    // Lets the archive job read only articles past the cutoff, instead of
+    // scanning every active article (~17 MB) daily to find the old ones.
+    .index("by_status_scraped", ["status", "scrapedAt"])
     .index("by_source", ["sourceId"])
     .index("by_run", ["runId"])
     .searchIndex("search_articles", { searchField: "title", filterFields: ["route", "status", "sector"] }),

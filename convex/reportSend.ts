@@ -81,7 +81,11 @@ export const recordDelivery = internalMutation({
     if (args.subjectType === "lp_report") {
       await ctx.db.patch(args.subjectId as Id<"lpReportDrafts">, { status: "sent", sentAt: now, sentCount: sent });
     } else {
-      await ctx.db.patch(args.subjectId as Id<"newsletters">, { status: "sent", sentAt: now, sentCount: sent });
+      const nid = args.subjectId as Id<"newsletters">;
+      const nl = await ctx.db.get(nid);
+      const recipients = args.outcomes.filter((o) => o.ok).map((o) => o.to);
+      const entry = { sentAt: now, recipients, count: sent };
+      await ctx.db.patch(nid, { status: "sent", sentAt: now, sentCount: sent, sendLog: [...(nl?.sendLog ?? []), entry] });
     }
   },
 });

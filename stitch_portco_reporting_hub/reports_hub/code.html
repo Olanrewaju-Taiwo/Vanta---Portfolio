@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Reports Hub — PortCo Reporting Hub</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "tertiary-container": "#271901",
+            "on-secondary-container": "#586377",
+            "outline-variant": "#c6c6cd",
+            "surface": "#f7f9fb",
+            "on-primary": "#ffffff",
+            "on-background": "#191c1e",
+            "secondary-fixed": "#d8e3fb",
+            "surface-container-lowest": "#ffffff",
+            "on-secondary-fixed": "#111c2d",
+            "tertiary-fixed-dim": "#dec29a",
+            "outline": "#76777d",
+            "surface-variant": "#e0e3e5",
+            "on-error-container": "#93000a",
+            "on-surface": "#191c1e",
+            "on-primary-container": "#7c839b",
+            "on-tertiary-fixed-variant": "#574425",
+            "error-container": "#ffdad6",
+            "error": "#ba1a1a",
+            "on-primary-fixed": "#131b2e",
+            "primary-fixed-dim": "#bec6e0",
+            "on-tertiary": "#ffffff",
+            "secondary-fixed-dim": "#bcc7de",
+            "inverse-primary": "#bec6e0",
+            "on-error": "#ffffff",
+            "on-primary-fixed-variant": "#3f465c",
+            "surface-container": "#eceef0",
+            "surface-container-low": "#f2f4f6",
+            "tertiary": "#000000",
+            "surface-bright": "#f7f9fb",
+            "primary-fixed": "#dae2fd",
+            "on-tertiary-container": "#98805d",
+            "inverse-surface": "#2d3133",
+            "inverse-on-surface": "#eff1f3",
+            "secondary": "#545f73",
+            "surface-container-high": "#e6e8ea",
+            "surface-container-highest": "#e0e3e5",
+            "on-surface-variant": "#45464d",
+            "tertiary-fixed": "#fcdeb5",
+            "primary-container": "#131b2e",
+            "on-secondary-fixed-variant": "#3c475a",
+            "surface-dim": "#d8dadc",
+            "primary": "#000000",
+            "background": "#f7f9fb",
+            "on-secondary": "#ffffff",
+            "on-tertiary-fixed": "#271901",
+            "secondary-container": "#d5e0f8",
+            "surface-tint": "#565e74"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem",
+            "space-md": "1rem",
+            "space-sm": "0.5rem",
+            "margin": "1.5rem",
+            "gutter": "1rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "headline-lg": ["Inter"],
+            "title-md": ["Inter"],
+            "display-lg-mobile": ["Inter"],
+            "label-lg": ["Inter"],
+            "body-sm": ["Inter"],
+            "body-lg": ["Inter"],
+            "headline-md": ["Inter"],
+            "label-md": ["Inter"],
+            "headline-sm": ["Inter"],
+            "body-md": ["Inter"],
+            "display-lg": ["Inter"],
+            "label-sm": ["Inter"]
+          },
+          "fontSize": {
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "title-md": ["15px", { "lineHeight": "22px", "fontWeight": "500" }],
+            "display-lg-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "label-lg": ["13px", { "lineHeight": "18px", "fontWeight": "500" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "display-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.025em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      font-size: 20px;
+      line-height: 1;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface min-h-screen">
+<!-- Mobile Sidebar Backdrop -->
+<div class="fixed inset-0 bg-primary-container/40 z-30 hidden lg:hidden" id="mobile-backdrop" onclick="toggleMobileMenu()"></div>
+<!-- SideNavBar (Persistent Left Rail) -->
+<aside class="fixed left-0 top-0 h-screen w-60 bg-surface-container-lowest dark:bg-inverse-surface border-r border-outline-variant dark:border-outline z-40 transform -translate-x-full lg:translate-x-0 transition-transform duration-200" id="side-nav">
+<div class="flex flex-col justify-between h-full px-space-md py-space-lg">
+<div>
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-2 mb-8">
+<div class="w-8 h-8 rounded-lg bg-primary-container text-on-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined" style="font-size: 18px;">account_balance</span>
+</div>
+<div class="min-w-0">
+<div class="text-headline-sm font-headline-sm text-on-surface dark:text-inverse-on-surface truncate">PortCo Reporting Hub</div>
+<div class="text-label-md font-label-md text-on-surface-variant">Fund Operations</div>
+</div>
+</div>
+<!-- Navigation Links -->
+<nav aria-label="Main Navigation" class="space-y-1">
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a aria-current="page" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg bg-surface-container-low text-primary dark:text-inverse-primary font-bold transition-colors duration-150" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">assessment</span>
+<span>Reports</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">groups</span>
+<span>LP Management</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">database</span>
+<span>Data Repository</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">calendar_today</span>
+<span>Calendar</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">settings</span>
+<span>Settings</span>
+</a>
+</nav>
+</div>
+<!-- Bottom Fund Context -->
+<div class="pt-4 border-t border-outline-variant">
+<div class="px-3 py-2 rounded-lg bg-surface-container-low">
+<div class="text-label-sm font-label-sm text-on-surface-variant">ACTIVE FUND</div>
+<div class="text-label-lg font-label-lg text-on-surface mt-0.5">Growth Equity Fund IV</div>
+</div>
+</div>
+</div>
+</aside>
+<!-- Main Workspace Wrapper -->
+<div class="lg:pl-60 flex flex-col min-h-screen">
+<!-- TopNavBar (Desktop Header) -->
+<header class="sticky top-0 z-20 bg-surface-container-lowest dark:bg-inverse-surface border-b border-outline-variant dark:border-outline">
+<div class="flex justify-between items-center w-full px-space-lg h-16">
+<div class="flex items-center gap-3">
+<button aria-label="Open navigation" class="lg:hidden p-2 -ml-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low" onclick="toggleMobileMenu()" type="button">
+<span class="material-symbols-outlined">menu</span>
+</button>
+<h1 class="text-headline-md font-headline-md text-on-surface dark:text-inverse-on-surface tracking-tight">Reports Hub</h1>
+</div>
+<div class="flex items-center gap-3 sm:gap-4">
+<!-- Cycle Filter -->
+<div class="flex items-center gap-2">
+<label class="hidden sm:inline text-label-md font-label-md text-on-surface-variant" for="cycle-select">Cycle:</label>
+<select class="h-9 pl-3 pr-8 rounded-lg bg-surface-container-lowest border border-outline-variant text-label-lg font-label-lg text-on-surface focus:outline-none focus:border-primary focus:ring-2 focus:ring-outline-variant/50 transition-colors duration-150" id="cycle-select" onchange="handleCycleChange(this.value)">
+<option selected="" value="October 2024">October 2024</option>
+<option value="Q3 2024">Q3 2024</option>
+</select>
+</div>
+<!-- Link to Approval Center -->
+<a class="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-outline-variant bg-surface-container-lowest text-label-lg font-label-lg text-on-surface hover:bg-surface-container-low transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-on-surface-variant" style="font-size: 18px;">verified_user</span>
+<span class="hidden sm:inline">Approval Center</span>
+<span class="inline-flex items-center justify-center px-1.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant text-label-sm font-label-sm">1</span>
+</a>
+<!-- User Profile Avatar -->
+<div aria-label="User profile avatar" class="w-8 h-8 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center text-label-md font-label-md border border-outline-variant" title="User profile avatar">
+            FC
+          </div>
+</div>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 p-space-md sm:p-space-lg max-w-7xl w-full mx-auto">
+<!-- Page Subheader -->
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-space-lg">
+<div>
+<p class="text-body-md font-body-md text-on-surface-variant">
+            Manage, review, and distribute recurring portfolio and investor reporting packages for <span class="font-medium text-on-surface" id="active-cycle-label">October 2024</span>.
+          </p>
+</div>
+<div class="text-label-md font-label-md text-on-surface-variant tabular-nums">
+          4 Report Templates
+        </div>
+</div>
+<!-- 2x2 Grid of Report-Type Cards -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-lg">
+<!-- Card 1: Monthly Performance Review (MPR) -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-lg flex flex-col justify-between hover:bg-surface-container-low/40 transition-colors duration-150">
+<div>
+<div class="flex items-start justify-between gap-3 mb-3">
+<div class="flex items-center gap-2.5">
+<div class="w-9 h-9 rounded-lg bg-surface-container-low border border-outline-variant flex items-center justify-center text-on-surface">
+<span class="material-symbols-outlined">analytics</span>
+</div>
+<div>
+<h2 class="text-headline-sm font-headline-sm text-on-surface">Monthly Performance Review (MPR)</h2>
+<p class="text-label-md font-label-md text-on-surface-variant tabular-nums mt-0.5">Last generated Oct 10, 2024</p>
+</div>
+</div>
+<!-- Gray Draft Badge -->
+<span class="inline-flex items-center h-[22px] px-2.5 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant text-label-md font-label-md shrink-0">
+                Draft
+              </span>
+</div>
+<div class="mt-4 space-y-2 border-t border-outline-variant/60 pt-4">
+<div class="flex items-start gap-2 text-body-sm font-body-sm text-on-surface-variant">
+<span class="material-symbols-outlined shrink-0 mt-0.5" style="font-size: 16px;">database</span>
+<span><strong class="font-medium text-on-surface">Data Sources:</strong> Portfolio ERP, NetSuite Trial Balance, Salesforce Pipeline</span>
+</div>
+<div class="flex items-start gap-2 text-body-sm font-body-sm text-on-surface-variant">
+<span class="material-symbols-outlined shrink-0 mt-0.5" style="font-size: 16px;">group</span>
+<span><strong class="font-medium text-on-surface">Recipient Scope:</strong> Internal Deal Team &amp; Operating Partners</span>
+</div>
+</div>
+</div>
+<div class="mt-6 pt-4 border-t border-outline-variant/60 flex items-center justify-between gap-3">
+<span class="inline-flex items-center gap-1 text-label-md font-label-md text-on-surface-variant bg-surface-container-low px-2.5 py-1 rounded-lg border border-outline-variant/70">
+<span class="material-symbols-outlined" style="font-size: 15px;">download</span>
+              Download-only
+            </span>
+<button class="h-9 px-4 rounded-lg bg-surface-container-lowest border border-outline-variant text-label-lg font-label-lg text-on-surface hover:bg-surface-container-low transition-colors duration-150" onclick="showToast('Opening Monthly Performance Review (MPR) draft...')" type="button">
+              View Draft
+            </button>
+</div>
+</section>
+<!-- Card 2: Board Report -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-lg flex flex-col justify-between hover:bg-surface-container-low/40 transition-colors duration-150">
+<div>
+<div class="flex items-start justify-between gap-3 mb-3">
+<div class="flex items-center gap-2.5">
+<div class="w-9 h-9 rounded-lg bg-surface-container-low border border-outline-variant flex items-center justify-center text-on-surface">
+<span class="material-symbols-outlined">co_present</span>
+</div>
+<div>
+<h2 class="text-headline-sm font-headline-sm text-on-surface">Board Report</h2>
+<p class="text-label-md font-label-md text-on-surface-variant tabular-nums mt-0.5">Last generated Oct 9, 2024</p>
+</div>
+</div>
+<!-- Green Approved Badge -->
+<span class="inline-flex items-center h-[22px] px-2.5 rounded-full bg-secondary-container text-on-secondary-fixed border border-secondary-fixed-dim text-label-md font-label-md shrink-0">
+                Approved
+              </span>
+</div>
+<div class="mt-4 space-y-2 border-t border-outline-variant/60 pt-4">
+<div class="flex items-start gap-2 text-body-sm font-body-sm text-on-surface-variant">
+<span class="material-symbols-outlined shrink-0 mt-0.5" style="font-size: 16px;">database</span>
+<span><strong class="font-medium text-on-surface">Data Sources:</strong> Audited Financials, Cap Table, Cohort KPIs</span>
+</div>
+<div class="flex items-start gap-2 text-body-sm font-body-sm text-on-surface-variant">
+<span class="material-symbols-outlined shrink-0 mt-0.5" style="font-size: 16px;">group</span>
+<span><strong class="font-medium text-on-surface">Recipient Scope:</strong> Portfolio Company Board of Directors</span>
+</div>
+</div>
+</div>
+<div class="mt-6 pt-4 border-t border-outline-variant/60 flex items-center justify-end gap-2.5">
+<button class="h-9 px-4 rounded-lg bg-surface-container-lowest border border-outline-variant text-label-lg font-label-lg text-on-surface hover:bg-surface-container-low transition-colors duration-150" onclick="showToast('Opening Board Report draft...')" type="button">
+              View Draft
+            </button>
+<button class="h-9 px-4 rounded-lg bg-primary text-on-primary text-label-lg font-label-lg hover:bg-primary-container transition-colors duration-150 inline-flex items-center gap-1.5" onclick="showToast('Downloading Board Report PDF...')" type="button">
+<span class="material-symbols-outlined" style="font-size: 17px;">download</span>
+              Download
+            </button>
+</div>
+</section>
+<!-- Card 3: LP Report -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-lg flex flex-col justify-between hover:bg-surface-container-low/40 transition-colors duration-150">
+<div>
+<div class="flex items-start justify-between gap-3 mb-3">
+<div class="flex items-center gap-2.5">
+<div class="w-9 h-9 rounded-lg bg-surface-container-low border border-outline-variant flex items-center justify-center text-on-surface">
+<span class="material-symbols-outlined">account_balance_wallet</span>
+</div>
+<div>
+<h2 class="text-headline-sm font-headline-sm text-on-surface">LP Report</h2>
+<p class="text-label-md font-label-md text-on-surface-variant tabular-nums mt-0.5">Last generated Oct 10, 2024</p>
+</div>
+</div>
+<!-- Amber Pending Review Badge -->
+<span class="inline-flex items-center h-[22px] px-2.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant border border-tertiary-fixed-dim text-label-md font-label-md shrink-0">
+                Pending Review
+              </span>
+</div>
+<div class="mt-4 space-y-2 border-t border-outline-variant/60 pt-4">
+<div class="flex items-start gap-2 text-body-sm font-body-sm text-on-surface-variant">
+<span class="material-symbols-outlined shrink-0 mt-0.5" style="font-size: 16px;">database</span>
+<span><strong class="font-medium text-on-surface">Data Sources:</strong> Fund Admin Ledger, Valuation Model, PortCo Metrics</span>
+</div>
+<div class="flex items-start gap-2 text-body-sm font-body-sm text-on-surface-variant">
+<span class="material-symbols-outlined shrink-0 mt-0.5" style="font-size: 16px;">group</span>
+<span><strong class="font-medium text-on-surface">Recipient Scope:</strong> Limited Partners &amp; Institutional Investors</span>
+</div>
+</div>
+</div>
+<div class="mt-6 pt-4 border-t border-outline-variant/60 flex items-center justify-end">
+<button class="h-9 px-4 rounded-lg bg-surface-container-lowest border border-outline-variant text-label-lg font-label-lg text-on-surface hover:bg-surface-container-low transition-colors duration-150" onclick="showToast('Opening LP Report draft for review...')" type="button">
+              View Draft
+            </button>
+</div>
+</section>
+<!-- Card 4: LP Newsletter -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-lg flex flex-col justify-between hover:bg-surface-container-low/40 transition-colors duration-150">
+<div>
+<div class="flex items-start justify-between gap-3 mb-3">
+<div class="flex items-center gap-2.5">
+<div class="w-9 h-9 rounded-lg bg-surface-container-low border border-outline-variant flex items-center justify-center text-on-surface">
+<span class="material-symbols-outlined">mail</span>
+</div>
+<div>
+<h2 class="text-headline-sm font-headline-sm text-on-surface">LP Newsletter</h2>
+<p class="text-label-md font-label-md text-on-surface-variant tabular-nums mt-0.5">Last generated Oct 5, 2024</p>
+</div>
+</div>
+<!-- Green Sent Badge -->
+<span class="inline-flex items-center h-[22px] px-2.5 rounded-full bg-secondary-container text-on-secondary-fixed border border-secondary-fixed-dim text-label-md font-label-md shrink-0">
+                Sent
+              </span>
+</div>
+<div class="mt-4 space-y-2 border-t border-outline-variant/60 pt-4">
+<div class="flex items-start gap-2 text-body-sm font-body-sm text-on-surface-variant">
+<span class="material-symbols-outlined shrink-0 mt-0.5" style="font-size: 16px;">database</span>
+<span><strong class="font-medium text-on-surface">Data Sources:</strong> Press Releases, Deal Pipeline, Fund Updates</span>
+</div>
+<div class="flex items-start gap-2 text-body-sm font-body-sm text-on-surface-variant">
+<span class="material-symbols-outlined shrink-0 mt-0.5" style="font-size: 16px;">group</span>
+<span><strong class="font-medium text-on-surface">Recipient Scope:</strong> All LPs &amp; Co-Investors</span>
+</div>
+</div>
+</div>
+<div class="mt-6 pt-4 border-t border-outline-variant/60 flex items-center justify-between gap-3">
+<span class="text-label-md font-label-md text-on-surface-variant">Next cycle ready</span>
+<button class="h-9 px-4 rounded-lg bg-primary text-on-primary text-label-lg font-label-lg hover:bg-primary-container transition-colors duration-150 inline-flex items-center gap-1.5" onclick="showToast('Generating LP Newsletter for next cycle...')" type="button">
+<span class="material-symbols-outlined" style="font-size: 17px;">add</span>
+              Generate
+            </button>
+</div>
+</section>
+</div>
+</main>
+</div>
+<!-- Subtle Toast Notification -->
+<div class="fixed bottom-5 right-5 z-50 hidden items-center gap-2 px-4 py-2.5 rounded-lg bg-primary-container text-on-primary text-body-sm font-body-sm shadow-lg border border-outline-variant/20" id="toast">
+<span class="material-symbols-outlined" style="font-size: 18px;">info</span>
+<span id="toast-message"></span>
+</div>
+<script>
+    function toggleMobileMenu() {
+      const sideNav = document.getElementById('side-nav');
+      const backdrop = document.getElementById('mobile-backdrop');
+      sideNav.classList.toggle('-translate-x-full');
+      backdrop.classList.toggle('hidden');
+    }
+
+    function handleCycleChange(value) {
+      document.getElementById('active-cycle-label').textContent = value;
+      showToast('Switched reporting cycle to ' + value);
+    }
+
+    let toastTimeout;
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toast-message');
+      toastMsg.textContent = message;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 2600);
+    }
+  </script>
+</body></html>

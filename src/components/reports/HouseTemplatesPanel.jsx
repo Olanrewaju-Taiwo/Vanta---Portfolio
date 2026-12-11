@@ -8,7 +8,7 @@
  * with corrections can be promoted into the next draft's examples.
  */
 import React, { useEffect, useRef, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { card, IS, lbl, btn } from "../../styles.js";
 import { toastError, toastSuccess, friendlyError } from "../../toast.js";
@@ -17,6 +17,62 @@ import { REPORT_TYPES, REPORT_TYPE_LABELS, canEditVersion } from "../../../conve
 import { StatusPill } from "./PackEditor.jsx";
 
 const Icon = ({ name, size = 18 }) => <span className="material-symbols-outlined" style={{ fontSize: size, verticalAlign: "middle" }}>{name}</span>;
+
+function AiTemplateGenerator({ reportType, styleGuide, onGenerated }) {
+  const generate = useAction(api.houseTemplates.generateTemplate);
+  const [open, setOpen] = useState(false);
+  const [prompt, setPrompt] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const run = async () => {
+    if (!prompt.trim()) return;
+    setBusy(true);
+    try {
+      const result = await generate({ reportType, prompt: prompt.trim(), existingStyleGuide: styleGuide || undefined });
+      onGenerated(result);
+      setOpen(false);
+      setPrompt("");
+      toastSuccess("Template generated — review and save");
+    } catch (err) {
+      toastError("AI generation failed", friendlyError(err));
+    } finally { setBusy(false); }
+  };
+
+  if (!open) {
+    return (
+      <button type="button" style={btn(false, false, true)} onClick={() => setOpen(true)}>
+        <Icon name="auto_awesome" /> Generate with AI
+      </button>
+    );
+  }
+
+  return (
+    <div style={{ ...card, padding: 16, display: "grid", gap: 12, border: "2px solid var(--brand, #E86C00)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <Icon name="auto_awesome" size={20} />
+        <span style={{ fontWeight: 600, fontSize: 15, color: "var(--text)" }}>Generate template with AI</span>
+        <span style={{ flex: 1 }} />
+        <button type="button" style={btn(false, false, true)} onClick={() => setOpen(false)}><Icon name="close" /></button>
+      </div>
+      <div style={{ fontSize: 13, color: "var(--textMuted)" }}>
+        Describe the template you want. The AI will generate sections, style guide and instructions using Trium's brand (Lato font, orange/white/black).
+      </div>
+      <textarea
+        style={{ ...IS, minHeight: 100 }}
+        value={prompt}
+        onChange={(e) => setPrompt(e.target.value)}
+        placeholder="e.g. Create a quarterly board report template with executive summary, financial highlights, portfolio performance, risk section and decisions needed. Tone should be formal but concise."
+        disabled={busy}
+      />
+      <div style={{ display: "flex", gap: 8 }}>
+        <button type="button" style={btn(true)} onClick={run} disabled={busy || !prompt.trim()}>
+          <Icon name="auto_awesome" /> {busy ? "Generating…" : "Generate"}
+        </button>
+        <button type="button" style={btn(false, false, true)} onClick={() => setOpen(false)} disabled={busy}>Cancel</button>
+      </div>
+    </div>
+  );
+}
 
 function VersionEditor({ row, canManage }) {
   const update = useMutation(api.houseTemplates.updateDraft);
@@ -150,6 +206,18 @@ function VersionEditor({ row, canManage }) {
           )}
         </div>
       </div>
+
+      {editable && (
+        <AiTemplateGenerator
+          reportType={row.reportType}
+          styleGuide={styleGuide}
+          onGenerated={(result) => {
+            setName(result.name);
+            setStyleGuide(result.styleGuide);
+            setSections(result.sections.map((s) => ({ key: s.key, title: s.title, instructions: s.instructions, data: s.data || "none" })));
+          }}
+        />
+      )}
 
       {canManage && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
