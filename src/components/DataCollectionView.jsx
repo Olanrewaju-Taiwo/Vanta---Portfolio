@@ -11,6 +11,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { roleHasPermission } from "../../convex/permissionCatalog";
 import { btn, card, cardSm, IS, lbl, statCard } from "../styles.js";
+import { Page, PageHead, TabPicker } from "./ui/Page.jsx";
 import { guard, toastSuccess } from "../toast.js";
 
 const TABS = [
@@ -70,33 +71,11 @@ export default function DataCollectionView({ portfolio = [], isMobile = false })
   const pad = isMobile ? 12 : 24;
 
   return (
-    <div style={{ padding: pad, maxWidth: 1200 }}>
-      {/* Header */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 20 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <span className="material-symbols-outlined" style={{ fontSize: 28, color: "var(--brand)" }}>database</span>
-          <div>
-            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: "var(--text)" }}>Data Collection</h2>
-            <p style={{ margin: 0, fontSize: 12, color: "var(--textMuted)" }}>Structured metric ingestion with AI parsing and human QA</p>
-          </div>
-        </div>
-      </div>
+    <Page>
+      <PageHead icon="database" title="Data Collection"
+        purpose="Bring portfolio metrics in — upload a file for AI to parse, or enter them by hand — then review before they land." />
 
-      {/* Tab strip */}
-      <div style={{ display: "flex", gap: 2, marginBottom: 20, overflowX: "auto", borderBottom: "1px solid var(--cardBorder)" }}>
-        {TABS.map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)} style={{
-            ...btn(false, false, true), background: "transparent", border: "none",
-            borderBottom: tab === t.id ? "2px solid var(--brand)" : "2px solid transparent",
-            color: tab === t.id ? "var(--brand)" : "var(--textMuted)",
-            fontWeight: tab === t.id ? 600 : 400, padding: "8px 16px", borderRadius: 0,
-            fontSize: 13, whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 6,
-          }}>
-            <span className="material-symbols-outlined" style={{ fontSize: 18 }}>{t.icon}</span>
-            {!isMobile && t.label}
-          </button>
-        ))}
-      </div>
+      <TabPicker tabs={TABS} value={tab} onChange={setTab} ariaLabel="Data collection views" />
 
       {/* Overview */}
       {tab === "overview" && (
@@ -135,7 +114,7 @@ export default function DataCollectionView({ portfolio = [], isMobile = false })
           canManage={canManage} busy={busy} setBusy={setBusy}
           createIngest={createIngest} />
       )}
-    </div>
+    </Page>
   );
 }
 

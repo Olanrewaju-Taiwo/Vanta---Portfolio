@@ -13,6 +13,7 @@ import { roleHasPermission } from "../../convex/permissionCatalog";
 import { btn, card, cardSm, IS, lbl, statCard } from "../styles.js";
 import { guard, toastSuccess } from "../toast.js";
 import StatusChip from "./StatusChip.jsx";
+import { Page, PageHead, TabPicker, Icon } from "./ui/Page.jsx";
 
 /* ── Constants ───────────────────────────────────────────────────────────── */
 
@@ -207,57 +208,34 @@ export default function ScouterView({ isMobile = false }) {
 
   const act = async (fn, msg) => { setBusy(true); try { await guard(fn); if (msg) toastSuccess(msg); } finally { setBusy(false); } };
 
-  const pad = isMobile ? 12 : 24;
+  const countFor = (id) => id === "emerging" ? artStats?.emerging : id === "regulatory" ? artStats?.regulatory
+    : id === "global" ? artStats?.global : id === "ideas" ? ideaStatsQ?.total
+    : id === "sources" ? sourceCount?.total : id === "runs" ? (runs?.length ?? null)
+    : id === "duplicates" ? (duplicates?.length ?? null) : id === "dashboard" ? artStats?.total : null;
+  const scoutTabs = TABS.map((t) => ({ ...t, count: countFor(t.id) }));
 
   return (
-    <div style={{ padding: pad, maxWidth: 1200 }}>
-      {/* Header */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 24, flexWrap: "wrap" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <span className="material-symbols-outlined" style={{ fontSize: 28, color: "var(--brand)" }}>radar</span>
-          <div>
-            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: "var(--text)" }}>Intelligence Radar</h2>
-            <p style={{ margin: 0, fontSize: 12, color: "var(--textMuted)" }}>24/7 autonomous web intelligence for Trium&rsquo;s venture pipeline</p>
-          </div>
-        </div>
-        {canManage && (
-          <div style={{ display: "flex", gap: 8 }}>
-            <button onClick={() => act(startBothGroups({}), "Scraping all routes")} disabled={busy} style={{ ...btn(), background: "var(--brand)", color: "#fff", padding: "8px 16px" }}>
-              <span className="material-symbols-outlined" style={{ fontSize: 16, verticalAlign: "middle", marginRight: 4 }}>download</span>
-              Scrape All
+    <Page>
+      <PageHead
+        icon="radar"
+        title="Idea Scouter"
+        purpose="Scouts the web for Trium's venture pipeline, then screens what it finds into early ideas."
+        actions={canManage && (
+          <>
+            <button onClick={() => act(startBothGroups({}), "Scraping all routes")} disabled={busy}
+              style={{ ...btn(), padding: "8px 14px", display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <Icon name="download" size={16} /> Scrape all
             </button>
-            <button onClick={() => act(screenArticles({ prompt: scoutPrompt || undefined }), "Screening articles")} disabled={busy} style={{ ...btn(true), padding: "8px 16px" }}>
-              <span className="material-symbols-outlined" style={{ fontSize: 16, verticalAlign: "middle", marginRight: 4 }}>auto_awesome</span>
-              Screen Articles
+            <button onClick={() => act(screenArticles({ prompt: scoutPrompt || undefined }), "Screening articles")} disabled={busy}
+              style={{ ...btn(true), padding: "8px 16px", display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <Icon name="auto_awesome" size={16} /> Screen articles
             </button>
-          </div>
+          </>
         )}
-      </div>
+      />
 
-      {/* Tab strip */}
-      <div style={{ display: "flex", gap: 2, marginBottom: 24, overflowX: "auto", borderBottom: "1px solid var(--cardBorder)" }}>
-        {TABS.map((t) => {
-          const count = t.id === "emerging" ? artStats?.emerging : t.id === "regulatory" ? artStats?.regulatory
-            : t.id === "global" ? artStats?.global : t.id === "ideas" ? ideaStatsQ?.total
-            : t.id === "sources" ? sourceCount?.total : t.id === "runs" ? (runs?.length ?? null)
-            : t.id === "duplicates" ? (duplicates?.length ?? null) : t.id === "dashboard" ? artStats?.total : null;
-          return (
-            <button key={t.id} onClick={() => { setTab(t.id); setSearch(""); setSectorFilter(null); setTimeFilter("all"); }} style={{
-              ...btn(false, false, true), background: "transparent", border: "none",
-              borderBottom: tab === t.id ? "2px solid var(--brand)" : "2px solid transparent",
-              color: tab === t.id ? "var(--brand)" : "var(--textMuted)",
-              fontWeight: tab === t.id ? 600 : 400, padding: isMobile ? "8px 10px" : "10px 14px",
-              borderRadius: 0, fontSize: 13, whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 5,
-            }}>
-              <span className="material-symbols-outlined" style={{ fontSize: 17 }}>{t.icon}</span>
-              {!isMobile && t.label}
-              {count != null && count > 0 && (
-                <span style={{ fontSize: 10, fontWeight: 700, padding: "1px 6px", borderRadius: 8, background: tab === t.id ? "var(--brand)" : "var(--cardBorder)", color: tab === t.id ? "#fff" : "var(--textMuted)", minWidth: 18, textAlign: "center" }}>{count}</span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+      <TabPicker tabs={scoutTabs} value={tab} ariaLabel="Scouter views"
+        onChange={(id) => { setTab(id); setSearch(""); setSectorFilter(null); setTimeFilter("all"); }} />
 
       {/* Tab content */}
       {tab === "dashboard" && <DashboardTab artStats={artStats} ideaStats={ideaStatsQ} sourceCount={sourceCount} runs={runs} canManage={canManage} busy={busy} scoutPrompt={scoutPrompt} setScoutPrompt={setScoutPrompt} setTab={setTab} onScreen={() => act(screenArticles({ prompt: scoutPrompt || undefined }), "Screening")} />}
@@ -329,7 +307,7 @@ export default function ScouterView({ isMobile = false }) {
           </div>
         </div>
       )}
-    </div>
+    </Page>
   );
 }
 

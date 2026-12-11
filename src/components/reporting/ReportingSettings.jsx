@@ -15,6 +15,7 @@ import HouseTemplatesPanel from "../reports/HouseTemplatesPanel.jsx";
 import { ChainSettings } from "../ApprovalsView.jsx";
 import { CalendarSettings } from "../ReportingCalendarView.jsx";
 import { Button, Disclosure, Icon, hubCard, eyebrow } from "./ui.jsx";
+import { Page, PageHead } from "../ui/Page.jsx";
 
 const field = {
   width: "100%", padding: "8px 10px", borderRadius: 6, border: "1px solid var(--cardBorder)",
@@ -194,7 +195,10 @@ export default function ReportingSettings({ canManage = false, canConfigure = fa
   const [params] = useSearchParams();
   const tab = params.get("tab");
   return (
-    <div style={{ display: "grid", gap: 14, maxWidth: 1100 }} data-testid="reporting-settings">
+    <Page>
+      <PageHead icon="settings" title="Reporting settings"
+        purpose="How the firm shows up on reports, the structure the AI follows, who signs off, and the calendar." />
+      <div style={{ display: "grid", gap: 12 }} data-testid="reporting-settings">
       <Disclosure icon="business" label="Firm branding" hint="name · logo · colours — how the firm shows up on reports and links" defaultOpen={tab === "branding"}>
         <FirmBrandingPanel canManage={canManage || canConfigure} />
       </Disclosure>
@@ -218,6 +222,7 @@ export default function ReportingSettings({ canManage = false, canConfigure = fa
         <Icon name="mail_lock" />
         Reminder and scheduled emails are off unless AUTOMATED_EMAILS_ENABLED is set on the server. In-app reminders always show.
       </div>
-    </div>
+      </div>
+    </Page>
   );
 }

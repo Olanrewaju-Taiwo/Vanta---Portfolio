@@ -9,6 +9,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { roleHasPermission } from "../../convex/permissionCatalog";
 import { btn, card, cardSm, IS, lbl, statCard } from "../styles.js";
+import { Page, PageHead, Icon } from "./ui/Page.jsx";
 import { guard, toastSuccess } from "../toast.js";
 
 const WIDGET_ICONS = { chart: "bar_chart", table: "table_chart", kpi: "speed", text: "text_fields" };
@@ -141,14 +142,9 @@ export default function DashboardsView({ portfolio = [], isMobile = false }) {
   // Dashboard list view
   if (!selectedDb) {
     return (
-      <div style={{ padding: pad, maxWidth: 1200 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
-          <span className="material-symbols-outlined" style={{ fontSize: 28, color: "var(--brand)" }}>space_dashboard</span>
-          <div>
-            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: "var(--text)" }}>Dashboards</h2>
-            <p style={{ margin: 0, fontSize: 12, color: "var(--textMuted)" }}>Custom dashboards with KPIs, charts and data tables</p>
-          </div>
-        </div>
+      <Page>
+        <PageHead icon="space_dashboard" title="Dashboards"
+          purpose="Build your own views of the portfolio — KPIs, charts and tables, arranged how you need them." />
 
         {/* Stats */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12, marginBottom: 24 }}>
@@ -239,22 +235,19 @@ export default function DashboardsView({ portfolio = [], isMobile = false }) {
             ))}
           </div>
         )}
-      </div>
+      </Page>
     );
   }
 
   // Dashboard detail view with widget grid
   return (
-    <div style={{ padding: pad, maxWidth: 1200 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
-        <button onClick={() => setSelectedDb(null)} style={{ ...btn(false, false, true), padding: "4px 10px" }}>
-          <span className="material-symbols-outlined" style={{ fontSize: 18 }}>arrow_back</span>
-        </button>
-        <span className="material-symbols-outlined" style={{ fontSize: 24, color: "var(--brand)" }}>space_dashboard</span>
-        <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: "var(--text)" }}>
-          {dashboard?.name ?? "Dashboard"}
-        </h2>
-      </div>
+    <Page>
+      <PageHead
+        icon="space_dashboard"
+        title={dashboard?.name ?? "Dashboard"}
+        actions={<button onClick={() => setSelectedDb(null)} style={{ ...btn(false, false, true), padding: "7px 12px", display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <Icon name="arrow_back" size={17} /> All dashboards
+        </button>} />
 
       {/* Add widget form */}
       {canManage && (
@@ -296,7 +289,7 @@ export default function DashboardsView({ portfolio = [], isMobile = false }) {
           ))}
         </div>
       )}
-    </div>
+    </Page>
   );
 }
 
