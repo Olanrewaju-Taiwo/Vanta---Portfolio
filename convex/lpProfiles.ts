@@ -643,6 +643,44 @@ export const chatNewsletter = action({
   },
 });
 
+/** Chat with the AI to add or revise the sections of an MPR or board pack. It
+ *  sees the current sections and returns the complete updated list, applied in
+ *  place. Mirrors chatNewsletter for the pack content model. */
+export const chatPack = action({
+  args: { id: v.id("reportPacks"), message: v.string(), model: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<{ reply: string; count: number }> => {
+    const resolved = await ctx.runQuery(api.reportAi.resolveModel, {});
+    const model = args.model && REPORT_MODELS.some((m) => m.id === args.model) ? args.model : resolved.id;
+    const pack = await ctx.runQuery(internal.reportPacks._getPackForChat, { id: args.id });
+    if (pack.status === "final") throw new Error("This pack is final and can no longer be edited.");
+    const label = pack.type === "board" ? "board pack" : "Monthly Portfolio Review (MPR)";
+    const system = [
+      `You are helping edit a ${label} for Trium Limited, a venture capital firm.`,
+      `Trium's style: British English, plain and direct, no hype.`,
+      `You are given the current sections (each with title, body, commentary). The user will ask you to add, revise or re-order sections.`,
+      `Return JSON: { "sections": [ { "title", "body", "commentary" } ], "reply": "a one or two sentence note to the user" }.`,
+      `Rules: return the COMPLETE updated list of sections, in order — not only the ones you changed. body is prose; commentary is a short editor's note and may be "". Invent no facts.`,
+      `Current sections (JSON):\n${JSON.stringify(pack.slides)}`,
+    ].join("\n\n");
+
+    const parsed = await draftReportJson(system, args.message, 12000, model);
+    const raw = Array.isArray(parsed.sections) ? parsed.sections : [];
+    if (!raw.length) throw new Error("The model returned no sections. Try rephrasing your request.");
+    const sections = raw
+      .map((s: { title?: unknown; body?: unknown; commentary?: unknown }) => ({
+        title: typeof s?.title === "string" ? s.title.trim() || undefined : undefined,
+        body: typeof s?.body === "string" ? s.body.trim() || undefined : undefined,
+        commentary: typeof s?.commentary === "string" ? s.commentary.trim() || undefined : undefined,
+      }))
+      .filter((s) => s.title || s.body);
+    await ctx.runMutation(internal.reportPacks._applyPackChat, { id: args.id, sections });
+    const reply = typeof parsed.reply === "string" && parsed.reply.trim()
+      ? parsed.reply.trim()
+      : `Updated the pack — ${sections.length} section${sections.length !== 1 ? "s" : ""}.`;
+    return { reply, count: sections.length };
+  },
+});
+
 /** Add a team member who can see and edit this report alongside the owner.
  *  Only the owner (or an existing collaborator) may invite. */
 export const addNewsletterCollaborator = mutation({

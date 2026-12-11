@@ -20,6 +20,8 @@ import {
   periodLabel, reportStatus, useApprovalStep,
 } from "./ui.jsx";
 import TransferDialog from "./TransferDialog.jsx";
+import ReportAssistant from "./ReportAssistant.jsx";
+import { VIEW_TO_PATH } from "../../navConfig.js";
 
 const field = { width: "100%", padding: "8px 10px", borderRadius: 6, border: "1px solid var(--cardBorder)", background: "var(--card)", color: "var(--text)", fontFamily: "inherit", fontSize: 13.5, boxSizing: "border-box" };
 
@@ -148,6 +150,7 @@ export default function LpReportTab({ period, canManage, canExport }) {
   const sendIt = useSend("lp_report");
   const [teamOpen, setTeamOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
+  const [showPreview, setShowPreview] = useState(true);
 
   const lps = useMemo(() => (entries ?? []).filter((e) => e.profile && e.profile.active !== false), [entries]);
   const [selected, setSelected] = useState(null);
@@ -232,6 +235,7 @@ export default function LpReportTab({ period, canManage, canExport }) {
           <Toolbar
             left={<><ReportStatus status={status} /><span style={{ fontSize: 14, fontWeight: 600, color: "var(--text)" }}>{focusEntry?.name}</span></>}
             right={<>
+              {draft && <Button kind="ghost" icon={showPreview ? "visibility_off" : "visibility"} onClick={() => setShowPreview((v) => !v)} title={showPreview ? "Hide preview" : "Show preview"}>{showPreview ? "Hide preview" : "Preview"}</Button>}
               {draft && step && <Button kind={approved ? "secondary" : "primary"} icon={step.icon} onClick={step.run} disabled={step.disabled} title={step.title}>{step.label}</Button>}
               {draft && approved && canExport && draft.status !== "sent" && (
                 <Button kind="primary" icon="send" onClick={() => sendIt(draft._id, title, focusEntry?.profile?.recipients?.length ?? 0)}>Send now</Button>
@@ -252,9 +256,13 @@ export default function LpReportTab({ period, canManage, canExport }) {
           {!draft ? (
             <Empty icon="draft" text={`No draft for ${focusEntry?.name}`}
               action={canManage ? <Button kind="primary" icon="build" onClick={() => buildFor([focusEntry])} disabled={busy}>Build draft</Button> : null} />
-          ) : (
+          ) : showPreview ? (
             <div style={{ ...hubCard, padding: 16 }} data-testid="lp-preview">
               <EmailPreview preview={preview} recipient={recipient} onRecipient={setRecipient} height="min(52vh, 560px)" />
+            </div>
+          ) : (
+            <div style={{ ...hubCard, padding: "10px 14px", display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--textMuted)" }}>
+              <Icon name="visibility_off" size={15} /> Preview hidden — open Advanced to edit with the full width.
             </div>
           )}
 
@@ -291,6 +299,14 @@ export default function LpReportTab({ period, canManage, canExport }) {
 
       {transferOpen && draft && (
         <TransferDialog sourceType="lp_report" sourceId={draft._id} sourceLabel="this LP report" period={period} onClose={() => setTransferOpen(false)} />
+      )}
+
+      {focusEntry && (
+        <ReportAssistant
+          reportType="LP report"
+          reportName={draft ? `${draft.content?.subject ?? "LP report"} · ${focusEntry.name}` : focusEntry.name}
+          onNav={(view) => navigate(VIEW_TO_PATH[view] ?? `/${view}`)}
+        />
       )}
     </div>
   );

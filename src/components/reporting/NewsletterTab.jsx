@@ -27,6 +27,9 @@ import {
 import StatusChip from "../StatusChip.jsx";
 import { NewsletterDoc, TemplatePicker, DEFAULT_TEMPLATE, templateName } from "./newsletterTemplates.jsx";
 import TransferDialog from "./TransferDialog.jsx";
+import ReportAssistant from "./ReportAssistant.jsx";
+import { useNavigate } from "react-router-dom";
+import { VIEW_TO_PATH } from "../../navConfig.js";
 
 const field = { width: "100%", padding: "8px 10px", borderRadius: 6, border: "1px solid var(--cardBorder)", background: "var(--card)", color: "var(--text)", fontFamily: "inherit", fontSize: 13.5, boxSizing: "border-box" };
 const SHORT = { none: "—", draft: "Draft", pending: "Pending", approved: "Approved", scheduled: "Scheduled", sent: "Sent", rejected: "Rejected", final: "Final" };
@@ -71,6 +74,8 @@ function useWide(px = 920) {
 function Workspace({ row, editable, recipient, setRecipient, wide }) {
   const update = useMutation(api.lpProfiles.updateNewsletter);
   const saveTemplate = useMutation(api.lpProfiles.setNewsletterTemplate);
+  const chatNl = useAction(api.lpProfiles.chatNewsletter);
+  const navigate = useNavigate();
   const c = row.content ?? {};
   const [headline, setHeadline] = useState(c.headline ?? "");
   const [sections, setSections] = useState(() => toSections(c));
@@ -119,6 +124,8 @@ function Workspace({ row, editable, recipient, setRecipient, wide }) {
 
   // Draggable divider — the user sets the balance between editor and preview.
   const [leftPct, setLeftPct] = useState(58);
+  // Hide the preview to give the editor the full width for focused writing.
+  const [showPreview, setShowPreview] = useState(true);
   const splitRef = useRef(null);
   const startDrag = (e) => {
     e.preventDefault();
@@ -144,13 +151,17 @@ function Workspace({ row, editable, recipient, setRecipient, wide }) {
     <>
     <div ref={splitRef} style={{ display: "flex", flexDirection: wide ? "row" : "column", gap: wide ? 0 : 14, alignItems: "stretch", minWidth: 0 }}>
       {/* Left — the builder (now full height; the AI chat is a separate floating panel) */}
-      <div style={{ ...hubCard, padding: 0, minWidth: 0, width: wide ? `${leftPct}%` : "auto", flexShrink: 0, maxHeight: "calc(100vh - 210px)", overflow: "hidden", display: "flex", flexDirection: "column" }}>
+      <div style={{ ...hubCard, padding: 0, minWidth: 0, width: wide ? (showPreview ? `${leftPct}%` : "100%") : "auto", flexShrink: 0, maxHeight: "calc(100vh - 210px)", overflow: "hidden", display: "flex", flexDirection: "column" }}>
         <div style={{ flex: 1, overflow: "auto", padding: 16, display: "grid", gap: 14, alignContent: "start" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
             <span style={eyebrow}>Headline</span>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <Button kind="ghost" icon={showPreview ? "chevron_right" : "visibility"} onClick={() => setShowPreview((v) => !v)}
+              title={showPreview ? "Hide preview" : "Show preview"}>{showPreview ? "Hide preview" : "Preview"}</Button>
             <span style={{ fontSize: 11.5, color: saveState === "error" ? "var(--danger, #c0392b)" : "var(--textMuted)" }}>
               {saveState === "saving" ? "Saving…" : saveState === "saved" ? "All changes saved" : saveState === "error" ? "Save failed" : editable ? "" : "Read only"}
             </span>
+            </div>
           </div>
           <input style={{ ...field, fontSize: 18, fontWeight: 700 }} disabled={!editable} value={headline}
             placeholder="Newsletter headline" onChange={(e) => setHeadline(e.target.value)} />
@@ -177,7 +188,7 @@ function Workspace({ row, editable, recipient, setRecipient, wide }) {
         </div>
       </div>
 
-      {wide && (
+      {wide && showPreview && (
         <div onMouseDown={startDrag} title="Drag to resize"
           style={{ width: 16, alignSelf: "stretch", cursor: "col-resize", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
           <div style={{ width: 4, height: 48, borderRadius: 3, background: "var(--cardBorder)" }} />
@@ -185,13 +196,26 @@ function Workspace({ row, editable, recipient, setRecipient, wide }) {
       )}
 
       {/* Right — template picker over the live preview (panels live under ⋯) */}
-      <div style={{ flex: wide ? 1 : "none", minWidth: 0, display: "grid", gap: 14, alignContent: "start" }}>
-        {editable && <TemplatePanel value={template} onChange={chooseTemplate} />}
-        <PreviewPanel row={row} recipient={recipient} setRecipient={setRecipient} headline={headline} sections={sections} template={template} />
-      </div>
+      {showPreview && (
+        <div style={{ flex: wide ? 1 : "none", minWidth: 0, display: "grid", gap: 14, alignContent: "start" }}>
+          {editable && <TemplatePanel value={template} onChange={chooseTemplate} />}
+          <PreviewPanel row={row} recipient={recipient} setRecipient={setRecipient} headline={headline} sections={sections} template={template} />
+        </div>
+      )}
     </div>
-    {editable && <FloatingChat row={row} onSections={applyAiSections} reportType="Newsletter"
-      reportName={headline || row.content?.headline || row.title || row.content?.ventureName} />}
+    {editable && (
+      <ReportAssistant
+        reportType="Newsletter"
+        reportName={headline || row.content?.headline || row.title || row.content?.ventureName}
+        initialEditLog={(row.content?.chat ?? []).map((m) => ({ role: m.role, text: m.text }))}
+        onNav={(view) => navigate(VIEW_TO_PATH[view] ?? `/${view}`)}
+        onEdit={async (message, model) => {
+          const r = await chatNl({ id: row._id, message, ...(model ? { model } : {}) });
+          applyAiSections(r.sections);
+          return r.reply;
+        }}
+      />
+    )}
     </>
   );
 }
@@ -223,102 +247,6 @@ function SettingsDrawer({ section, onClose, row, editable, canManage, addCollabo
           </div>
         </Disclosure>
       </div>
-    </div>
-  );
-}
-
-// ── AI chat — a detachable, floating assistant that keeps the report's context ──
-
-function AiChat({ row, onSections, model }) {
-  const chat = useAction(api.lpProfiles.chatNewsletter);
-  const [log, setLog] = useState(() => (row.content?.chat ?? []).map((m) => ({ role: m.role, text: m.text })));
-  const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
-  const scroller = useRef(null);
-  useEffect(() => { if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight; }, [log, busy]);
-
-  const send = async () => {
-    const message = input.trim();
-    if (!message || busy) return;
-    setInput("");
-    setLog((l) => [...l, { role: "user", text: message }]);
-    setBusy(true);
-    try {
-      const r = await chat({ id: row._id, message, ...(model ? { model } : {}) });
-      if (Array.isArray(r.sections)) onSections(r.sections);
-      setLog((l) => [...l, { role: "assistant", text: r.reply || "Done — I've updated the draft." }]);
-    } catch (e) {
-      setLog((l) => [...l, { role: "assistant", text: `Sorry — ${friendlyError(e)}` }]);
-    } finally { setBusy(false); }
-  };
-
-  return (
-    <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, padding: 12, gap: 8 }}>
-      <div ref={scroller} style={{ flex: 1, overflow: "auto", display: "grid", gap: 8, paddingRight: 4, alignContent: "start" }}>
-        {log.length === 0 && (
-          <div style={{ color: "var(--textMuted)", fontSize: 12.5, lineHeight: 1.5 }}>
-            Ask me to add or rewrite sections — I know how this draft was made and the sources behind it.
-          </div>
-        )}
-        {log.map((m, i) => (
-          <div key={i} style={{ justifySelf: m.role === "user" ? "end" : "start", maxWidth: "90%",
-            background: m.role === "user" ? "var(--text)" : "var(--inputBg)", color: m.role === "user" ? "var(--card)" : "var(--text)",
-            padding: "7px 11px", borderRadius: 12, fontSize: 13, lineHeight: 1.45, whiteSpace: "pre-wrap" }}>{m.text}</div>
-        ))}
-        {busy && <div style={{ justifySelf: "start", color: "var(--textMuted)", fontSize: 12.5, fontStyle: "italic" }}>Thinking…</div>}
-      </div>
-      <div style={{ display: "flex", gap: 8 }}>
-        <textarea style={{ ...field, flex: 1, minHeight: 38, maxHeight: 120, resize: "vertical" }} value={input} placeholder="e.g. Add a risks section, or make the intro punchier"
-          onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
-        <Button kind="primary" icon="send" onClick={send} disabled={!input.trim() || busy}>Send</Button>
-      </div>
-    </div>
-  );
-}
-
-/** The floating assistant: a toggle button that opens a dockable chat panel.
- *  Separate from the editor, but wired to the same report context. The header
- *  names the report type and report it is editing, so chats never blur across
- *  reports, and carries a per-message model picker. */
-function FloatingChat({ row, onSections, reportType = "Newsletter", reportName }) {
-  const [open, setOpen] = useState(false);
-  const models = useQuery(api.reportAi.catalog) ?? [];
-  const resolved = useQuery(api.reportAi.resolveModel);
-  const [model, setModel] = useState(null);
-  const activeModel = model ?? resolved?.id ?? null;
-  const name = (reportName || "").trim() || "Untitled";
-
-  if (!open) {
-    return (
-      <button type="button" onClick={() => setOpen(true)} title={`AI assistant · ${reportType}`}
-        style={{ position: "fixed", right: 22, bottom: 22, zIndex: 55, height: 48, padding: "0 18px 0 16px", borderRadius: 26, border: "none", cursor: "pointer",
-          background: "var(--brand, #E86C00)", color: "#fff", display: "flex", alignItems: "center", gap: 8, fontFamily: "inherit", fontSize: 13.5, fontWeight: 700, boxShadow: "0 6px 18px rgba(0,0,0,0.28)" }}>
-        <Icon name="auto_awesome" size={18} /> AI assistant
-      </button>
-    );
-  }
-  return (
-    <div style={{ position: "fixed", right: 22, bottom: 22, zIndex: 55, width: "min(390px, 94vw)", height: "min(560px, 78vh)",
-      background: "var(--card)", border: "1px solid var(--cardBorder)", borderRadius: 14, boxShadow: "0 12px 34px rgba(0,0,0,0.32)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 8px 10px 14px", borderBottom: "1px solid var(--cardBorder)" }}>
-        <Icon name="auto_awesome" size={16} style={{ color: "var(--brand, #E86C00)" }} />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: "0.04em", textTransform: "uppercase", color: "#fff", background: "var(--brand, #E86C00)", borderRadius: 5, padding: "1px 6px" }}>{reportType}</span>
-            <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--text)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={name}>{name}</span>
-          </div>
-        </div>
-        <Button kind="ghost" icon="close" title="Close" onClick={() => setOpen(false)} />
-      </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 14px", borderBottom: "1px solid var(--cardBorder)", background: "var(--inputBg)" }}>
-        <Icon name="tune" size={13} style={{ color: "var(--textMuted)" }} />
-        <span style={{ fontSize: 11, color: "var(--textMuted)" }}>Model</span>
-        <select value={activeModel ?? ""} onChange={(e) => setModel(e.target.value)}
-          style={{ flex: 1, minWidth: 0, height: 26, borderRadius: 6, border: "1px solid var(--cardBorder)", background: "var(--card)", color: "var(--text)", fontSize: 12, fontFamily: "inherit", padding: "0 6px" }}>
-          {models.map((m) => <option key={m.id} value={m.id} title={m.tagline}>{m.alias}</option>)}
-        </select>
-      </div>
-      <AiChat row={row} onSections={onSections} model={activeModel} />
     </div>
   );
 }

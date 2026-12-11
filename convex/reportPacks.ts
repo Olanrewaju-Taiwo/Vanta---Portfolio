@@ -334,6 +334,43 @@ export const updateSlide = mutation({
   },
 });
 
+// ── AI chat (edit the pack's sections) ────────────────────────────────────────
+// The action that drives these lives in lpProfiles, where the report-AI helper
+// sits; these just read and write the pack so the pack rules stay in one place.
+
+export const _getPackForChat = internalQuery({
+  args: { id: v.id("reportPacks") },
+  handler: async (ctx, args) => {
+    const p = await ctx.db.get(args.id);
+    if (!p) throw new Error("Pack not found.");
+    return {
+      type: p.type, title: p.title, status: p.status,
+      slides: (p.slides ?? []).map((s) => ({ title: s.title, body: s.body, commentary: s.commentary ?? "" })),
+    };
+  },
+});
+
+export const _applyPackChat = internalMutation({
+  args: {
+    id: v.id("reportPacks"),
+    sections: v.array(v.object({ title: v.optional(v.string()), body: v.optional(v.string()), commentary: v.optional(v.string()) })),
+  },
+  handler: async (ctx, args) => {
+    const pack = await ctx.db.get(args.id);
+    if (!pack) throw new Error("Pack not found.");
+    if (pack.status === "final") throw new Error("This pack is final and can no longer be edited.");
+    const slides = args.sections.map((s, i) => ({
+      key: (s.title || `section-${i + 1}`).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || `section-${i + 1}`,
+      title: s.title || `Section ${i + 1}`,
+      body: s.body || "",
+      ...(s.commentary ? { commentary: s.commentary } : {}),
+      metrics: [],
+    }));
+    await ctx.db.patch(args.id, { slides, updatedAt: Date.now() });
+    await reopenForEdit(ctx, pack.type as "mpr" | "board", String(args.id), "Pack edited with AI");
+  },
+});
+
 export const addComment = mutation({
   args: { id: v.id("reportPacks"), index: v.number(), text: v.string() },
   handler: async (ctx, args) => {

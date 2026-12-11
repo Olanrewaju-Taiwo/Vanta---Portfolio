@@ -9,9 +9,11 @@
  * BR-2: packs are download only. Nothing here sends.
  */
 import React, { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../../convex/_generated/api";
+import { VIEW_TO_PATH } from "../../navConfig.js";
+import ReportAssistant from "./ReportAssistant.jsx";
 import { toastError, toastSuccess, friendlyError } from "../../toast.js";
 import { confirmDialog } from "../ui/DialogHost.jsx";
 import { exportPackPptx } from "../../utils/packPptx.js";
@@ -88,9 +90,11 @@ export default function PackTab({ type, period, canManage, canExport }) {
   const createFromDraft = useMutation(api.reportPacks.createPackFromDraft);
   const addCollab = useMutation(api.reportPacks.addPackCollaborator);
   const removeCollab = useMutation(api.reportPacks.removePackCollaborator);
+  const chatPack = useAction(api.lpProfiles.chatPack);
 
   const [teamOpen, setTeamOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
+  const [showPreview, setShowPreview] = useState(true);
   const [view, setView] = useState("doc");
   const [pickedId, setPickedId] = useState(null);
   const [customize, setCustomize] = useState(false);
@@ -216,13 +220,22 @@ export default function PackTab({ type, period, canManage, canExport }) {
         <div style={{ ...hubCard, padding: 40, textAlign: "center", color: "var(--textMuted)" }}>Loading preview…</div>
       ) : pack && (
         <div style={{ display: "grid", gap: 10 }}>
-          <Segmented ariaLabel="Preview format" value={view} onChange={setView} testId="pack-view"
-            options={[{ id: "doc", label: "Document", icon: "article" }, { id: "slides", label: "Slides", icon: "co_present" }]} />
-          <div style={{ display: "grid", gridTemplateColumns: customize ? "minmax(0, 1.55fr) minmax(280px, 1fr)" : "1fr", gap: 18, alignItems: "start" }}>
-          {view === "doc"
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+            {showPreview
+              ? <Segmented ariaLabel="Preview format" value={view} onChange={setView} testId="pack-view"
+                  options={[{ id: "doc", label: "Document", icon: "article" }, { id: "slides", label: "Slides", icon: "co_present" }]} />
+              : <span style={{ fontSize: 12.5, color: "var(--textMuted)" }}>Preview hidden — editing has the full width</span>}
+            {customize && (
+              <Button kind="ghost" icon={showPreview ? "visibility_off" : "visibility"} onClick={() => setShowPreview((v) => !v)}>
+                {showPreview ? "Hide preview" : "Show preview"}
+              </Button>
+            )}
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: customize && showPreview ? "minmax(0, 1.55fr) minmax(280px, 1fr)" : "1fr", gap: 18, alignItems: "start" }}>
+          {showPreview && (view === "doc"
             ? <PackDocPreview pack={pack} type={type} />
             : <SlidePreview slides={pack.slides} index={slide} onIndex={setSlide}
-                heading={<span style={{ fontSize: 12, color: "var(--textMuted)" }}>{LABEL[type]} · {periodLabel(pack.period)}</span>} />}
+                heading={<span style={{ fontSize: 12, color: "var(--textMuted)" }}>{LABEL[type]} · {periodLabel(pack.period)}</span>} />)}
           {customize && (
             <div style={{ display: "grid", gap: 10, maxHeight: "min(62vh, 640px)", overflow: "auto", paddingRight: 2 }} data-testid="pack-commentary">
               <div style={eyebrow}>Commentary</div>
@@ -253,6 +266,20 @@ export default function PackTab({ type, period, canManage, canExport }) {
 
       {transferOpen && current && (
         <TransferDialog sourceType={type} sourceId={current._id} sourceLabel={type === "board" ? "this board pack" : "this MPR"} period={period} onClose={() => setTransferOpen(false)} />
+      )}
+
+      {current && pack && (
+        <ReportAssistant
+          reportType={LABEL[type]}
+          reportName={pack.title}
+          onNav={(view) => navigate(VIEW_TO_PATH[view] ?? `/${view}`)}
+          onEdit={canManage && pack.status !== "final"
+            ? async (message, model) => {
+                const r = await chatPack({ id: pack._id, message, ...(model ? { model } : {}) });
+                return r.reply;
+              }
+            : undefined}
+        />
       )}
     </div>
   );

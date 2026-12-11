@@ -77,7 +77,6 @@ const InvestorDB          = React.lazy(() => import("./components/InvestorDB.jsx
 const EngagementTracker   = React.lazy(() => import("./components/EngagementTracker.jsx"));
 const FundraisingPipeline = React.lazy(() => import("./components/FundraisingPipeline.jsx"));
 const ContactsView        = React.lazy(() => import("./components/ContactsView.jsx"));
-const AiDock              = React.lazy(() => import("./components/AiDock.jsx"));
 const WorkloadView        = React.lazy(() => import("./components/WorkloadView.jsx"));
 const ProjectsView        = React.lazy(() => import("./components/ProjectsView.jsx"));
 const CustomFieldsAdmin   = React.lazy(() => import("./components/CustomFieldsAdmin.jsx"));
@@ -1495,11 +1494,6 @@ export default function App() {
 
       {/* Nothing may fail silently: every guarded action reports here */}
       <ToastHost />
-
-      {/* Assistant — reachable from every view without leaving it */}
-      <React.Suspense fallback={null}>
-        <AiDock isMobile={isMobile} onNav={navTo} />
-      </React.Suspense>
     </div>
   );
 }
