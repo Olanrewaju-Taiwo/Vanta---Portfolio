@@ -145,7 +145,7 @@ function OverviewTab({ defCount, standardCount, totalIngests, pendingReview, app
           <div key={s.label} style={statCard()}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
               <span className="material-symbols-outlined" style={{ fontSize: 20, color: s.color }}>{s.icon}</span>
-              <span style={{ fontSize: 11, color: "var(--textMuted)", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.5px" }}>{s.label}</span>
+              <span style={{ fontSize: 11, color: "var(--textMuted)", fontWeight: 600, letterSpacing: "0.01em" }}>{s.label}</span>
             </div>
             <div style={{ fontSize: 28, fontWeight: 700, color: "var(--text)" }}>{s.value}</div>
           </div>
@@ -157,7 +157,7 @@ function OverviewTab({ defCount, standardCount, totalIngests, pendingReview, app
         <h3 style={{ fontSize: 15, fontWeight: 600, color: "var(--text)", marginBottom: 12 }}>Quick Actions</h3>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
           {canManage && defCount < 10 && (
-            <button onClick={handleSeed} disabled={seeding} style={{ ...btn(), background: "#6366f1", color: "#fff", padding: "10px 16px" }}>
+            <button onClick={handleSeed} disabled={seeding} style={{ ...btn(), padding: "10px 16px" }}>
               <span className="material-symbols-outlined" style={{ fontSize: 18, verticalAlign: "middle", marginRight: 6 }}>playlist_add</span>
               {seeding ? "Seeding..." : "Seed Standard Metrics"}
             </button>
@@ -245,7 +245,7 @@ function DefinitionsTab({ definitions, canManage, busy, setBusy, createDef, seed
           {definitions?.length ?? 0} definitions ({definitions?.filter((d) => d.isStandard).length ?? 0} standard)
         </div>
         {canManage && (definitions?.length ?? 0) < 10 && (
-          <button onClick={handleSeed} disabled={seeding} style={{ ...btn(), background: "#6366f1", color: "#fff", padding: "6px 14px", fontSize: 12 }}>
+          <button onClick={handleSeed} disabled={seeding} style={{ ...btn(), padding: "6px 14px", fontSize: 12 }}>
             {seeding ? "Seeding..." : "Seed Standard Metrics"}
           </button>
         )}
@@ -276,7 +276,7 @@ function DefinitionsTab({ definitions, canManage, busy, setBusy, createDef, seed
                 {FREQ_OPTIONS.map((f) => <option key={f} value={f}>{f}</option>)}
               </select>
             </div>
-            <button onClick={handleAddDef} disabled={busy || !defName} style={{ ...btn(), background: "var(--brand)", color: "#fff", padding: "10px 16px" }}>Add</button>
+            <button onClick={handleAddDef} disabled={busy || !defName} style={{ ...btn(true), padding: "10px 16px" }}>Add</button>
           </div>
         </div>
       )}
@@ -561,7 +561,7 @@ function ManualEntryTab({ portfolio, definitions, canManage, busy, setBusy, crea
       </div>
 
       <button onClick={handleSubmit} disabled={busy || !ventureId || !entries.some((e) => e.metricKey && e.value)}
-        style={{ ...btn(), background: "var(--brand)", color: "#fff", padding: "10px 20px" }}>
+        style={{ ...btn(true), padding: "10px 20px" }}>
         <span className="material-symbols-outlined" style={{ fontSize: 18, verticalAlign: "middle", marginRight: 6 }}>send</span>
         Submit for Review
       </button>

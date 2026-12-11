@@ -336,7 +336,7 @@ function DashboardTab({ artStats, ideaStats, sourceCount, runs, canManage, busy,
           <div key={s.label} style={statCard()}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
               <span className="material-symbols-outlined" style={{ fontSize: 20, color: s.color }}>{s.icon}</span>
-              <span style={{ fontSize: 11, color: "var(--textMuted)", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.5px" }}>{s.label}</span>
+              <span style={{ fontSize: 11, color: "var(--textMuted)", fontWeight: 600, letterSpacing: "0.01em" }}>{s.label}</span>
             </div>
             <div style={{ fontSize: 28, fontWeight: 700, color: "var(--text)" }}>{s.value}</div>
           </div>
@@ -704,14 +704,14 @@ function IdeaDetailModal({ idea, onClose, canManage, busy, onMove, onDismiss, on
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
             {fields.map((f) => (
               <div key={f.label}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: "var(--textMuted)", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: 4 }}>{f.label}</div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: "var(--textMuted)", letterSpacing: "0.01em", marginBottom: 4 }}>{f.label}</div>
                 <div style={{ fontSize: 14, color: "var(--text)", lineHeight: 1.6, padding: "10px 14px", background: "var(--inputBg)", borderRadius: 10 }}>{f.value}</div>
               </div>
             ))}
           </div>
           {idea.valueDrivers?.length > 0 && (
             <div style={{ marginTop: 16 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: "var(--textMuted)", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: 8 }}>Value Drivers</div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: "var(--textMuted)", letterSpacing: "0.01em", marginBottom: 8 }}>Value Drivers</div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 {idea.valueDrivers.map((v, i) => <span key={i} style={{ fontSize: 12, padding: "4px 12px", borderRadius: 10, background: "var(--accentBg)", color: "var(--brand)", fontWeight: 600 }}>{v}</span>)}
               </div>
@@ -719,7 +719,7 @@ function IdeaDetailModal({ idea, onClose, canManage, busy, onMove, onDismiss, on
           )}
           {idea.sourceUrls?.length > 0 && (
             <div style={{ marginTop: 16 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: "var(--textMuted)", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: 8 }}>Sources</div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: "var(--textMuted)", letterSpacing: "0.01em", marginBottom: 8 }}>Sources</div>
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 {idea.sourceUrls.map((u, i) => <a key={i} href={u} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12, color: "var(--brand)", wordBreak: "break-all" }}>{u}</a>)}
               </div>

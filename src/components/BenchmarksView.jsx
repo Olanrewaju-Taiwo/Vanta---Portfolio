@@ -102,7 +102,7 @@ export default function BenchmarksView({ portfolio = [], isMobile = false }) {
               <div key={s.label} style={statCard()}>
                 <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
                   <span className="material-symbols-outlined" style={{ fontSize: 18, color: s.color }}>{s.icon}</span>
-                  <span style={{ fontSize: 11, color: "var(--textMuted)", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.5px" }}>{s.label}</span>
+                  <span style={{ fontSize: 11, color: "var(--textMuted)", fontWeight: 600, letterSpacing: "0.01em" }}>{s.label}</span>
                 </div>
                 <div style={{ fontSize: 24, fontWeight: 700, color: "var(--text)" }}>{s.value}</div>
               </div>
@@ -119,11 +119,11 @@ export default function BenchmarksView({ portfolio = [], isMobile = false }) {
                   <input value={sectors} onChange={(e) => setSectors(e.target.value)}
                     placeholder="e.g. Fintech, Healthtech" style={{ ...IS, width: "100%" }} />
                 </div>
-                <button onClick={handleScan} disabled={busy} style={{ ...btn(), background: "var(--brand)", color: "#fff", padding: "10px 16px" }}>
+                <button onClick={handleScan} disabled={busy} style={{ ...btn(true), padding: "10px 16px" }}>
                   <span className="material-symbols-outlined" style={{ fontSize: 18, verticalAlign: "middle", marginRight: 6 }}>search</span>
-                  General Scan
+                  General scan
                 </button>
-                <button onClick={handleStdMetrics} disabled={busy} style={{ ...btn(), background: "#6366f1", color: "#fff", border: "none", padding: "10px 16px" }}>
+                <button onClick={handleStdMetrics} disabled={busy} style={{ ...btn(), padding: "10px 16px" }}>
                   <span className="material-symbols-outlined" style={{ fontSize: 18, verticalAlign: "middle", marginRight: 6 }}>leaderboard</span>
                   StandardMetrics.io
                 </button>
@@ -280,11 +280,11 @@ export default function BenchmarksView({ portfolio = [], isMobile = false }) {
                   <input value={sectors} onChange={(e) => setSectors(e.target.value)}
                     placeholder="e.g. Fintech, Healthtech" style={{ ...IS, width: "100%" }} />
                 </div>
-                <button onClick={handleScan} disabled={busy} style={{ ...btn(), background: "var(--brand)", color: "#fff", padding: "10px 16px" }}>
+                <button onClick={handleScan} disabled={busy} style={{ ...btn(true), padding: "10px 16px" }}>
                   <span className="material-symbols-outlined" style={{ fontSize: 18, verticalAlign: "middle", marginRight: 6 }}>search</span>
-                  General Scan
+                  General scan
                 </button>
-                <button onClick={handleStdMetrics} disabled={busy} style={{ ...btn(), background: "#6366f1", color: "#fff", border: "none", padding: "10px 16px" }}>
+                <button onClick={handleStdMetrics} disabled={busy} style={{ ...btn(), padding: "10px 16px" }}>
                   <span className="material-symbols-outlined" style={{ fontSize: 18, verticalAlign: "middle", marginRight: 6 }}>leaderboard</span>
                   StandardMetrics.io
                 </button>
