@@ -385,7 +385,7 @@ export const generateTemplate = action({
 
     const client = new Anthropic({ apiKey });
     const response = await client.messages.create({
-      model: "claude-sonnet-4-20250514",
+      model: "claude-sonnet-5-5",
       max_tokens: 4000,
       system,
       messages: [{ role: "user", content: args.prompt }],
