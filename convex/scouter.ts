@@ -634,7 +634,12 @@ export const moveToAssessment = mutation({
     // table nothing reads, so moved ideas vanished.
     const initId = await ctx.db.insert("portfolio", {
       name: idea.ideaName, sector: idea.category,
-      source: "external", submissionType: "scouter",
+      source: "external",
+      // Channel shown in the Idea Bank / profile: ideas found on the web carry
+      // source URLs; the rest came from the scout's own generation.
+      submissionType: idea.sourceUrls?.length ? "Web Scrape" : "Idea Scout",
+      ideaNode: "Trium",
+      externalUrl: idea.sourceUrls?.[0],
       submitter: "Scouter AI", submittedAt: Date.now(), description: idea.description,
       problem: idea.problem, solution: idea.solution, targetCustomer: idea.targetCustomer,
       goToMarket: idea.goToMarket, monetization: idea.monetization,
