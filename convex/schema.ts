@@ -1823,6 +1823,7 @@ export default defineSchema({
     .index("by_prelim", ["prelimStatus"])
     .index("by_queue", ["queueStatus"])
     .index("by_name", ["ideaName"])
+    .index("by_ideaBank", ["ideaBankId"])
     .searchIndex("search_ideas", { searchField: "ideaName", filterFields: ["queueStatus", "prelimStatus"] }),
 
   // ── END SCOUTER TABLES ─────────────────────────────────────────────────────

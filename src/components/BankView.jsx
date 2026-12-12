@@ -134,7 +134,7 @@ function IdeaTile({ idea, lane, selected, onSelect }) {
 
 export default function BankView({
   bank, isAdmin, isEditor, isSuperAdmin, isMobile,
-  onSendToPipeline, onSendToAssessment, onSendAllToAssessment, onImport, onDelete,
+  onSendToPipeline, onSendToAssessment, onSendAllToAssessment, onSendBackToScouter, onImport, onDelete,
 }) {
   const [search, setSearch] = useState("");
   const [sector, setSector] = useState("All");
@@ -454,6 +454,14 @@ export default function BankView({
                   </button>
                 );
               })()}
+              {isEditor && onSendBackToScouter
+                && ["Idea Scout", "Web Scrape"].includes(selectedIdea.submissionType)
+                && !selectedIdea.assessmentResult
+                && ["queued", "awaiting", "not_assessed", undefined, ""].includes(selectedIdea.assessmentStatus) && (
+                <button type="button" onClick={async () => { if (await onSendBackToScouter(selectedIdea)) setSelected(null); }} style={btn(false)}>
+                  Send back to Scouter
+                </button>
+              )}
               {isAdmin && (
                 <button type="button" onClick={() => onSendToPipeline(selectedIdea)} style={btn(false)}>
                   Send to Pipeline

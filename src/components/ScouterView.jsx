@@ -58,7 +58,7 @@ const prelimColor = (s) => ({
 }[s] ?? "var(--textMuted)");
 
 const queueLabel = (s) => ({
-  scouter_queue: "In Queue", moved_to_assessment: "Moved", dismissed: "Dismissed",
+  scouter_queue: "In Queue", moved_to_assessment: "In main Idea Bank", dismissed: "Dismissed",
 }[s] ?? s);
 
 const routeLabel = (r) => ({
@@ -178,6 +178,7 @@ export default function ScouterView({ isMobile = false }) {
   const startBothGroups = useAction(api.scouter.startBothGroups);
   const screenArticles = useAction(api.scouter.screenArticles);
   const moveToAssessment = useMutation(api.scouter.moveToAssessment);
+  const undoMove = useMutation(api.scouter.undoMoveToAssessment);
   const dismissIdea = useMutation(api.scouter.dismissIdea);
   const promoteIdea = useMutation(api.scouter.promoteIdea);
   const clearDuplicate = useMutation(api.scouter.clearDuplicate);
@@ -255,7 +256,8 @@ export default function ScouterView({ isMobile = false }) {
         <IdeasPanel ideas={filteredIdeas} timeFilter={timeFilter} setTimeFilter={setTimeFilter}
           search={search} setSearch={setSearch}
           canManage={canManage} busy={busy}
-          onMove={(id) => act(moveToAssessment({ id }), "Moved to Assessment")}
+          onMove={(id) => act(moveToAssessment({ id }), "Sent to the main Idea Bank")}
+          onUndo={(id) => act(undoMove({ id }), "Sent back to the Scouter")}
           onDismiss={(id) => act(dismissIdea({ id }), "Dismissed")}
           onPromote={(id) => act(promoteIdea({ id }), "Promoted")}
           onSelectIdea={setSelectedIdea} ideaStats={ideaStatsQ} />
@@ -282,7 +284,8 @@ export default function ScouterView({ isMobile = false }) {
       {selectedIdea && (
         <IdeaDetailModal idea={selectedIdea} onClose={() => setSelectedIdea(null)}
           canManage={canManage} busy={busy}
-          onMove={(id) => act(moveToAssessment({ id }), "Moved")}
+          onMove={(id) => act(moveToAssessment({ id }), "Sent to the main Idea Bank")}
+          onUndo={(id) => act(undoMove({ id }), "Sent back to the Scouter")}
           onDismiss={(id) => act(dismissIdea({ id }), "Dismissed")}
           onPromote={(id) => act(promoteIdea({ id }), "Promoted")} />
       )}
@@ -556,7 +559,7 @@ function ArticlesPanel({ articles, isArchive, timeFilter, setTimeFilter, sectorF
 
 /* ── Screened Ideas panel ────────────────────────────────────────────────── */
 
-function IdeasPanel({ ideas, timeFilter, setTimeFilter, search, setSearch, canManage, busy, onMove, onDismiss, onPromote, onSelectIdea, ideaStats }) {
+function IdeasPanel({ ideas, timeFilter, setTimeFilter, search, setSearch, canManage, busy, onMove, onUndo, onDismiss, onPromote, onSelectIdea, ideaStats }) {
   const [routeFilter, setRouteFilter] = useState("");
   const [statusTab, setStatusTab] = useState("passed");
   const [page, setPage] = useState(0);
@@ -608,7 +611,7 @@ function IdeasPanel({ ideas, timeFilter, setTimeFilter, search, setSearch, canMa
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {paged.map((idea) => (
             <IdeaCard key={idea._id} idea={idea} canManage={canManage} busy={busy}
-              onMove={onMove} onDismiss={onDismiss} onPromote={onPromote} onSelect={() => onSelectIdea(idea)} />
+              onMove={onMove} onUndo={onUndo} onDismiss={onDismiss} onPromote={onPromote} onSelect={() => onSelectIdea(idea)} />
           ))}
         </div>
       )}
@@ -620,7 +623,7 @@ function IdeasPanel({ ideas, timeFilter, setTimeFilter, search, setSearch, canMa
 
 /* ── Idea card ───────────────────────────────────────────────────────────── */
 
-function IdeaCard({ idea, canManage, busy, onMove, onDismiss, onPromote, onSelect }) {
+function IdeaCard({ idea, canManage, busy, onMove, onUndo, onDismiss, onPromote, onSelect }) {
   return (
     <div style={{ ...cardSm, display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16 }}>
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -650,9 +653,14 @@ function IdeaCard({ idea, canManage, busy, onMove, onDismiss, onPromote, onSelec
       </div>
       {canManage && idea.queueStatus === "scouter_queue" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 6, flexShrink: 0 }}>
-          <button onClick={() => onMove(idea._id)} disabled={busy} style={{ ...btn(), background: "#10b981", color: "#fff", fontSize: 12, padding: "6px 12px" }}>Move to Assessment</button>
+          <button onClick={() => onMove(idea._id)} disabled={busy} style={{ ...btn(), background: "#10b981", color: "#fff", fontSize: 12, padding: "6px 12px" }}>Send to main Idea Bank</button>
           {idea.prelimStatus === "failed" && <button onClick={() => onPromote(idea._id)} disabled={busy} style={{ ...btn(), background: "#6366f1", color: "#fff", fontSize: 12, padding: "6px 12px" }}>Promote</button>}
           <button onClick={() => onDismiss(idea._id)} disabled={busy} style={{ ...btn(false, true), fontSize: 12, padding: "6px 12px" }}>Dismiss</button>
+        </div>
+      )}
+      {canManage && idea.queueStatus === "moved_to_assessment" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, flexShrink: 0 }}>
+          <button onClick={() => onUndo(idea._id)} disabled={busy} style={{ ...btn(false, true), fontSize: 12, padding: "6px 12px" }}>Undo – back to Scouter</button>
         </div>
       )}
     </div>
@@ -661,7 +669,7 @@ function IdeaCard({ idea, canManage, busy, onMove, onDismiss, onPromote, onSelec
 
 /* ── Idea detail modal ───────────────────────────────────────────────────── */
 
-function IdeaDetailModal({ idea, onClose, canManage, busy, onMove, onDismiss, onPromote }) {
+function IdeaDetailModal({ idea, onClose, canManage, busy, onMove, onUndo, onDismiss, onPromote }) {
   const fields = [
     { label: "Description", value: idea.description },
     { label: "Problem", value: idea.problem },
@@ -762,10 +770,15 @@ function IdeaDetailModal({ idea, onClose, canManage, busy, onMove, onDismiss, on
         {canManage && idea.queueStatus === "scouter_queue" && (
           <div style={{ display: "flex", gap: 10, paddingTop: 20, borderTop: "1px solid var(--cardBorder)" }}>
             <button onClick={() => { onMove(idea._id); onClose(); }} disabled={busy} style={{ ...btn(), background: "#10b981", color: "#fff", padding: "10px 20px" }}>
-              <span className="material-symbols-outlined" style={{ fontSize: 16, verticalAlign: "middle", marginRight: 4 }}>forward</span> Move to Assessment
+              <span className="material-symbols-outlined" style={{ fontSize: 16, verticalAlign: "middle", marginRight: 4 }}>forward</span> Send to main Idea Bank
             </button>
             {idea.prelimStatus === "failed" && <button onClick={() => { onPromote(idea._id); onClose(); }} disabled={busy} style={{ ...btn(), background: "#6366f1", color: "#fff", padding: "10px 20px" }}>Promote</button>}
             <button onClick={() => { onDismiss(idea._id); onClose(); }} disabled={busy} style={{ ...btn(false, true), padding: "10px 20px" }}>Dismiss</button>
+          </div>
+        )}
+        {canManage && idea.queueStatus === "moved_to_assessment" && (
+          <div style={{ display: "flex", gap: 10, paddingTop: 20, borderTop: "1px solid var(--cardBorder)" }}>
+            <button onClick={() => { onUndo(idea._id); onClose(); }} disabled={busy} style={{ ...btn(false, true), padding: "10px 20px" }}>Undo – send back to Scouter</button>
           </div>
         )}
       </div>

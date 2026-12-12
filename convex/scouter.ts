@@ -652,6 +652,58 @@ export const moveToAssessment = mutation({
   },
 });
 
+/**
+ * Undo a move to the main Idea Bank. The scout idea goes back to the queue and
+ * the Idea Bank copy is removed. Refused once assessment has started or
+ * finished, so a recorded decision is never silently deleted.
+ *
+ * Both entry points (Data & AI, Idea Bank) call this, so a click in one
+ * shows in the other: there is one state, in these two tables.
+ */
+async function revertMove(ctx: any, scout: any) {
+  if (scout.queueStatus !== "moved_to_assessment") throw new Error("This idea is not in the Idea Bank from the Scouter.");
+  const bankId = scout.ideaBankId;
+  const row = bankId ? await ctx.db.get(bankId).catch(() => null) : null;
+  if (row) {
+    const st = row.assessmentStatus;
+    if (row.assessmentResult || (st && !["queued", "awaiting", "not_assessed"].includes(st))) {
+      throw new Error("Assessment has already started on this idea, so it can't be sent back.");
+    }
+    await ctx.db.delete(bankId);
+  }
+  await ctx.db.patch(scout._id, { queueStatus: "scouter_queue", movedAt: undefined, movedBy: undefined, ideaBankId: undefined });
+}
+
+export const undoMoveToAssessment = mutation({
+  args: { id: v.id("scoutIdeas") },
+  handler: async (ctx, { id }) => {
+    await requirePermission(ctx, "scouter.manage");
+    const scout = await ctx.db.get(id);
+    if (!scout) throw new Error("Idea not found");
+    await revertMove(ctx, scout);
+  },
+});
+
+/** Idea Bank side of the same undo, addressed by the Idea Bank row. */
+export const sendBackToScouter = mutation({
+  args: { portfolioId: v.id("portfolio") },
+  handler: async (ctx, { portfolioId }) => {
+    await requirePermission(ctx, "scouter.manage");
+    let scout = await ctx.db.query("scoutIdeas").withIndex("by_ideaBank", (q) => q.eq("ideaBankId", portfolioId)).first();
+    if (!scout) {
+      // Rows moved before the link was repaired: match on name.
+      const row = await ctx.db.get(portfolioId);
+      if (row) {
+        const byName = await ctx.db.query("scoutIdeas").withIndex("by_name", (q) => q.eq("ideaName", row.name)).collect();
+        scout = byName.find((i) => i.queueStatus === "moved_to_assessment") ?? null;
+        if (scout) await ctx.db.patch(scout._id, { ideaBankId: portfolioId });
+      }
+    }
+    if (!scout) throw new Error("This idea did not come from the Scouter.");
+    await revertMove(ctx, { ...scout, ideaBankId: portfolioId });
+  },
+});
+
 export const dismissIdea = mutation({
   args: { id: v.id("scoutIdeas") },
   handler: async (ctx, { id }) => {

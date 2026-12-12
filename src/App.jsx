@@ -530,6 +530,13 @@ export default function App() {
     "Sent to the assessment centre",
   );
 
+  const sendBackToScoutMut = useMutation(api.scouter.sendBackToScouter);
+  const sendBackToScouter = guard(
+    "Send back to Scouter",
+    async (idea) => { await sendBackToScoutMut({ portfolioId: idea._id ?? idea.id }); return true; },
+    "Sent back to the Scouter",
+  );
+
   const sendAllToAssessment = guard(
     "Send to assessment",
     async (ideas) => {
@@ -1007,6 +1014,7 @@ export default function App() {
             onSendToPipeline={handleSendToPipeline}
             onSendToAssessment={sendToAssessment}
             onSendAllToAssessment={sendAllToAssessment}
+            onSendBackToScouter={sendBackToScouter}
             onImport={null}
             onDelete={guard("Delete idea", (id) => rmvPortfolioMut({ id }), "Idea deleted")}
           />
