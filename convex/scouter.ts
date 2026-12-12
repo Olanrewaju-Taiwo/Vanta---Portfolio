@@ -629,12 +629,18 @@ export const moveToAssessment = mutation({
     const idea = await ctx.db.get(id);
     if (!idea) throw new Error("Idea not found");
     if (idea.queueStatus === "moved_to_assessment") throw new Error("Already moved");
-    const initId = await ctx.db.insert("initiatives", {
-      name: idea.ideaName, sector: idea.category, status: "submitted", phase: "awaiting_assessment",
+    // Must land in `portfolio`: the table the app reads, where the assessment
+    // queue picks bank items up by assessmentStatus. It used to insert into a
+    // table nothing reads, so moved ideas vanished.
+    const initId = await ctx.db.insert("portfolio", {
+      name: idea.ideaName, sector: idea.category,
+      source: "external", submissionType: "scouter",
       submitter: "Scouter AI", submittedAt: Date.now(), description: idea.description,
       problem: idea.problem, solution: idea.solution, targetCustomer: idea.targetCustomer,
       goToMarket: idea.goToMarket, monetization: idea.monetization,
       similarExists: idea.similarExists, valueDrivers: idea.valueDrivers,
+      stage: "Idea", evoStage: 0, phase: "Awaiting Review", portfolioTab: "bank",
+      assessmentStatus: "queued", rag: "Amber", ingestedAt: Date.now(),
     } as any);
     await ctx.db.patch(id, { queueStatus: "moved_to_assessment", movedAt: Date.now(), movedBy: member.email, ideaBankId: initId });
     return initId;

@@ -1815,7 +1815,7 @@ export default defineSchema({
     ),
     movedAt:          v.optional(v.number()),
     movedBy:          v.optional(v.string()),
-    ideaBankId:       v.optional(v.id("initiatives")),
+    ideaBankId:       v.optional(v.union(v.id("portfolio"), v.id("initiatives"))), // "initiatives" = legacy ids
     notifiedAdmin:    v.optional(v.boolean()),
     createdAt:        v.number(),
   })
