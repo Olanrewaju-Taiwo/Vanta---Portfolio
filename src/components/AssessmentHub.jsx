@@ -690,11 +690,11 @@ ${ctx.slice(0, 3500)}`;
     try {
       let data;
       for (let attempt = 0; attempt < 2; attempt++) {
-        const prefill = '{"criteria":{';
-        rawText = prefill + await callClaude(prompt, 4096, {
+        // No assistant prefill: Claude 5.x models reject it. The system prompt
+        // already demands bare JSON, and parseJSON tolerates fences/prose.
+        rawText = await callClaude(prompt, 4096, {
           model: "claude-haiku-5-5",
           system: [{ type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } }],
-          prefill,
         });
         try { data = parseJSON(rawText); break; } catch (parseErr) {
           if (attempt === 1) throw parseErr;
