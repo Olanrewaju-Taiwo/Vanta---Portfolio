@@ -640,10 +640,10 @@ export const moveToAssessment = mutation({
       submissionType: idea.sourceUrls?.length ? "Web Scrape" : "Idea Scout",
       ideaNode: "Trium",
       externalUrl: idea.sourceUrls?.[0],
-      submitter: "Scouter AI", submittedAt: Date.now(), description: idea.description,
+      submitterName: "Scouter AI", submittedAt: Date.now(), description: idea.description,
       problem: idea.problem, solution: idea.solution, targetCustomer: idea.targetCustomer,
-      goToMarket: idea.goToMarket, monetization: idea.monetization,
-      similarExists: idea.similarExists, valueDrivers: idea.valueDrivers,
+      goToMarket: idea.goToMarket, expectedRevenue: idea.monetization,
+      similarSolutions: idea.similarExists, valueDrivers: (idea.valueDrivers ?? []).join(", "),
       stage: "Idea", evoStage: 0, phase: "Awaiting Review", portfolioTab: "bank",
       assessmentStatus: "queued", rag: "Amber", ingestedAt: Date.now(),
     } as any);
